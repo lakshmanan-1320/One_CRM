@@ -10,7 +10,9 @@ export function Sidebar({
   onLogout,
   onNavigate
 }) {
+  const safeUser = user || {};
   const getInitial = (name) => (name ? name.slice(0, 1).toUpperCase() : 'U');
+
 
   const isItemActive = (itemPath, index) => {
     if (activePath === '/' && index === 0) return true;
@@ -85,14 +87,15 @@ export function Sidebar({
       {/* User Footer */}
       <div className="side-bottom">
         <div className="user-mini">
-          <div className="avatar">{getInitial(user.name)}</div>
+          <div className="avatar">{getInitial(safeUser.name)}</div>
           {!collapsed && (
             <div>
-              <b>{user.name || 'User'}</b>
+              <b>{safeUser.name || 'User'}</b>
               <small>{panelTitle}</small>
             </div>
           )}
         </div>
+
         {!collapsed && (
           <button className="logout" onClick={onLogout}>
             Sign out
