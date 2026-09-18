@@ -20,8 +20,9 @@ async function auth(req, res, next) {
       WHERE u.id=$1 AND u.tenant_id=$2`, [payload.sub, payload.tenantId]);
     if (!r.rowCount || r.rows[0].status !== 'active') return res.status(401).json({ success: false, error: { code: 'ACCOUNT_INACTIVE', message: 'Account is inactive' } });
     const u = r.rows[0];
-    const panel = u.is_client_admin ? 'client_admin' : (u.hierarchy_level > 0 ? 'manager' : 'employee');
+    const panel = u.is_client_admin ? 'client_admin' : (u.role_code === 'employee' ? 'employee' : 'manager');
     req.auth = { userId: u.id, type: 'tenant', panel, tenantId: u.tenant_id, roleId: u.role_id, roleCode: u.role_code, hierarchyLevel: u.hierarchy_level, user: u };
+
     next();
   } catch (e) { return res.status(401).json({ success: false, error: { code: 'INVALID_TOKEN', message: 'Invalid or expired token' } }); }
 }
