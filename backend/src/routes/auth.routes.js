@@ -15,7 +15,7 @@ router.post('/login', asyncHandler(async (req,res)=>{
   if(p.rowCount){ if(p.rows[0].status!=='active'||!(await bcrypt.compare(body.password,p.rows[0].password_hash))) return res.status(401).json({success:false,error:{code:'INVALID_CREDENTIALS',message:'Invalid credentials'}}); const a={sub:p.rows[0].id,type:'platform'}; return ok(res,{accessToken:signAccess(a),refreshToken:signRefresh(a),panel:'super_admin',user:{id:p.rows[0].id,name:p.rows[0].name,email:p.rows[0].email}}); }
   const r=await query(`SELECT u.*,r.code role_code,r.name role_name,r.hierarchy_level,r.is_client_admin,t.name tenant_name,t.slug tenant_slug,t.status tenant_status FROM crm.users u JOIN crm.roles r ON r.id=u.role_id AND r.tenant_id=u.tenant_id JOIN crm.tenants t ON t.id=u.tenant_id WHERE lower(u.email)=lower($1) LIMIT 1`,[body.email]);
   if(!r.rowCount||r.rows[0].status!=='active'||r.rows[0].tenant_status!=='active'||!(await bcrypt.compare(body.password,r.rows[0].password_hash||''))) return res.status(401).json({success:false,error:{code:'INVALID_CREDENTIALS',message:'Invalid credentials'}});
-  const u=r.rows[0]; const panel=u.is_client_admin?'client_admin':(u.hierarchy_level>0?'manager':'employee');
+  const u=r.rows[0]; const panel=u.is_client_admin?'client_admin':(u.role_code==='employee'?'employee':'manager');
   await tenantQuery({tenantId:u.tenant_id,userId:u.id},`UPDATE crm.users SET last_login_at=now() WHERE id=$1 AND tenant_id=$2`,[u.id,u.tenant_id]);
   const a={sub:u.id,type:'tenant',tenantId:u.tenant_id,roleId:u.role_id};
   return ok(res,{accessToken:signAccess(a),refreshToken:signRefresh(a),panel,user:{id:u.id,name:u.name,email:u.email,role:{id:u.role_id,code:u.role_code,name:u.role_name}} ,tenant:{id:u.tenant_id,name:u.tenant_name,slug:u.tenant_slug}});
