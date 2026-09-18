@@ -1,0 +1,45 @@
+import React, { useState } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import Sidebar from '../components/Sidebar';
+import Navbar from '../components/Navbar';
+import { useAuth } from '../hooks/useAuth';
+import { pageTitle } from '../utils/helpers';
+
+export function AppLayout() {
+  const [collapsed, setCollapsed] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { user, tenant, panelTitle, navigation, logout } = useAuth();
+
+  const activePageTitle = pageTitle(location.pathname, panelTitle);
+
+  return (
+    <div className={`app ${collapsed ? 'collapsed' : ''}`}>
+      <Sidebar
+        navigation={navigation || []}
+        collapsed={collapsed}
+        onToggleCollapse={() => setCollapsed((prev) => !prev)}
+        activePath={location.pathname}
+        user={user || {}}
+        panelTitle={panelTitle}
+        onLogout={logout}
+        onNavigate={(path) => navigate(path)}
+      />
+
+      <main className="main">
+        <Navbar
+          user={user || {}}
+          tenant={tenant || {}}
+          panelTitle={panelTitle}
+          pageTitle={activePageTitle}
+        />
+
+        <div className="content">
+          <Outlet />
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export default AppLayout;

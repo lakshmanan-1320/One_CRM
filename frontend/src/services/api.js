@@ -1,46 +1,65 @@
-const BASE=import.meta.env.VITE_API_URL||'http://localhost:5000/api';
-async function request(path,options={}){
-  const token=localStorage.getItem('crm_access_token');
-  const res=await fetch(BASE+path,{headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},...options});
-  const data=await res.json().catch(()=>({}));
-  if(!res.ok){
-    if(res.status===401){
+import axios from 'axios';
+import { isTokenValid } from '../utils/helpers';
+
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+// Request Interceptor: Attach Bearer Token
+api.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem('crm_access_token');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
+// Response Interceptor: Handle 401 Unauthorized (Excluding Login/Refresh to prevent redirect loops)
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error.response?.status;
+    const url = error.config?.url || '';
+
+    // If 401 from normal API endpoints (token expired/invalid), clear and redirect to /login
+    const isAuthEndpoint = url.includes('/auth/login') || url.includes('/auth/refresh');
+    if (status === 401 && !isAuthEndpoint) {
       localStorage.removeItem('crm_access_token');
       localStorage.removeItem('crm_session');
+      if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+        window.location.href = '/login';
+      }
     }
-    throw new Error(data?.error?.message||'Request failed');
-  }
-  return data?.data??data;
-}
-export function isTokenValid() {
-  const token = localStorage.getItem('crm_access_token');
-  if (!token) return false;
-  try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return false;
-    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-    if (payload.exp && Date.now() >= payload.exp * 1000) {
-      return false;
-    }
-    return true;
-  } catch (e) {
-    return false;
-  }
-}
 
-export const api={
-  async login(body){
-    const d=await request('/auth/login',{method:'POST',body:JSON.stringify(body)});
-    localStorage.setItem('crm_access_token',d.accessToken);
-    return d;
-  },
-  panel:()=>request('/panel/me'),
-  dashboard:()=>request('/dashboard'),
-  async list(type){
-    const map={leads:'/crm/leads',contacts:'/crm/contacts',accounts:'/crm/accounts',deals:'/crm/deals',team:'/users',clients:'/platform/clients',billing:'/platform/plans',modules:'/platform/modules',activities:'/crm/activities'};
-    if(!map[type])return[];
-    return request(map[type]);
+    return Promise.reject(error);
   }
+);
+
+// Convenience methods for feature and legacy compatibility
+api.panel = () => api.get('/panel/me').then((res) => res.data?.data ?? res.data);
+api.dashboard = () => api.get('/dashboard').then((res) => res.data?.data ?? res.data);
+api.list = async (type) => {
+  const map = {
+    leads: '/crm/leads',
+    contacts: '/crm/contacts',
+    accounts: '/crm/accounts',
+    deals: '/crm/deals',
+    team: '/users',
+    clients: '/platform/clients',
+    billing: '/platform/plans',
+    modules: '/platform/modules',
+    activities: '/crm/activities',
+  };
+  if (!map[type]) return [];
+  const res = await api.get(map[type]);
+  return res.data?.data ?? res.data;
 };
 
-
+export { api, isTokenValid };
+export default api;

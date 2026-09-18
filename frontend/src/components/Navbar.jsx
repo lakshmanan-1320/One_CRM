@@ -6,6 +6,8 @@ export function Navbar({
   panelTitle = 'Workspace',
   pageTitle = 'Dashboard'
 }) {
+  const safeUser = user || {};
+  const safeTenant = tenant || {};
   const getInitial = (name) => (name ? name.slice(0, 1).toUpperCase() : 'U');
 
   return (
@@ -19,10 +21,10 @@ export function Navbar({
         <button className="icon-btn" title="Search">⌕</button>
         <button className="icon-btn" title="Notifications">◔</button>
         <div className="profile">
-          <div className="avatar">{getInitial(user.name)}</div>
+          <div className="avatar">{getInitial(safeUser.name)}</div>
           <div>
-            <b>{user.name || 'User'}</b>
-            <span>{tenant.name || 'CRM Platform'}</span>
+            <b>{safeUser.name || 'User'}</b>
+            <span>{safeTenant.name || (panelTitle === 'Super Admin' ? 'Platform Administration' : 'CRM Platform')}</span>
           </div>
         </div>
       </div>
