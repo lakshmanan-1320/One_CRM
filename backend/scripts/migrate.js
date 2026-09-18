@@ -1,0 +1,2 @@
+require('../src/config/env'); const fs=require('fs'); const {pool}=require('../src/config/db');
+(async()=>{const client=await pool.connect();try{let sql=fs.readFileSync(require('path').join(__dirname,'../migrations/001_baseline.sql'),'utf8');sql=sql.replace(/^\\set.*$/gm,'');await client.query(sql);console.log('Migration completed.');}catch(e){console.error('Migration failed:',e);process.exitCode=1;}finally{client.release();await pool.end();}})();
