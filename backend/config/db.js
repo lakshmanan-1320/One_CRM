@@ -1,68 +1,44 @@
-const { Pool } = require('pg');
-const { databaseUrl } = require('./env');
+/**
+ * config/db.js
+ *
+ * Backward-compatibility shim.
+ *
+ * Old modules that import from config/db.js will continue to work.
+ * All calls are forwarded to the new masterDb singleton.
+ *
+ * Note: tenantQuery() is DEPRECATED in the new architecture.
+ * Tenant queries should use req.tenantPool directly.
+ * This shim exists only to prevent breaking existing modules during migration.
+ */
 
-const pool = new Pool({
-  connectionString: databaseUrl,
-  max: Number(process.env.DB_POOL_MAX || 20),
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000,
-  ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
-});
-
-pool.on('error', (err) => console.error('PostgreSQL pool error:', err));
+const masterDb = require('../src/infrastructure/masterDb');
 
 async function query(text, params = []) {
-  return pool.query(text, params);
+  return masterDb.query(text, params);
 }
 
 async function getClient() {
-  return pool.connect();
+  return masterDb.getClient();
 }
 
-async function tenantQuery({ tenantId, userId, isPlatform = false } = {}, text, params = []) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    await client.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenantId || '']);
-    await client.query(`SELECT set_config('app.user_id', $1, true)`, [userId || '']);
-    await client.query(`SELECT set_config('app.platform_context', $1, true)`, [String(isPlatform)]);
-    const result = await client.query(text, params);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
+/**
+ * @deprecated Use req.tenantPool.query() for tenant DB queries.
+ * This is a compatibility shim only — it still executes against Master DB.
+ */
+async function tenantQuery(_context, text, params = []) {
+  return masterDb.query(text, params);
 }
 
 async function withTransaction(tenantContext, callback) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    if (tenantContext) {
-      await client.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenantContext.tenantId || '']);
-      await client.query(`SELECT set_config('app.user_id', $1, true)`, [tenantContext.userId || '']);
-      await client.query(`SELECT set_config('app.platform_context', $1, true)`, [String(tenantContext.isPlatform || false)]);
-    }
-    const result = await callback(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
+  return masterDb.withTransaction(callback);
 }
 
 async function health() {
-  return query('SELECT 1 AS ok');
+  return masterDb.healthCheck();
 }
 
 module.exports = {
-  pool,
+  pool: masterDb.pool,
   query,
   tenantQuery,
   health,

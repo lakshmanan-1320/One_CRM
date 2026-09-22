@@ -1,38 +1,45 @@
-import { useState } from 'react';
+/**
+ * frontend/src/features/auth/hooks/useAuthActions.js
+ *
+ * Auth actions hook bridging UI components to the Zustand store.
+ */
+
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../../hooks/useAuth';
+import useAuthStore from '../../../store/useAuthStore';
 
 export function useAuthActions() {
-  const { login, logout, user, isAuthenticated } = useAuth();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const login = useAuthStore((state) => state.login);
+  const loginSuperAdmin = useAuthStore((state) => state.loginSuperAdmin);
+  const logout = useAuthStore((state) => state.logout);
+  const user = useAuthStore((state) => state.user);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const loading = useAuthStore((state) => state.isLoading);
+  const error = useAuthStore((state) => state.error);
+  const clearError = useAuthStore((state) => state.clearError);
   const navigate = useNavigate();
 
   const handleLogin = async (credentials) => {
-    setLoading(true);
-    setError('');
-    try {
-      await login(credentials);
-      navigate('/dashboard', { replace: true });
-    } catch (err) {
-      const message =
-        err.response?.data?.error?.message ||
-        err.response?.data?.message ||
-        err.message ||
-        'Unable to sign in. Please check your credentials.';
-      setError(message);
-    } finally {
-      setLoading(false);
+    const result = await login(credentials);
+    if (result.success) {
+      if (result.panel === 'super_admin') {
+        navigate('/platform/clients', { replace: true });
+      } else {
+        navigate('/dashboard', { replace: true });
+      }
     }
+    return result;
   };
 
   return {
     loading,
     error,
     handleLogin,
+    login: handleLogin,
+    loginSuperAdmin: handleLogin,
     logout,
     user,
     isAuthenticated,
+    clearError,
   };
 }
 

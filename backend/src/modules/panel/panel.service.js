@@ -2,82 +2,27 @@ const panelRepository = require('./panel.repository');
 
 const PLATFORM_NAVIGATION = [
   {
-    key: 'dashboard',
-    label: 'Dashboard',
-    path: '/platform',
-    icon: '⌂',
-    isAlwaysAllowed: true,
-    subItems: ['Overview Widgets', 'Growth Charts', 'Alerts']
-  },
-  {
     key: 'clients',
     module: 'clients',
     label: 'Client Management',
     path: '/platform/clients',
-    icon: '🏢',
-    subItems: ['All Clients', 'Client Onboarding', 'Client Profile']
-  },
-  {
-    key: 'billing',
-    module: 'billing',
-    label: 'Subscription & Billing',
-    path: '/platform/billing',
-    icon: '💳',
-    subItems: ['Plans', 'Invoices', 'Payments']
-  },
-  {
-    key: 'users',
-    module: 'users',
-    label: 'User Management',
-    path: '/platform/users',
-    icon: '👥',
-    subItems: ['All Users', 'Roles & Permissions']
-  },
-  {
-    key: 'modules',
-    module: 'modules',
-    label: 'Industry Modules',
-    path: '/platform/modules',
-    icon: '✦',
-    subItems: ['Module Library', 'Module Assignment']
-  },
-  {
-    key: 'reports',
-    module: 'reports',
-    label: 'Reports & Analytics',
-    path: '/platform/reports',
-    icon: '📈',
-    subItems: ['Usage Reports', 'Revenue Reports', 'Export']
-  },
-  {
-    key: 'settings',
-    module: 'settings',
-    label: 'System Settings',
-    path: '/platform/settings',
-    icon: '⚙',
-    subItems: ['General Settings', 'Email/SMS Templates', 'Notifications', 'Audit Log']
-  },
-  {
-    key: 'support',
-    module: 'support',
-    label: 'Support / Tickets',
-    path: '/platform/support',
-    icon: '💬',
-    subItems: ['Ticket List', 'Knowledge Base']
+    icon: 'building',
+    isAlwaysAllowed: true,
+    subItems: ['Create Client', 'All Clients']
   }
 ];
 
 const MODULE_META = {
   dashboard: {
     label: 'Dashboard',
-    icon: '⌂',
+    icon: 'dashboard',
     path: '/',
     isAlwaysAllowed: true,
     getSubItems: () => ['Overview', 'Analytics']
   },
   leads: {
     label: 'Leads',
-    icon: '◉',
+    icon: 'leads',
     path: '/module/leads',
     getSubItems: (scope) => {
       if (scope === 'all') return ['All Leads', 'My Leads', 'Team Leads', 'Lead Conversation', 'Lead Conversion'];
@@ -87,7 +32,7 @@ const MODULE_META = {
   },
   contacts: {
     label: 'Contacts',
-    icon: '▣',
+    icon: 'contacts',
     path: '/module/contacts',
     getSubItems: (scope) => {
       if (scope === 'all' || scope === 'team') return ['All Contacts', 'Timeline'];
@@ -96,13 +41,13 @@ const MODULE_META = {
   },
   accounts: {
     label: 'Accounts',
-    icon: '◈',
+    icon: 'accounts',
     path: '/module/accounts',
     getSubItems: () => ['All Accounts']
   },
   deals: {
     label: 'Deals',
-    icon: '◆',
+    icon: 'deals',
     path: '/module/deals',
     getSubItems: (scope) => {
       if (scope === 'all' || scope === 'team') return ['Pipeline', 'Deal List', 'Won/Lost Reasons'];
@@ -111,37 +56,37 @@ const MODULE_META = {
   },
   industry: {
     label: 'Industry',
-    icon: '✦',
+    icon: 'industry',
     path: '/module/industry',
     getSubItems: () => ['Customers', 'KYC', 'Loans']
   },
   activities: {
     label: 'Activities',
-    icon: '▤',
+    icon: 'activities',
     path: '/module/activities',
     getSubItems: () => ['Tasks', 'Calls', 'Meetings', 'Calendar']
   },
   tasks: {
     label: 'Tasks',
-    icon: '✓',
+    icon: 'tasks',
     path: '/module/activities',
     getSubItems: () => ['Tasks', 'Due Today', 'Completed']
   },
   calls: {
     label: 'Calls',
-    icon: '☎',
+    icon: 'calls',
     path: '/module/activities',
     getSubItems: () => ['Calls', 'Scheduled', 'Call History']
   },
   meetings: {
     label: 'Meetings',
-    icon: '📅',
+    icon: 'meetings',
     path: '/module/activities',
     getSubItems: () => ['Meetings', 'Calendar', 'Notes']
   },
   reports: {
     label: 'Reports',
-    icon: '📈',
+    icon: 'reports',
     path: '/module/reports',
     getSubItems: (scope) => {
       if (scope === 'all') return ['Sales Reports', 'Lead Source Reports', 'Activity Reports', 'Export'];
@@ -151,43 +96,43 @@ const MODULE_META = {
   },
   team: {
     label: 'Team',
-    icon: '☰',
+    icon: 'team',
     path: '/module/team',
     getSubItems: () => ['Team Members', 'Assign Leads', 'Assign Tasks', 'Performance']
   },
   settings: {
     label: 'Settings',
-    icon: '⚙',
+    icon: 'settings',
     path: '/module/settings',
     getSubItems: () => ['Company Profile', 'Users & Roles', 'Integrations', 'Notifications']
   },
   clients: {
     label: 'Clients',
-    icon: '🏢',
+    icon: 'clients',
     path: '/module/clients',
     getSubItems: () => ['All Clients', 'Onboarding', 'Client Profile']
   },
   billing: {
     label: 'Billing',
-    icon: '💳',
+    icon: 'billing',
     path: '/module/billing',
     getSubItems: () => ['Plans', 'Invoices', 'Payments']
   },
   users: {
     label: 'Users',
-    icon: '◈',
+    icon: 'users',
     path: '/module/users',
     getSubItems: () => ['All Users', 'Roles & Permissions']
   },
   modules: {
     label: 'Modules',
-    icon: '✦',
+    icon: 'modules',
     path: '/module/modules',
     getSubItems: () => ['Module Library', 'Module Assignment']
   },
   support: {
     label: 'Support',
-    icon: '💬',
+    icon: 'support',
     path: '/module/support',
     getSubItems: () => ['Tickets', 'Knowledge Base']
   }
@@ -226,7 +171,7 @@ async function getRoleNavigation(auth) {
       key: 'dashboard',
       label: 'Dashboard',
       path: '/',
-      icon: '⌂',
+      icon: 'dashboard',
       isAlwaysAllowed: true,
       subItems: MODULE_META.dashboard.getSubItems('all')
     }
@@ -248,7 +193,7 @@ async function getRoleNavigation(auth) {
     const scope = allowedModuleScopes.get(modKey);
     const meta = MODULE_META[modKey] || {
       label: modKey[0].toUpperCase() + modKey.slice(1),
-      icon: '▣',
+      icon: 'modules',
       path: `/module/${modKey}`,
       getSubItems: () => []
     };

@@ -1,17 +1,14 @@
-const { tenantQuery } = require('../../../../config/db');
-
 async function createTask(auth, data, { client } = {}) {
   const sql = `
-    INSERT INTO crm.tasks(
-      tenant_id, assigned_to, created_by, entity_type, entity_id,
+    INSERT INTO tasks(
+      assigned_to, created_by, entity_type, entity_id,
       title, description, priority, due_at
     )
-    VALUES($1, $2, $3, $4, $5, $6, $7, COALESCE($8, 'medium'), $9)
-    RETURNING *
+    VALUES($1, $2, $3, $4, $5, $6, COALESCE($7, 'medium'), $8)
+    RETURNING *, task_id AS id
   `;
   const assigned = data.assignedTo || auth.userId;
   const params = [
-    auth.tenantId,
     assigned,
     auth.userId,
     data.entityType || null,
@@ -21,9 +18,11 @@ async function createTask(auth, data, { client } = {}) {
     data.priority || null,
     data.dueAt || null
   ];
-  return client ? client.query(sql, params) : tenantQuery(auth, sql, params);
+  const pool = client || auth.tenantPool;
+  return pool.query(sql, params);
 }
 
 module.exports = {
   createTask
 };
+

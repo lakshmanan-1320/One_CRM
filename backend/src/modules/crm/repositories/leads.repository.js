@@ -1,17 +1,14 @@
-const { tenantQuery } = require('../../../../config/db');
-
 async function createLead(auth, data, { client } = {}) {
   const sql = `
-    INSERT INTO crm.leads(
-      tenant_id, name, email, phone, source, status, owner_user_id,
+    INSERT INTO leads(
+      name, email, phone, source, status, owner_user_id,
       contact_id, account_id, custom_fields, captured_at
     )
-    VALUES($1, $2, $3, $4, $5, COALESCE($6, 'new'), $7, $8, $9, $10, now())
-    RETURNING *
+    VALUES($1, $2, $3, $4, COALESCE($5, 'new'), $6, $7, $8, $9, now())
+    RETURNING *, lead_id AS id
   `;
   const owner = data.ownerUserId || auth.userId;
   const params = [
-    auth.tenantId,
     data.name,
     data.email || null,
     data.phone || null,
@@ -22,12 +19,12 @@ async function createLead(auth, data, { client } = {}) {
     data.accountId || null,
     JSON.stringify(data.customFields || {})
   ];
-  return client ? client.query(sql, params) : tenantQuery(auth, sql, params);
+  const pool = client || auth.tenantPool;
+  return pool.query(sql, params);
 }
 
 async function updateLead(auth, id, data, visibleClause, visibleParams = [], { client } = {}) {
   const values = [
-    auth.tenantId,
     id,
     data.name ?? null,
     data.email ?? null,
@@ -39,25 +36,28 @@ async function updateLead(auth, id, data, visibleClause, visibleParams = [], { c
   ];
 
   const sql = `
-    UPDATE crm.leads
-    SET name = COALESCE($3, name),
-        email = COALESCE($4, email),
-        phone = COALESCE($5, phone),
-        source = COALESCE($6, source),
-        status = COALESCE($7, status),
-        owner_user_id = COALESCE($8, owner_user_id),
-        custom_fields = COALESCE($9, custom_fields)
-    WHERE tenant_id = $1 AND id = $2 AND (${visibleClause})
-    RETURNING *
+    UPDATE leads
+    SET name = COALESCE($2, name),
+        email = COALESCE($3, email),
+        phone = COALESCE($4, phone),
+        source = COALESCE($5, source),
+        status = COALESCE($6, status),
+        owner_user_id = COALESCE($7, owner_user_id),
+        custom_fields = COALESCE($8, custom_fields),
+        updated_at = now()
+    WHERE lead_id = $1 AND (${visibleClause})
+    RETURNING *, lead_id AS id
   `;
   const allParams = [...values, ...visibleParams];
-  return client ? client.query(sql, allParams) : tenantQuery(auth, sql, allParams);
+  const pool = client || auth.tenantPool;
+  return pool.query(sql, allParams);
 }
 
 async function deleteLead(auth, id, visibleClause, visibleParams = [], { client } = {}) {
-  const sql = `DELETE FROM crm.leads WHERE tenant_id = $1 AND id = $2 AND (${visibleClause}) RETURNING id`;
-  const params = [auth.tenantId, id, ...visibleParams];
-  return client ? client.query(sql, params) : tenantQuery(auth, sql, params);
+  const sql = `DELETE FROM leads WHERE lead_id = $1 AND (${visibleClause}) RETURNING lead_id AS id`;
+  const params = [id, ...visibleParams];
+  const pool = client || auth.tenantPool;
+  return pool.query(sql, params);
 }
 
 module.exports = {
@@ -65,3 +65,4 @@ module.exports = {
   updateLead,
   deleteLead
 };
+

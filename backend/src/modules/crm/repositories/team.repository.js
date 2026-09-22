@@ -1,23 +1,33 @@
-const { tenantQuery } = require('../../../../config/db');
-
 async function findTeam(auth, { client } = {}) {
+  const pool = client || auth.tenantPool;
+  if (!pool) return { rows: [] };
+
+  if (auth.panel === 'client_admin') {
+    const sql = `
+      SELECT user_id, user_name AS name, email, role_id, reports_to_user_id
+      FROM users
+      WHERE user_status = 'active'
+      ORDER BY user_name
+    `;
+    return pool.query(sql);
+  }
+
   const sql = `
     WITH RECURSIVE team AS (
-      SELECT id, name, email, role_id, reports_to_user_id
-      FROM crm.users
-      WHERE id = $2 AND tenant_id = $1
+      SELECT user_id, user_name AS name, email, role_id, reports_to_user_id
+      FROM users
+      WHERE user_id = $1
       UNION ALL
-      SELECT u.id, u.name, u.email, u.role_id, u.reports_to_user_id
-      FROM crm.users u
-      JOIN team t ON u.reports_to_user_id = t.id
-      WHERE u.tenant_id = $1
+      SELECT u.user_id, u.user_name AS name, u.email, u.role_id, u.reports_to_user_id
+      FROM users u
+      JOIN team t ON u.reports_to_user_id = t.user_id
     )
     SELECT * FROM team ORDER BY name
   `;
-  const params = [auth.tenantId, auth.userId];
-  return client ? client.query(sql, params) : tenantQuery(auth, sql, params);
+  return pool.query(sql, [auth.userId]);
 }
 
 module.exports = {
   findTeam
 };
+

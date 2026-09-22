@@ -1,11 +1,35 @@
+/**
+ * src/modules/auth/auth.routes.js
+ *
+ * Auth routes:
+ *
+ *   POST /api/auth/platform/login   Super Admin login (no tenant middleware needed)
+ *   POST /api/auth/login            Tenant user login (requires tenant resolution)
+ *   POST /api/auth/refresh          Refresh token (any context)
+ *   POST /api/auth/register         Provision new tenant (public — no auth required)
+ */
+
 const express = require('express');
 const authController = require('./auth.controller');
-const { loginSchema, registerSchema, refreshSchema, validate } = require('./auth.validation');
+const { loginSchema, refreshSchema, validate } = require('./auth.validation');
+const { tenantResolverMiddleware } = require('../../common/middlewares/tenantResolver.middleware');
+const { tenantPoolMiddleware } = require('../../common/middlewares/tenantPool.middleware');
 
 const router = express.Router();
 
-router.post('/login', validate(loginSchema), authController.login);
+// ── Super Admin login — direct to Master DB, no tenant resolution needed ──────
+router.post('/platform/login', validate(loginSchema), authController.platformLogin);
+
+// ── Tenant user login — must resolve tenant from Host header first ─────────────
+router.post(
+  '/login',
+  tenantResolverMiddleware,
+  tenantPoolMiddleware,
+  validate(loginSchema),
+  authController.tenantLogin
+);
+
+// ── Refresh token ─────────────────────────────────────────────────────────────
 router.post('/refresh', validate(refreshSchema), authController.refresh);
-router.post('/register', validate(registerSchema), authController.register);
 
 module.exports = router;

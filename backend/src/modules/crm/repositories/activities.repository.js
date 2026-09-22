@@ -1,16 +1,13 @@
-const { tenantQuery } = require('../../../../config/db');
-
 async function createActivity(auth, data, { client } = {}) {
   const sql = `
-    INSERT INTO crm.activities(
-      tenant_id, owner_user_id, entity_type, entity_id, activity_type,
+    INSERT INTO activities(
+      owner_user_id, entity_type, entity_id, activity_type,
       subject, description, activity_at, metadata
     )
-    VALUES($1, $2, $3, $4, $5, $6, $7, COALESCE($8, now()), $9)
-    RETURNING *
+    VALUES($1, $2, $3, $4, $5, $6, COALESCE($7, now()), $8)
+    RETURNING *, activity_id AS id
   `;
   const params = [
-    auth.tenantId,
     auth.userId,
     data.entityType,
     data.entityId,
@@ -20,9 +17,11 @@ async function createActivity(auth, data, { client } = {}) {
     data.activityAt || null,
     JSON.stringify(data.metadata || {})
   ];
-  return client ? client.query(sql, params) : tenantQuery(auth, sql, params);
+  const pool = client || auth.tenantPool;
+  return pool.query(sql, params);
 }
 
 module.exports = {
   createActivity
 };
+

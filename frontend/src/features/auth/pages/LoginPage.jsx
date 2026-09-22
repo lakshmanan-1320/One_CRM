@@ -1,22 +1,26 @@
-import React, { useState, useEffect } from 'react';
+/**
+ * frontend/src/features/auth/pages/LoginPage.jsx
+ *
+ * Unified Login Page for the CRM Platform.
+ * Features the brand presentation on the left and the reusable LoginForm on the right.
+ */
+
+import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuthActions } from '../hooks/useAuthActions';
+import { LoginForm } from '../components/LoginForm';
+import useAuthStore from '../../../store/useAuthStore';
 
 export function LoginPage() {
-  const [form, setForm] = useState({ email: '', password: '' });
-  const { loading, error, handleLogin, isAuthenticated } = useAuthActions();
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const panel = useAuthStore((state) => state.panel);
   const navigate = useNavigate();
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/dashboard', { replace: true });
+      const destination = panel === 'super_admin' ? '/platform' : '/dashboard';
+      navigate(destination, { replace: true });
     }
-  }, [isAuthenticated, navigate]);
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    handleLogin(form);
-  };
+  }, [isAuthenticated, panel, navigate]);
 
   return (
     <div className="login-page">
@@ -45,44 +49,9 @@ export function LoginPage() {
           </div>
         </div>
       </div>
-      <form className="login-card" onSubmit={handleSubmit}>
-        <div>
-          <span className="eyebrow">WELCOME BACK</span>
-          <h2>Sign in to One CRM</h2>
-          <p className="muted">
-            Your role automatically determines your workspace.
-          </p>
-        </div>
-        <label>
-          Email
-          <input
-            type="email"
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-            placeholder="you@company.com"
-            required
-            autoComplete="email"
-          />
-        </label>
-        <label>
-          Password
-          <input
-            type="password"
-            value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
-            placeholder="••••••••"
-            required
-            autoComplete="current-password"
-          />
-        </label>
-        {error && <div className="error">{error}</div>}
-        <button type="submit" className="primary wide" disabled={loading}>
-          {loading ? 'Signing in…' : 'Sign in'}
-        </button>
-        <div className="login-note">
-          Super Admin · Client Admin · Manager · Employee
-        </div>
-      </form>
+
+      {/* Common Reusable Login Form */}
+      <LoginForm />
     </div>
   );
 }
