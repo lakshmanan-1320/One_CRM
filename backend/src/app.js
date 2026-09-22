@@ -24,7 +24,7 @@ app.set('trust proxy', 1);
 app.use(helmet());
 app.use(
   cors({
-    origin: (origin, callback) => {
+    origin: async (origin, callback) => {
       if (!origin) return callback(null, true);
 
       if (corsOrigin === '*') {
@@ -45,7 +45,7 @@ app.use(
         const hostname = url.hostname.toLowerCase();
         const baseDomain = (appBaseDomain || 'yourcrm.com').toLowerCase();
 
-        // Local development
+        // Local development (.localhost)
         if (
           hostname === 'localhost' ||
           hostname.endsWith('.localhost')
@@ -53,15 +53,20 @@ app.use(
           return callback(null, true);
         }
 
-        // Production tenant domains
+        // Subdomains of platform base domain (*.yourcrm.com)
         if (
           hostname === baseDomain ||
           hostname.endsWith(`.${baseDomain}`)
         ) {
           return callback(null, true);
         }
+
+        // Custom client domains registered in Master DB tenant_domains
+        const { resolveByDomain } = require('./infrastructure/tenant/TenantResolver');
+        await resolveByDomain(hostname);
+        return callback(null, true);
       } catch {
-        // Invalid origin URL
+        // Domain not found or not allowed by CORS
       }
 
       return callback(new Error('Not allowed by CORS'));
@@ -69,6 +74,7 @@ app.use(
     credentials: true,
   })
 );
+
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 
