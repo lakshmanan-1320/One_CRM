@@ -1,13 +1,23 @@
-const { tenantQuery } = require('../../../config/db');
-
 function requirePermission(permissionCode) {
   return async (req, res, next) => {
-    if (req.auth.type === 'platform') return next();
+    if (req.auth?.type === 'platform' || req.auth?.panel === 'client_admin') {
+      req.permission = { code: permissionCode, scope: 'all' };
+      return next();
+    }
+    const pool = req.tenantPool || req.auth?.tenantPool;
+    if (!pool) {
+      return res.status(500).json({
+        success: false,
+        error: { code: 'TENANT_POOL_ERROR', message: 'Tenant database pool not available' }
+      });
+    }
     try {
-      const r = await tenantQuery(req.auth, `
-        SELECT rp.scope FROM crm.role_permissions rp
-        JOIN crm.permissions p ON p.id = rp.permission_id
-        WHERE rp.role_id = $1 AND p.code = $2 LIMIT 1`, [req.auth.roleId, permissionCode]);
+      const r = await pool.query(
+        `SELECT rp.scope FROM role_permissions rp
+         JOIN permissions p ON p.permission_id = rp.permission_id
+         WHERE rp.role_id = $1 AND p.permission_code = $2 LIMIT 1`,
+        [req.auth.roleId, permissionCode]
+      );
       if (!r.rowCount) {
         return res.status(403).json({
           success: false,
@@ -23,18 +33,18 @@ function requirePermission(permissionCode) {
 }
 
 function visibleOwnerSql(req, column = 'owner_user_id', params = [], startIndex = params.length + 1) {
-  const scope = req.auth.type === 'platform'
+  const scope = req.auth?.type === 'platform'
     ? 'all'
-    : (req.permission?.scope || (req.auth.panel === 'client_admin' ? 'all' : req.auth.panel === 'manager' ? 'team' : 'own'));
+    : (req.permission?.scope || (req.auth?.panel === 'client_admin' ? 'all' : req.auth?.panel === 'manager' ? 'team' : 'own'));
 
-  if (scope === 'all' || req.auth.type === 'platform') {
+  if (scope === 'all' || req.auth?.type === 'platform') {
     return { clause: 'TRUE', params };
   }
 
   if (scope === 'team' || scope === 'branch') {
     return {
-      clause: `${column} IN (WITH RECURSIVE team AS (SELECT id FROM crm.users WHERE id=$${startIndex} AND tenant_id=$${startIndex + 1} UNION ALL SELECT u.id FROM crm.users u JOIN team t ON u.reports_to_user_id=t.id WHERE u.tenant_id=$${params.length + 2}) SELECT id FROM team)`,
-      params: [...params, req.auth.userId, req.auth.tenantId]
+      clause: `${column} IN (WITH RECURSIVE team AS (SELECT user_id FROM users WHERE user_id=$${startIndex} UNION ALL SELECT u.user_id FROM users u JOIN team t ON u.reports_to_user_id=t.user_id) SELECT user_id FROM team)`,
+      params: [...params, req.auth.userId]
     };
   }
 
@@ -45,3 +55,4 @@ function visibleOwnerSql(req, column = 'owner_user_id', params = [], startIndex 
 }
 
 module.exports = { requirePermission, visibleOwnerSql };
+

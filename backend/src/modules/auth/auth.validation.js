@@ -6,13 +6,24 @@ const loginSchema = z.object({
 });
 
 const registerSchema = z.object({
-  companyName: z.string().min(2),
-  slug: z.string().min(2).regex(/^[a-z0-9-]+$/),
+  companyName: z.string().min(2).optional(),
+  tenantName: z.string().min(2).optional(),
+  slug: z.string().min(2).regex(/^[a-z0-9-]+$/).optional(),
+  tenantSlug: z.string().min(2).regex(/^[a-z0-9-]+$/).optional(),
+  domain: z.string().optional(),
   adminName: z.string().min(2),
   email: z.string().email(),
   password: z.string().min(8),
   industryType: z.string().optional(),
+  enabledModules: z.array(z.string()).optional(),
+  modules: z.array(z.string()).optional(),
   planCode: z.string().default('starter')
+}).refine((data) => data.companyName || data.tenantName, {
+  message: 'Either companyName or tenantName is required',
+  path: ['companyName']
+}).refine((data) => data.slug || data.tenantSlug, {
+  message: 'Either slug or tenantSlug is required',
+  path: ['slug']
 });
 
 const refreshSchema = z.object({

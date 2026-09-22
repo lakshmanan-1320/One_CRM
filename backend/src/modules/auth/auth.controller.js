@@ -1,9 +1,34 @@
-const authService = require('./auth.service');
-const { ok, created } = require('../../common/utils/http');
+/**
+ * src/modules/auth/auth.controller.js
+ *
+ * Auth controller — routes requests to the correct service method:
+ *
+ *   POST /api/auth/platform/login  → Super Admin login (Master DB)
+ *   POST /api/auth/login           → Tenant user login (Tenant DB via tenantPool)
+ *   POST /api/auth/refresh         → Refresh token
+ *   POST /api/auth/register        → Provision new tenant (delegates to provisioning service)
+ */
 
-async function login(req, res, next) {
+const authService = require('./auth.service');
+const { ok } = require('../../common/utils/http');
+
+async function platformLogin(req, res, next) {
   try {
-    const result = await authService.login(req.body);
+    const result = await authService.platformLogin(req.body);
+    return ok(res, result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function tenantLogin(req, res, next) {
+  try {
+    // tenantPool and tenantId are set by tenantResolverMiddleware + tenantPoolMiddleware
+    const result = await authService.tenantLogin({
+      ...req.body,
+      tenantPool: req.tenantPool,
+      tenantId: req.tenantId,
+    });
     return ok(res, result);
   } catch (err) {
     next(err);
@@ -12,24 +37,11 @@ async function login(req, res, next) {
 
 async function refresh(req, res, next) {
   try {
-    const result = await authService.refreshToken(req.body);
+    const result = await authService.refreshToken(req.body.refreshToken);
     return ok(res, result);
   } catch (err) {
     next(err);
   }
 }
 
-async function register(req, res, next) {
-  try {
-    const result = await authService.registerTenant(req.body);
-    return created(res, result);
-  } catch (err) {
-    next(err);
-  }
-}
-
-module.exports = {
-  login,
-  refresh,
-  register
-};
+module.exports = { platformLogin, tenantLogin, refresh };

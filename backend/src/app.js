@@ -2,9 +2,11 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
-const { corsOrigin } = require('../config/env');
-const { health } = require('../config/db');
+const { corsOrigin, appBaseDomain } = require('../config/env');
+const masterDb = require('./infrastructure/masterDb');
 const { notFound, errorHandler } = require('./common/middlewares/error');
+const { getCacheStats } = require('./infrastructure/cache/tenantMetadataCache');
+const { getPoolStats } = require('./infrastructure/tenant/TenantConnectionManager');
 
 // Feature Modules
 const authModule = require('./modules/auth');
@@ -22,21 +24,63 @@ app.set('trust proxy', 1);
 app.use(helmet());
 app.use(
   cors({
-    origin: corsOrigin === '*' ? '*' : corsOrigin.split(',').map((s) => s.trim()),
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+
+      if (corsOrigin === '*') {
+        return callback(null, true);
+      }
+
+      const allowedList = corsOrigin
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      if (allowedList.includes(origin)) {
+        return callback(null, true);
+      }
+
+      try {
+        const url = new URL(origin);
+        const hostname = url.hostname.toLowerCase();
+        const baseDomain = (appBaseDomain || 'yourcrm.com').toLowerCase();
+
+        // Local development
+        if (
+          hostname === 'localhost' ||
+          hostname.endsWith('.localhost')
+        ) {
+          return callback(null, true);
+        }
+
+        // Production tenant domains
+        if (
+          hostname === baseDomain ||
+          hostname.endsWith(`.${baseDomain}`)
+        ) {
+          return callback(null, true);
+        }
+      } catch {
+        // Invalid origin URL
+      }
+
+      return callback(new Error('Not allowed by CORS'));
+    },
     credentials: true,
   })
 );
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 
-// Health Check
+// ── Health Check ──────────────────────────────────────────────────────────────
 app.get('/health', async (req, res) => {
   try {
-    await health();
+    await masterDb.healthCheck();
     res.json({
       success: true,
       status: 'ok',
-      service: 'one-crm-backend',
+      service: 'unified-crm-backend',
+      architecture: 'database-per-tenant',
       time: new Date().toISOString(),
     });
   } catch (e) {
@@ -48,7 +92,16 @@ app.get('/health', async (req, res) => {
   }
 });
 
-// Auth Routes (with Rate Limiting)
+// ── Tenant Infrastructure Stats (internal monitoring) ─────────────────────────
+app.get('/health/cache', (req, res) => {
+  res.json({
+    success: true,
+    cache: getCacheStats(),
+    pools: getPoolStats(),
+  });
+});
+
+// ── Auth Routes (with Rate Limiting) ──────────────────────────────────────────
 app.use(
   '/api/auth',
   rateLimit({
@@ -60,7 +113,7 @@ app.use(
   authModule.router
 );
 
-// Module Routes
+// ── Module Routes ─────────────────────────────────────────────────────────────
 app.use('/api/panel', panelModule.router);
 app.use('/api/dashboard', dashboardModule.router);
 app.use('/api/tenant', tenantModule.router);
@@ -69,7 +122,7 @@ app.use('/api/crm', crmModule.router);
 app.use('/api/platform', platformModule.router);
 app.use('/api/industry', industryModule.router);
 
-// Global Error Handling
+// ── Global Error Handling ─────────────────────────────────────────────────────
 app.use(notFound);
 app.use(errorHandler);
 

@@ -2,13 +2,16 @@
   "name": "one-crm-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "Multi-tenant One CRM backend with Super Admin, Client Admin, Manager and Employee panels.",
+  "description": "Multi-tenant Unified-CRM backend — database-per-tenant architecture.",
   "main": "src/server.js",
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
-    "migrate": "node scripts/migrate.js",
-    "seed": "node scripts/seed.js"
+    "migrate:master": "node scripts/migrate-master.js",
+    "migrate:tenant": "node scripts/migrate-tenant.js",
+    "migrate:tenants": "node scripts/migrate-tenants.js",
+    "migrate": "node scripts/migrate-master.js",
+    "seed:sample-clients": "node scripts/verify_multi_tenant_migrations.js"
   },
   "engines": { "node": ">=20" },
   "dependencies": {

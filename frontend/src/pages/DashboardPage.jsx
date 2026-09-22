@@ -1,16 +1,30 @@
 import React, { useState, useEffect } from 'react';
+import {
+  TrendingUp,
+  Layers,
+  CheckCircle2,
+  PhoneCall,
+  Clock,
+  ChevronRight,
+  Plus,
+  Calendar,
+} from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
 
-function Item({ icon, title, meta }) {
+function Item({ icon: Icon, title, meta }) {
   return (
     <div className="timeline-item">
-      <span className="circle">{icon}</span>
+      <span className="circle">
+        <Icon size={14} />
+      </span>
       <div>
         <b>{title}</b>
         <span>{meta}</span>
       </div>
-      <em>›</em>
+      <em>
+        <ChevronRight size={14} />
+      </em>
     </div>
   );
 }
@@ -43,6 +57,8 @@ export function DashboardPage() {
           ['Calls today', w.calls_today ?? '—', 'Activity'],
         ];
 
+  const STAT_ICONS = [TrendingUp, Layers, CheckCircle2, PhoneCall];
+
   return (
     <>
       <section className="welcome">
@@ -53,20 +69,28 @@ export function DashboardPage() {
           <h1>Good afternoon, {user?.name?.split(' ')[0] || 'there'}.</h1>
           <p>Here is what's happening across your workspace today.</p>
         </div>
-        <button className="primary">+ Create new</button>
+        <button className="primary">
+          <Plus size={16} />
+          <span>Create new</span>
+        </button>
       </section>
 
       <div className="stats">
-        {stats.map((s, i) => (
-          <div className="stat" key={s[0]}>
-            <div className="stat-icon">{['↗', '◫', '✓', '☎'][i]}</div>
-            <div>
-              <span>{s[0]}</span>
-              <strong>{s[1]}</strong>
-              <small>{s[2]}</small>
+        {stats.map((s, i) => {
+          const IconComp = STAT_ICONS[i] || TrendingUp;
+          return (
+            <div className="stat" key={s[0]}>
+              <div className="stat-icon">
+                <IconComp size={20} />
+              </div>
+              <div>
+                <span>{s[0]}</span>
+                <strong>{s[1]}</strong>
+                <small>{s[2]}</small>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="grid-main">
@@ -76,7 +100,7 @@ export function DashboardPage() {
               <h3>Pipeline overview</h3>
               <span>Performance over the last 30 days</span>
             </div>
-            <button className="select">Last 30 days⌄</button>
+            <button className="select">Last 30 days</button>
           </div>
           <div className="chart">
             <div className="bars">
@@ -101,9 +125,9 @@ export function DashboardPage() {
             <button className="more">•••</button>
           </div>
           <div className="timeline">
-            <Item icon="✓" title="Follow up with new leads" meta="12 tasks · Due today" />
-            <Item icon="☎" title="Client calls" meta="4 scheduled" />
-            <Item icon="◷" title="Team meetings" meta="2 upcoming" />
+            <Item icon={CheckCircle2} title="Follow up with new leads" meta="12 tasks · Due today" />
+            <Item icon={PhoneCall} title="Client calls" meta="4 scheduled" />
+            <Item icon={Calendar} title="Team meetings" meta="2 upcoming" />
           </div>
         </div>
       </div>

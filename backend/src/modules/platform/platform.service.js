@@ -2,6 +2,8 @@ const platformRepository = require('./platform.repository');
 const { withTransaction } = require('../../../config/db');
 const ApiError = require('../../common/errors/ApiError');
 
+const { dropDatabase } = require('../tenant/tenantProvisioning.service');
+
 async function listClients(auth) {
   const r = await platformRepository.findClients(auth);
   return r.rows;
@@ -15,12 +17,39 @@ async function getClient(auth, id) {
   return r.rows[0];
 }
 
+async function updateClient(auth, id, updateData) {
+  const existing = await platformRepository.findClientById(auth, id);
+  if (!existing.rowCount) {
+    throw ApiError.notFound('Client not found', 'TENANT_NOT_FOUND');
+  }
+  const r = await platformRepository.updateClient(auth, id, updateData);
+  return r.rows[0];
+}
+
 async function updateClientStatus(auth, id, status) {
   const r = await platformRepository.updateClientStatus(auth, id, status);
   if (!r.rowCount) {
     throw ApiError.notFound('Client not found', 'TENANT_NOT_FOUND');
   }
   return r.rows[0];
+}
+
+async function deleteClient(auth, id) {
+  const existing = await platformRepository.findClientById(auth, id);
+  if (!existing.rowCount) {
+    throw ApiError.notFound('Client not found', 'TENANT_NOT_FOUND');
+  }
+
+  const result = await platformRepository.deleteClient(auth, id);
+  if (result.database_name) {
+    try {
+      await dropDatabase(result.database_name);
+    } catch (err) {
+      console.warn(`[deleteClient] Warning: Failed to drop database ${result.database_name}:`, err.message);
+    }
+  }
+
+  return { success: true, message: 'Client deleted successfully', tenant_id: id };
 }
 
 async function listPlans(auth) {
@@ -60,7 +89,9 @@ async function listAuditLogs(auth) {
 module.exports = {
   listClients,
   getClient,
+  updateClient,
   updateClientStatus,
+  deleteClient,
   listPlans,
   createPlan,
   listModules,

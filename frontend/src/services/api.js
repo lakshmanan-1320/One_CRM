@@ -1,50 +1,21 @@
-import axios from 'axios';
-import { isTokenValid } from '../utils/helpers';
+/**
+ * frontend/src/services/api.js
+ *
+ * Bridge & convenience helper module.
+ * Re-exports the central axiosClient and preserves legacy helper methods
+ * for existing pages (e.g. DashboardPage, DataPage).
+ */
 
-const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
+import axiosClient from '../api/axiosClient';
 
-// Request Interceptor: Attach Bearer Token
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('crm_access_token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
+// Attach legacy convenience methods to axiosClient instance
+axiosClient.panel = () =>
+  axiosClient.get('/panel/me').then((res) => res.data?.data ?? res.data);
 
-// Response Interceptor: Handle 401 Unauthorized (Excluding Login/Refresh to prevent redirect loops)
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    const status = error.response?.status;
-    const url = error.config?.url || '';
+axiosClient.dashboard = () =>
+  axiosClient.get('/dashboard').then((res) => res.data?.data ?? res.data);
 
-    // If 401 from normal API endpoints (token expired/invalid), clear and redirect to /login
-    const isAuthEndpoint = url.includes('/auth/login') || url.includes('/auth/refresh');
-    if (status === 401 && !isAuthEndpoint) {
-      localStorage.removeItem('crm_access_token');
-      localStorage.removeItem('crm_session');
-      if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-        window.location.href = '/login';
-      }
-    }
-
-    return Promise.reject(error);
-  }
-);
-
-// Convenience methods for feature and legacy compatibility
-api.panel = () => api.get('/panel/me').then((res) => res.data?.data ?? res.data);
-api.dashboard = () => api.get('/dashboard').then((res) => res.data?.data ?? res.data);
-api.list = async (type) => {
+axiosClient.list = async (type) => {
   const map = {
     leads: '/crm/leads',
     contacts: '/crm/contacts',
@@ -57,9 +28,9 @@ api.list = async (type) => {
     activities: '/crm/activities',
   };
   if (!map[type]) return [];
-  const res = await api.get(map[type]);
+  const res = await axiosClient.get(map[type]);
   return res.data?.data ?? res.data;
 };
 
-export { api, isTokenValid };
-export default api;
+export const api = axiosClient;
+export default axiosClient;

@@ -1,5 +1,27 @@
-const { verify } = require('../utils/jwt');
-const { tenantQuery } = require('../../../config/db');
+/**
+ * src/common/middlewares/auth.js
+ *
+ * Authentication middleware — supports dual context:
+ *
+ *   type === 'platform'  → Super Admin
+ *     - Verifies JWT platform_user_id against Master DB platform_users
+ *     - Sets req.auth.type = 'platform'
+ *
+ *   type === 'tenant'    → Client Admin / Manager / Employee
+ *     - Requires req.tenantPool (set by tenantPoolMiddleware before auth)
+ *     - Verifies JWT user_id against tenant DB users
+ *     - Validates token_version to support revocation
+ *     - Sets req.auth.type = 'tenant'
+ *
+ * The Master DB is NEVER queried for tenant user authentication.
+ * Tenant status check uses req.tenantMeta (already resolved by tenantResolverMiddleware).
+ */
+
+const { verifyAccess } = require('../utils/jwt');
+const masterDb = require('../../infrastructure/masterDb');
+const ApiError = require('../errors/ApiError');
+const { resolveById } = require('../../infrastructure/tenant/TenantResolver');
+const { getTenantPool } = require('../../infrastructure/tenant/TenantConnectionManager');
 
 async function auth(req, res, next) {
   try {
@@ -7,86 +29,172 @@ async function auth(req, res, next) {
     if (!header.startsWith('Bearer ')) {
       return res.status(401).json({
         success: false,
-        error: { code: 'AUTH_REQUIRED', message: 'Bearer token required' }
+        error: { code: 'AUTH_REQUIRED', message: 'Bearer token required' },
       });
     }
 
-    const payload = verify(header.slice(7));
-    if (!payload.sub || !payload.type) {
-      throw new Error('Invalid token');
+    let payload;
+    try {
+      payload = verifyAccess(header.slice(7));
+    } catch (e) {
+      return res.status(401).json({
+        success: false,
+        error: { code: 'INVALID_TOKEN', message: 'Invalid or expired token' },
+      });
     }
 
+    // ── Platform (Super Admin) authentication ──────────────────────────────
     if (payload.type === 'platform') {
-      const r = await tenantQuery(
-        { isPlatform: true, userId: payload.sub },
-        `SELECT id, name, email, status FROM crm.platform_users WHERE id = $1`,
-        [payload.sub]
-      );
-      if (!r.rowCount || r.rows[0].status !== 'active') {
+      if (!payload.platform_user_id) {
         return res.status(401).json({
           success: false,
-          error: { code: 'ACCOUNT_INACTIVE', message: 'Account is inactive' }
+          error: { code: 'INVALID_TOKEN', message: 'Malformed platform token' },
         });
       }
+
+      const { rows, rowCount } = await masterDb.query(
+        `SELECT platform_user_id, platform_user_name, platform_user_email,
+                platform_user_status, token_version
+         FROM platform_users
+         WHERE platform_user_id = $1`,
+        [payload.platform_user_id]
+      );
+
+      if (!rowCount || rows[0].platform_user_status !== 'active') {
+        return res.status(401).json({
+          success: false,
+          error: { code: 'ACCOUNT_INACTIVE', message: 'Account is inactive' },
+        });
+      }
+
+      // Token version check — protects against revoked tokens after password change
+      if (rows[0].token_version !== payload.token_version) {
+        return res.status(401).json({
+          success: false,
+          error: { code: 'TOKEN_REVOKED', message: 'Token has been revoked' },
+        });
+      }
+
       req.auth = {
-        userId: payload.sub,
         type: 'platform',
         panel: 'super_admin',
+        platformUserId: rows[0].platform_user_id,
         tenantId: null,
-        roleId: null,
-        user: r.rows[0]
+        user: rows[0],
       };
+
       return next();
     }
 
-    const r = await tenantQuery(
-      { tenantId: payload.tenantId, userId: payload.sub },
-      `SELECT u.id, u.tenant_id, u.role_id, u.name, u.email, u.mobile, u.status, u.two_factor_enabled, u.last_login_at,
-              r.name AS role_name, r.code AS role_code, r.hierarchy_level, r.is_client_admin
-       FROM crm.users u
-       JOIN crm.roles r ON r.id = u.role_id AND r.tenant_id = u.tenant_id
-       WHERE u.id = $1 AND u.tenant_id = $2`,
-      [payload.sub, payload.tenantId]
-    );
+    // ── Tenant (Client Admin / Manager / Employee) authentication ──────────
+    if (payload.type === 'tenant') {
+      if (!payload.user_id || !payload.tenant_id) {
+        return res.status(401).json({
+          success: false,
+          error: { code: 'INVALID_TOKEN', message: 'Malformed tenant token' },
+        });
+      }
 
-    if (!r.rowCount || r.rows[0].status !== 'active') {
-      return res.status(401).json({
-        success: false,
-        error: { code: 'ACCOUNT_INACTIVE', message: 'Account is inactive' }
-      });
+      // If req.tenantPool is not already set by upstream middleware,
+      // dynamically resolve the tenant connection pool using payload.tenant_id from the verified JWT
+      if (!req.tenantPool) {
+        try {
+          const tenantMeta = await resolveById(payload.tenant_id);
+          req.tenantId = payload.tenant_id;
+          req.tenantMeta = tenantMeta;
+          req.tenantPool = getTenantPool(payload.tenant_id, tenantMeta);
+        } catch (resolveErr) {
+          return res.status(503).json({
+            success: false,
+            error: {
+              code: 'TENANT_POOL_ERROR',
+              message: 'Could not establish tenant database connection: ' + resolveErr.message,
+            },
+          });
+        }
+      }
+
+      // Validate JWT tenant_id matches resolved tenant (prevents cross-tenant JWT reuse)
+      if (req.tenantId && req.tenantId !== payload.tenant_id) {
+        return res.status(401).json({
+          success: false,
+          error: { code: 'TENANT_MISMATCH', message: 'Token does not match this tenant' },
+        });
+      }
+
+      // Query user from Tenant DB — no Master DB touch
+      const { rows, rowCount } = await req.tenantPool.query(
+        `SELECT u.user_id, u.role_id, u.user_name, u.email, u.user_status,
+                u.token_version, u.two_factor_enabled, u.last_login_at,
+                r.role_name, r.role_code, r.hierarchy_level, r.is_client_admin
+         FROM users u
+         JOIN roles r ON r.role_id = u.role_id
+         WHERE u.user_id = $1`,
+        [payload.user_id]
+      );
+
+      if (!rowCount || rows[0].user_status !== 'active') {
+        return res.status(401).json({
+          success: false,
+          error: { code: 'ACCOUNT_INACTIVE', message: 'Account is inactive' },
+        });
+      }
+
+      // Token version check
+      if (rows[0].token_version !== payload.token_version) {
+        return res.status(401).json({
+          success: false,
+          error: { code: 'TOKEN_REVOKED', message: 'Token has been revoked' },
+        });
+      }
+
+      const u = rows[0];
+      const panel = u.is_client_admin
+        ? 'client_admin'
+        : u.role_code === 'employee'
+          ? 'employee'
+          : 'manager';
+
+      req.auth = {
+        type: 'tenant',
+        panel,
+        userId: u.user_id,
+        tenantId: payload.tenant_id,
+        tenantPool: req.tenantPool,
+        tenantMeta: req.tenantMeta,
+        roleId: u.role_id,
+        roleCode: u.role_code,
+        hierarchyLevel: u.hierarchy_level,
+        user: u,
+      };
+
+      return next();
     }
 
-    const u = r.rows[0];
-    const panel = u.is_client_admin ? 'client_admin' : (u.role_code === 'employee' ? 'employee' : 'manager');
-
-    req.auth = {
-      userId: u.id,
-      type: 'tenant',
-      panel,
-      tenantId: u.tenant_id,
-      roleId: u.role_id,
-      roleCode: u.role_code,
-      hierarchyLevel: u.hierarchy_level,
-      user: u
-    };
-
-    next();
-  } catch (e) {
+    // Unknown token type
     return res.status(401).json({
       success: false,
-      error: { code: 'INVALID_TOKEN', message: 'Invalid or expired token' }
+      error: { code: 'INVALID_TOKEN', message: 'Unknown token type' },
+    });
+  } catch (e) {
+    console.error('[auth middleware] Unexpected error:', e.message);
+    return res.status(401).json({
+      success: false,
+      error: { code: 'INVALID_TOKEN', message: 'Invalid or expired token' },
     });
   }
 }
 
+/**
+ * Panel guard — restricts route to specific panel roles.
+ * @param {...string} panels - e.g. 'super_admin', 'client_admin', 'manager', 'employee'
+ */
 function requirePanel(...panels) {
   return (req, res, next) => {
-    if (panels.includes(req.auth?.panel)) {
-      return next();
-    }
+    if (panels.includes(req.auth?.panel)) return next();
     return res.status(403).json({
       success: false,
-      error: { code: 'PANEL_FORBIDDEN', message: 'This panel is not available for your role' }
+      error: { code: 'PANEL_FORBIDDEN', message: 'Access denied for your role' },
     });
   };
 }

@@ -1,168 +1,153 @@
+/**
+ * src/modules/auth/auth.service.js
+ *
+ * Authentication service — dual context:
+ *
+ *   platformLogin   → Super Admin against Master DB platform_users
+ *   tenantLogin     → Client Admin / Users against resolved Tenant DB
+ *   refreshToken    → Verifies refresh token, issues new access + refresh pair
+ */
+
 const bcrypt = require('bcryptjs');
 const authRepository = require('./auth.repository');
-const { signAccess, signRefresh, verify } = require('../../common/utils/jwt');
-const { withTransaction } = require('../../../config/db');
+const { signAccess, signRefresh, verifyRefresh } = require('../../common/utils/jwt');
 const ApiError = require('../../common/errors/ApiError');
 
-async function login({ email, password }) {
-  const p = await authRepository.findPlatformUserByEmail(email);
-  if (p.rowCount) {
-    const platformUser = p.rows[0];
-    if (platformUser.status !== 'active' || !(await bcrypt.compare(password, platformUser.password_hash))) {
-      throw ApiError.unauthorized('Invalid credentials', 'INVALID_CREDENTIALS');
-    }
-    const a = { sub: platformUser.id, type: 'platform' };
-    return {
-      accessToken: signAccess(a),
-      refreshToken: signRefresh(a),
-      panel: 'super_admin',
-      user: { id: platformUser.id, name: platformUser.name, email: platformUser.email }
-    };
-  }
-
-  const r = await authRepository.findTenantUserByEmail(email);
-  if (!r.rowCount) {
+/**
+ * Super Admin login.
+ * Authenticates platform_user against Master DB.
+ * tenantPool is NOT used here.
+ *
+ * @param {object} params
+ * @param {string} params.email
+ * @param {string} params.password
+ */
+async function platformLogin({ email, password }) {
+  const { rows, rowCount } = await authRepository.findPlatformUserByEmail(email);
+  if (!rowCount) {
     throw ApiError.unauthorized('Invalid credentials', 'INVALID_CREDENTIALS');
   }
 
-  const u = r.rows[0];
-  if (u.status !== 'active' || u.tenant_status !== 'active' || !(await bcrypt.compare(password, u.password_hash || ''))) {
+  const u = rows[0];
+  if (u.platform_user_status !== 'active') {
+    throw ApiError.unauthorized('Account is inactive', 'ACCOUNT_INACTIVE');
+  }
+
+  const valid = await bcrypt.compare(password, u.password_hash);
+  if (!valid) {
     throw ApiError.unauthorized('Invalid credentials', 'INVALID_CREDENTIALS');
   }
 
-  const panel = u.is_client_admin ? 'client_admin' : (u.role_code === 'employee' ? 'employee' : 'manager');
-  await authRepository.updateLastLogin(u.tenant_id, u.id);
+  // Async — don't await to keep login fast
+  authRepository.updatePlatformUserLastLogin(u.platform_user_id).catch(() => {});
 
-  const a = { sub: u.id, type: 'tenant', tenantId: u.tenant_id, roleId: u.role_id };
+  const tokenPayload = {
+    platform_user_id: u.platform_user_id,
+    type: 'platform',
+    token_version: u.token_version,
+  };
+
   return {
-    accessToken: signAccess(a),
-    refreshToken: signRefresh(a),
+    accessToken: signAccess(tokenPayload),
+    refreshToken: signRefresh(tokenPayload),
+    panel: 'super_admin',
+    user: {
+      platform_user_id: u.platform_user_id,
+      platform_user_name: u.platform_user_name,
+      platform_user_email: u.platform_user_email,
+    },
+  };
+}
+
+/**
+ * Tenant user login.
+ * Authenticates user against the resolved Tenant DB via tenantPool.
+ * Master DB is NOT touched in this path.
+ *
+ * @param {object} params
+ * @param {string} params.email
+ * @param {string} params.password
+ * @param {pg.Pool} params.tenantPool    - From req.tenantPool (set by tenantPoolMiddleware)
+ * @param {string} params.tenantId       - From req.tenantId  (set by tenantResolverMiddleware)
+ */
+async function tenantLogin({ email, password, tenantPool, tenantId }) {
+  const { rows, rowCount } = await authRepository.findTenantUserByEmail(tenantPool, email);
+  if (!rowCount) {
+    throw ApiError.unauthorized('Invalid credentials', 'INVALID_CREDENTIALS');
+  }
+
+  const u = rows[0];
+  if (u.user_status !== 'active') {
+    throw ApiError.unauthorized('Account is inactive or not yet activated', 'ACCOUNT_INACTIVE');
+  }
+
+  if (!u.password_hash) {
+    throw ApiError.unauthorized('Password not set — use invitation link to set a password', 'PASSWORD_NOT_SET');
+  }
+
+  const valid = await bcrypt.compare(password, u.password_hash);
+  if (!valid) {
+    throw ApiError.unauthorized('Invalid credentials', 'INVALID_CREDENTIALS');
+  }
+
+  // Async last login update — don't block response
+  authRepository.updateTenantUserLastLogin(tenantPool, u.user_id).catch(() => {});
+
+  const panel = u.is_client_admin
+    ? 'client_admin'
+    : u.role_code === 'employee'
+      ? 'employee'
+      : 'manager';
+
+  const tokenPayload = {
+    user_id: u.user_id,
+    tenant_id: tenantId,
+    type: 'tenant',
+    role: u.role_code,
+    token_version: u.token_version,
+  };
+
+  return {
+    accessToken: signAccess(tokenPayload),
+    refreshToken: signRefresh(tokenPayload),
+    tenant_id: tenantId,
     panel,
     user: {
-      id: u.id,
-      name: u.name,
+      user_id: u.user_id,
+      user_name: u.user_name,
       email: u.email,
-      role: { id: u.role_id, code: u.role_code, name: u.role_name }
+      role: { role_id: u.role_id, role_code: u.role_code, role_name: u.role_name },
     },
-    tenant: { id: u.tenant_id, name: u.tenant_name, slug: u.tenant_slug }
   };
 }
 
-async function refreshToken({ refreshToken: token }) {
-  const payload = verify(token || '');
-  if (payload.tokenType !== 'refresh') {
-    throw ApiError.unauthorized('Invalid refresh token', 'INVALID_REFRESH_TOKEN');
+/**
+ * Refresh token — issues a new access + refresh token pair.
+ * Validates token_type: 'refresh'.
+ *
+ * @param {string} token - The refresh token from the client
+ */
+async function refreshToken(token) {
+  let payload;
+  try {
+    payload = verifyRefresh(token || '');
+  } catch {
+    throw ApiError.unauthorized('Invalid or expired refresh token', 'INVALID_REFRESH_TOKEN');
   }
-  const clean = {
-    sub: payload.sub,
-    type: payload.type,
-    tenantId: payload.tenantId,
-    roleId: payload.roleId
-  };
+
+  if (payload.token_type !== 'refresh') {
+    throw ApiError.unauthorized('Not a refresh token', 'INVALID_REFRESH_TOKEN');
+  }
+
+  // Re-issue new tokens with same identity (token_version preserved)
+  const clean = payload.type === 'platform'
+    ? { platform_user_id: payload.platform_user_id, type: 'platform', token_version: payload.token_version }
+    : { user_id: payload.user_id, tenant_id: payload.tenant_id, type: 'tenant', role: payload.role, token_version: payload.token_version };
+
   return {
     accessToken: signAccess(clean),
-    refreshToken: signRefresh(clean)
+    refreshToken: signRefresh(clean),
   };
 }
 
-async function registerTenant(data) {
-  try {
-    return await withTransaction(null, async (client) => {
-      const plan = await authRepository.findActivePlanByCode(data.planCode, { client });
-      if (!plan.rowCount) {
-        throw ApiError.badRequest('Plan not found', 'PLAN_NOT_FOUND');
-      }
-
-      const hash = await bcrypt.hash(data.password, 12);
-
-      const t = await authRepository.createTenant({
-        companyName: data.companyName,
-        slug: data.slug,
-        industryType: data.industryType
-      }, { client });
-      const tenant = t.rows[0];
-
-      const role = await authRepository.createRole({
-        tenantId: tenant.id,
-        name: 'Client Admin',
-        code: 'client_admin',
-        hierarchyLevel: 0,
-        isSystem: true,
-        isClientAdmin: true
-      }, { client });
-      const adminRoleId = role.rows[0].id;
-
-      const u = await authRepository.createUser({
-        tenantId: tenant.id,
-        roleId: adminRoleId,
-        name: data.adminName,
-        email: data.email,
-        passwordHash: hash
-      }, { client });
-      const adminUser = u.rows[0];
-
-      await authRepository.createSubscription({
-        tenantId: tenant.id,
-        planId: plan.rows[0].id
-      }, { client });
-
-      await authRepository.createTenantFeature({
-        tenantId: tenant.id,
-        featureCode: 'core',
-        enabled: true
-      }, { client });
-
-      const permRows = await authRepository.getSystemPermissions({ client });
-
-      for (const roleSpec of [
-        { name: 'Manager', code: 'manager', level: 1 },
-        { name: 'Employee', code: 'employee', level: 0 }
-      ]) {
-        const rr = await authRepository.createRole({
-          tenantId: tenant.id,
-          name: roleSpec.name,
-          code: roleSpec.code,
-          hierarchyLevel: roleSpec.level,
-          isSystem: true,
-          isClientAdmin: false
-        }, { client });
-
-        for (const p of permRows.rows) {
-          await authRepository.assignRolePermission({
-            roleId: rr.rows[0].id,
-            permissionId: p.id,
-            scope: roleSpec.code === 'manager' ? 'team' : 'own'
-          }, { client });
-        }
-      }
-
-      for (const p of permRows.rows) {
-        await authRepository.assignRolePermission({
-          roleId: adminRoleId,
-          permissionId: p.id,
-          scope: 'all'
-        }, { client });
-      }
-
-      const a = { sub: adminUser.id, type: 'tenant', tenantId: tenant.id, roleId: adminRoleId };
-      return {
-        accessToken: signAccess(a),
-        refreshToken: signRefresh(a),
-        panel: 'client_admin',
-        tenant,
-        user: adminUser
-      };
-    });
-  } catch (err) {
-    if (err.code === '23505') {
-      throw ApiError.conflict('Company slug or email already exists', 'DUPLICATE_ENTRY');
-    }
-    throw err;
-  }
-}
-
-module.exports = {
-  login,
-  refreshToken,
-  registerTenant
-};
+module.exports = { platformLogin, tenantLogin, refreshToken };

@@ -6,18 +6,24 @@ function notFound(req, res) {
 }
 
 function errorHandler(err, req, res, next) {
-  console.error(err);
-
-  // Handle Zod validation errors cleanly if uncaught
-  if (err.name === 'ZodError') {
+  // 1. Handle Zod validation errors cleanly (before any console.error inspection)
+  if (err && (err.name === 'ZodError' || Array.isArray(err.issues))) {
+    const issues = err.issues || err.errors || [];
+    const message = issues.map(e => `${e.path?.join('.') || 'field'}: ${e.message}`).join(', ') || 'Validation error';
     return res.status(400).json({
       success: false,
       error: {
         code: 'VALIDATION_ERROR',
-        message: err.errors?.map(e => `${e.path.join('.')}: ${e.message}`).join(', ') || 'Validation error',
-        details: err.errors
+        message,
+        details: issues
       }
     });
+  }
+
+  try {
+    console.error(err);
+  } catch (_) {
+    console.error(err?.message || 'Error in request');
   }
 
   const status = err.status || err.statusCode || 500;

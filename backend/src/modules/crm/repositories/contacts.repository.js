@@ -1,16 +1,13 @@
-const { tenantQuery } = require('../../../../config/db');
-
 async function createContact(auth, data, { client } = {}) {
   const sql = `
-    INSERT INTO crm.contacts(
-      tenant_id, name, email, phone, mobile, owner_user_id, account_id, custom_fields
+    INSERT INTO contacts(
+      name, email, phone, mobile, owner_user_id, account_id, custom_fields
     )
-    VALUES($1, $2, $3, $4, $5, $6, $7, $8)
-    RETURNING *
+    VALUES($1, $2, $3, $4, $5, $6, $7)
+    RETURNING *, contact_id AS id
   `;
   const owner = data.ownerUserId || auth.userId;
   const params = [
-    auth.tenantId,
     data.name,
     data.email || null,
     data.phone || null,
@@ -19,9 +16,11 @@ async function createContact(auth, data, { client } = {}) {
     data.accountId || null,
     JSON.stringify(data.customFields || {})
   ];
-  return client ? client.query(sql, params) : tenantQuery(auth, sql, params);
+  const pool = client || auth.tenantPool;
+  return pool.query(sql, params);
 }
 
 module.exports = {
   createContact
 };
+

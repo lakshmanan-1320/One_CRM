@@ -1,5 +1,15 @@
 const platformService = require('./platform.service');
+const { createClientTenant } = require('../tenant/tenantProvisioning.service');
 const { ok, created } = require('../../common/utils/http');
+
+async function createClient(req, res, next) {
+  try {
+    const data = await createClientTenant(req.body);
+    return created(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
 
 async function listClients(req, res, next) {
   try {
@@ -82,10 +92,31 @@ async function listAuditLogs(req, res, next) {
   }
 }
 
+async function updateClient(req, res, next) {
+  try {
+    const data = await platformService.updateClient(req.auth, req.params.id, req.body);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function deleteClient(req, res, next) {
+  try {
+    const data = await platformService.deleteClient(req.auth, req.params.id);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
+  createClient,
   listClients,
   getClient,
+  updateClient,
   updateClientStatus,
+  deleteClient,
   listPlans,
   createPlan,
   listModules,
