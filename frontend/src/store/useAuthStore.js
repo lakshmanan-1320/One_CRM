@@ -201,6 +201,14 @@ export const useAuthStore = create(
           isLoading: false,
           error: null,
         });
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.removeItem('crm_auth_store');
+            localStorage.removeItem('crm_session');
+            localStorage.removeItem('crm_access_token');
+            sessionStorage.clear();
+          } catch (e) {}
+        }
       },
 
       /**
