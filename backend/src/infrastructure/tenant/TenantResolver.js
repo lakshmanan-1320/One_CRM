@@ -78,51 +78,27 @@ async function resolveByDomain(domain) {
   );
 
   if (rows.length === 0) {
-    const err = new Error(`No active tenant domain found for host: ${domain}`);
-    err.code = 'INVALID_DOMAIN';
+    const err = new Error('Invalid tenant domain.');
+    err.code = 'INVALID_TENANT_DOMAIN';
     throw err;
   }
 
   const row = rows[0];
 
-  // 3. Validate tenant status — guard against invalid states
-  if (row.tenant_status === 'PROVISIONING') {
-    const err = new Error('Tenant is still being provisioned');
-    err.code = 'TENANT_NOT_READY';
-    throw err;
-  }
-  if (row.tenant_status === 'FAILED') {
-    const err = new Error('Tenant provisioning failed');
-    err.code = 'TENANT_FAILED';
-    throw err;
-  }
-  if (row.tenant_status === 'SUSPENDED') {
-    const err = new Error('Tenant account is suspended');
-    err.code = 'TENANT_SUSPENDED';
-    throw err;
-  }
-  if (row.tenant_status === 'DISABLED') {
-    const err = new Error('Tenant account is disabled');
-    err.code = 'TENANT_DISABLED';
+  // 3. Validate tenant status — must be ACTIVE
+  if (row.tenant_status !== 'ACTIVE') {
+    const err = new Error('This workspace is currently unavailable.');
+    err.code = 'TENANT_UNAVAILABLE';
     throw err;
   }
 
-  // 4. Validate database status
-  if (!row.database_name) {
-    const err = new Error('No database configuration found for tenant');
-    err.code = 'TENANT_DATABASE_NOT_CONFIGURED';
+  // 4. Validate database status — must be ACTIVE
+  if (!row.database_name || row.database_status !== 'ACTIVE') {
+    const err = new Error('This workspace is currently unavailable.');
+    err.code = 'TENANT_UNAVAILABLE';
     throw err;
   }
-  if (row.database_status === 'UNAVAILABLE') {
-    const err = new Error('Tenant database is temporarily unavailable');
-    err.code = 'TENANT_DATABASE_UNAVAILABLE';
-    throw err;
-  }
-  if (row.database_status === 'MIGRATION_FAILED') {
-    const err = new Error('Tenant database migration is in a failed state');
-    err.code = 'TENANT_DATABASE_MIGRATION_FAILED';
-    throw err;
-  }
+
 
   // 5. Populate both cache stores
   const metadata = {

@@ -12,15 +12,17 @@ import useAuthStore from '../../../store/useAuthStore';
 
 export function LoginPage() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const isCheckingAuth = useAuthStore((state) => state.isCheckingAuth);
   const panel = useAuthStore((state) => state.panel);
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (isAuthenticated) {
+    if (!isCheckingAuth && isAuthenticated) {
       const destination = panel === 'super_admin' ? '/platform' : '/dashboard';
       navigate(destination, { replace: true });
     }
-  }, [isAuthenticated, panel, navigate]);
+  }, [isAuthenticated, isCheckingAuth, panel, navigate]);
+
 
   return (
     <div className="login-page">

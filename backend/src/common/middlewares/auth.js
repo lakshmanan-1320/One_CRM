@@ -20,7 +20,7 @@
 const { verifyAccess } = require('../utils/jwt');
 const masterDb = require('../../infrastructure/masterDb');
 const ApiError = require('../errors/ApiError');
-const { resolveById } = require('../../infrastructure/tenant/TenantResolver');
+const { resolveById, resolveByDomain, normaliseHost } = require('../../infrastructure/tenant/TenantResolver');
 const { getTenantPool } = require('../../infrastructure/tenant/TenantConnectionManager');
 
 async function auth(req, res, next) {
@@ -96,29 +96,56 @@ async function auth(req, res, next) {
       }
 
       // If req.tenantPool is not already set by upstream middleware,
-      // dynamically resolve the tenant connection pool using payload.tenant_id from the verified JWT
+      // resolve tenant strictly from the current request domain, NOT from JWT tenant_id alone!
       if (!req.tenantPool) {
+        let rawHost = req.headers['x-tenant-domain'] || req.headers.host || '';
+        if (!rawHost || rawHost.startsWith('localhost') || rawHost.startsWith('127.0.0.1')) {
+          const origin = req.headers.origin;
+          if (origin) {
+            try {
+              const originUrl = new URL(origin);
+              if (
+                originUrl.hostname &&
+                originUrl.hostname !== 'localhost' &&
+                originUrl.hostname !== '127.0.0.1'
+              ) {
+                rawHost = originUrl.hostname;
+              }
+            } catch (e) {}
+          }
+        }
+
+        const domain = normaliseHost(rawHost);
+        if (!domain) {
+          return res.status(404).json({
+            success: false,
+            error: { code: 'INVALID_TENANT_DOMAIN', message: 'Invalid tenant domain.' },
+          });
+        }
+
+        let tenantMeta;
         try {
-          const tenantMeta = await resolveById(payload.tenant_id);
-          req.tenantId = payload.tenant_id;
-          req.tenantMeta = tenantMeta;
-          req.tenantPool = getTenantPool(payload.tenant_id, tenantMeta);
-        } catch (resolveErr) {
-          return res.status(503).json({
+          tenantMeta = await resolveByDomain(domain);
+        } catch (domainErr) {
+          return res.status(domainErr.code === 'INVALID_TENANT_DOMAIN' ? 404 : 403).json({
             success: false,
             error: {
-              code: 'TENANT_POOL_ERROR',
-              message: 'Could not establish tenant database connection: ' + resolveErr.message,
+              code: domainErr.code || 'INVALID_TENANT_DOMAIN',
+              message: domainErr.message || 'Invalid tenant domain.',
             },
           });
         }
+
+        req.tenantId = tenantMeta.tenant_id;
+        req.tenantMeta = tenantMeta;
+        req.tenantPool = getTenantPool(tenantMeta.tenant_id, tenantMeta);
       }
 
-      // Validate JWT tenant_id matches resolved tenant (prevents cross-tenant JWT reuse)
+      // Validate JWT tenant_id matches the request domain's resolved tenant (prevents cross-tenant JWT reuse)
       if (req.tenantId && req.tenantId !== payload.tenant_id) {
         return res.status(401).json({
           success: false,
-          error: { code: 'TENANT_MISMATCH', message: 'Token does not match this tenant' },
+          error: { code: 'TENANT_MISMATCH', message: 'Token does not match this workspace domain.' },
         });
       }
 
