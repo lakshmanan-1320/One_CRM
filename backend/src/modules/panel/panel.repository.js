@@ -37,8 +37,27 @@ async function getAllSystemPermissions(auth, { client } = {}) {
   return pool.query(sql);
 }
 
-module.exports = {
+async function getPlatformNavigationPermissions(platformUserId) {
+  return masterDb.query(
+    `SELECT menu_key, submenu_key, action_code
+     FROM platform_user_navigation_permissions WHERE platform_user_id = $1`,
+    [platformUserId]
+  );
+}
+async function getPlatformNavigation() {
+  const { rows } = await masterDb.query(
+    `SELECT m.menu_key, m.menu_label, m.menu_path, m.icon, m.sort_order AS menu_sort_order,
+            s.submenu_key, s.submenu_label, s.submenu_path, s.sort_order AS submenu_sort_order
+     FROM platform_navigation_menus m
+     LEFT JOIN platform_navigation_submenus s ON s.menu_key = m.menu_key AND s.is_active
+     WHERE m.is_active
+     ORDER BY m.sort_order, m.menu_label, s.sort_order, s.submenu_label`
+  );
+  return require('../platform/platformAccess').buildPlatformAccessHierarchy(rows);
+}module.exports = {
   getTenantEnabledFeatures,
   getRolePermissions,
   getAllSystemPermissions,
+  getPlatformNavigationPermissions,
+  getPlatformNavigation,
 };

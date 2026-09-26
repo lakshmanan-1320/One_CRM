@@ -54,5 +54,57 @@ function visibleOwnerSql(req, column = 'owner_user_id', params = [], startIndex 
   };
 }
 
-module.exports = { requirePermission, visibleOwnerSql };
+function requirePlatformRoutePermission() {
+  return async (req, res, next) => {
+    if (req.auth?.type !== 'platform') return res.status(403).json({ success: false, error: { code: 'PLATFORM_ACCESS_REQUIRED', message: 'Platform access is required' } });
+    if (req.auth.user?.role === 'super_admin') return next();
+    const resource = req.path.split('/').filter(Boolean)[0];
+    const action = ({ GET: 'view', POST: 'create', PUT: 'edit', PATCH: 'edit', DELETE: 'delete' })[req.method];
+    if (!resource || !action) return next();
+    try {
+      const db = require('../../infrastructure/masterDb');
+      const result = await db.query(`SELECT 1 FROM platform_user_navigation_permissions WHERE platform_user_id = $1 AND menu_key = $2 AND submenu_key = $3 AND action_code = $4 LIMIT 1`, [req.auth.platformUserId, resource, req.method === 'POST' ? 'create_client' : 'all_clients', action]);
+      if (result.rowCount) return next();
+      return res.status(403).json({ success: false, error: { code: 'PERMISSION_DENIED', message: `Missing ${action} access for ${resource}` } });
+    } catch (error) { next(error); }
+  };
+}
+function visibleOwnerSql(req, column = 'owner_user_id', params = [], startIndex = params.length + 1) {
+  const scope = req.auth?.type === 'platform'
+    ? 'all'
+    : (req.permission?.scope || (req.auth?.panel === 'client_admin' ? 'all' : req.auth?.panel === 'manager' ? 'team' : 'own'));
+
+  if (scope === 'all' || req.auth?.type === 'platform') {
+    return { clause: 'TRUE', params };
+  }
+
+  if (scope === 'team' || scope === 'branch') {
+    return {
+      clause: `${column} IN (WITH RECURSIVE team AS (SELECT user_id FROM users WHERE user_id=$${startIndex} UNION ALL SELECT u.user_id FROM users u JOIN team t ON u.reports_to_user_id=t.user_id) SELECT user_id FROM team)`,
+      params: [...params, req.auth.userId]
+    };
+  }
+
+  return {
+    clause: `${column}=$${startIndex}`,
+    params: [...params, req.auth.userId]
+  };
+}
+
+function requirePlatformNavigationPermission(menuKey, submenuKey, action) {
+  return async (req, res, next) => {
+    if (req.auth?.type !== 'platform') return res.status(403).json({ success: false, error: { code: 'PLATFORM_ACCESS_REQUIRED', message: 'Platform access is required' } });
+    if (req.auth.user?.role === 'super_admin') return next();
+    try {
+      const result = await require('../../infrastructure/masterDb').query(
+        `SELECT 1 FROM platform_user_navigation_permissions
+         WHERE platform_user_id = $1 AND menu_key = $2 AND submenu_key = $3 AND action_code = $4 LIMIT 1`,
+        [req.auth.platformUserId, menuKey, submenuKey, action]
+      );
+      if (result.rowCount) return next();
+      return res.status(403).json({ success: false, error: { code: 'PERMISSION_DENIED', message: `Missing ${action} access for ${submenuKey}` } });
+    } catch (error) { next(error); }
+  };
+}
+module.exports = { requirePermission, requirePlatformRoutePermission, requirePlatformNavigationPermission, visibleOwnerSql };
 

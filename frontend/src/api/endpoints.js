@@ -16,7 +16,6 @@ export const ENDPOINTS = {
   PLATFORM: {
     CLIENTS: '/platform/clients',
     PLANS: '/platform/plans',
-    MODULES: '/platform/modules',
     USERS: '/platform/users',
     AUDIT_LOGS: '/platform/audit-logs',
   },

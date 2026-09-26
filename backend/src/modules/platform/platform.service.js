@@ -1,6 +1,7 @@
 const platformRepository = require('./platform.repository');
 const { withTransaction } = require('../../../config/db');
 const ApiError = require('../../common/errors/ApiError');
+const masterDb = require('../../infrastructure/masterDb');
 
 const { dropDatabase } = require('../tenant/tenantProvisioning.service');
 
@@ -62,11 +63,6 @@ async function createPlan(auth, data) {
   return r.rows[0];
 }
 
-async function listModules(auth) {
-  const r = await platformRepository.findModules(auth);
-  return r.rows;
-}
-
 async function updateClientModules(auth, tenantId, features) {
   await withTransaction(auth, async (client) => {
     for (const f of features) {
@@ -86,6 +82,58 @@ async function listAuditLogs(auth) {
   return r.rows;
 }
 
+async function listPlatformRoles() {
+  return (await platformRepository.findPlatformRoles()).rows;
+}
+async function createPlatformUser(auth, data) {
+  try {
+    const passwordHash = await require('bcryptjs').hash(data.password, 12);
+    return (await platformRepository.createPlatformUser({ ...data, passwordHash })).rows[0];
+  } catch (err) {
+    if (err.code === '23505') throw ApiError.conflict('A user with this email already exists', 'PLATFORM_USER_EMAIL_EXISTS');
+    throw err;
+  }
+}
+async function updatePlatformUser(auth, id, data) {
+  try {
+    const passwordHash = data.password ? await require('bcryptjs').hash(data.password, 12) : null;
+    const result = await platformRepository.updatePlatformUser(id, { ...data, passwordHash });
+    if (!result.rowCount) throw ApiError.notFound('Platform user not found', 'PLATFORM_USER_NOT_FOUND');
+    return result.rows[0];
+  } catch (err) {
+    if (err.code === '23505') throw ApiError.conflict('A user with this email already exists', 'PLATFORM_USER_EMAIL_EXISTS');
+    throw err;
+  }
+}
+async function updatePlatformUserStatus(auth, id, status) {
+  if (auth.platformUserId === id && status !== 'active') throw ApiError.badRequest('You cannot deactivate your own account', 'CANNOT_DEACTIVATE_SELF');
+  const result = await platformRepository.updatePlatformUserStatus(id, status);
+  if (!result.rowCount) throw ApiError.notFound('Platform user not found', 'PLATFORM_USER_NOT_FOUND');
+  return result.rows[0];
+}
+async function listAccessUsers() { return (await platformRepository.findAccessUsers()).rows; }
+async function listAccessCatalog() { return platformRepository.findAccessCatalog(); }
+async function listUserAccess() { return (await platformRepository.findUserAccess()).rows; }
+async function saveUserAccess(data) {
+  const user = await masterDb.query(`SELECT 1 FROM platform_users WHERE platform_user_id = $1 AND role <> 'super_admin'`, [data.userId]);
+  if (!user.rowCount) throw ApiError.badRequest('Select a non-Super Admin platform user', 'INVALID_ACCESS_USER');
+  if (!Array.isArray(data.grants)) throw ApiError.badRequest('Access grants must be a list', 'INVALID_ACCESS_GRANTS');
+  const hierarchy = await platformRepository.findAccessCatalog();
+  const allowed = new Set(hierarchy.flatMap((menu) => menu.subItems.flatMap((subItem) => subItem.actions.map((action) => `${menu.key}.${subItem.key}.${action}`))));
+  const seen = new Set();
+  for (const grant of data.grants) {
+    const key = `${grant.menuKey}.${grant.submenuKey}.${grant.action}`;
+    if (!allowed.has(key) || seen.has(key)) throw ApiError.badRequest('One or more access grants are invalid', 'INVALID_ACCESS_GRANTS');
+    seen.add(key);
+  }
+  const rows = data.grants.map((grant) => ({ menu_key: grant.menuKey, submenu_key: grant.submenuKey, action_code: grant.action }));
+  await platformRepository.replaceUserNavigationAccess(data.userId, rows);
+  return { success: true };
+}
+async function removeUserAccess(userId) {
+  await platformRepository.deleteUserNavigationAccess(userId);
+  return { success: true };
+}
 module.exports = {
   listClients,
   getClient,
@@ -94,8 +142,27 @@ module.exports = {
   deleteClient,
   listPlans,
   createPlan,
-  listModules,
+
+
+
+
   updateClientModules,
   listUsers,
+  listPlatformRoles,
+  createPlatformUser,
+  updatePlatformUser,
+  updatePlatformUserStatus,
+
+
+
+
+
+
+
+  listAccessUsers,
+  listAccessCatalog,
+  listUserAccess,
+  saveUserAccess,
+  removeUserAccess,
   listAuditLogs
 };

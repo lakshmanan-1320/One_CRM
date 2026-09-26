@@ -24,7 +24,6 @@ axiosClient.list = async (type) => {
     team: '/users',
     clients: '/platform/clients',
     billing: '/platform/plans',
-    modules: '/platform/modules',
     activities: '/crm/activities',
   };
   if (!map[type]) return [];

@@ -56,15 +56,6 @@ async function createPlan(req, res, next) {
   }
 }
 
-async function listModules(req, res, next) {
-  try {
-    const data = await platformService.listModules(req.auth);
-    return ok(res, data);
-  } catch (err) {
-    next(err);
-  }
-}
-
 async function updateClientModules(req, res, next) {
   try {
     const data = await platformService.updateClientModules(req.auth, req.params.id, req.body.features);
@@ -110,6 +101,23 @@ async function deleteClient(req, res, next) {
   }
 }
 
+async function listPlatformRoles(req, res, next) {
+  try { return ok(res, await platformService.listPlatformRoles(req.auth)); } catch (err) { next(err); }
+}
+async function createPlatformUser(req, res, next) {
+  try { return created(res, await platformService.createPlatformUser(req.auth, req.body)); } catch (err) { next(err); }
+}
+async function updatePlatformUser(req, res, next) {
+  try { return ok(res, await platformService.updatePlatformUser(req.auth, req.params.id, req.body)); } catch (err) { next(err); }
+}
+async function updatePlatformUserStatus(req, res, next) {
+  try { return ok(res, await platformService.updatePlatformUserStatus(req.auth, req.params.id, req.body.status)); } catch (err) { next(err); }
+}
+async function listAccessUsers(req, res, next) { try { return ok(res, await platformService.listAccessUsers()); } catch (err) { next(err); } }
+async function listAccessCatalog(req, res, next) { try { return ok(res, await platformService.listAccessCatalog()); } catch (err) { next(err); } }
+async function listUserAccess(req, res, next) { try { return ok(res, await platformService.listUserAccess()); } catch (err) { next(err); } }
+async function saveUserAccess(req, res, next) { try { return ok(res, await platformService.saveUserAccess(req.body)); } catch (err) { next(err); } }
+async function deleteUserAccess(req, res, next) { try { return ok(res, await platformService.removeUserAccess(req.params.userId)); } catch (err) { next(err); } }
 module.exports = {
   createClient,
   listClients,
@@ -119,8 +127,27 @@ module.exports = {
   deleteClient,
   listPlans,
   createPlan,
-  listModules,
+
+
+
+
   updateClientModules,
   listUsers,
+  listPlatformRoles,
+  createPlatformUser,
+  updatePlatformUser,
+  updatePlatformUserStatus,
+
+
+
+
+
+
+
+  listAccessUsers,
+  listAccessCatalog,
+  listUserAccess,
+  saveUserAccess,
+  deleteUserAccess,
   listAuditLogs
 };

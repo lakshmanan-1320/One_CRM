@@ -17,8 +17,7 @@ export function ProtectedRoute({ allowedPanel }) {
 
   // If a specific panel is required, redirect unauthorized panels
   if (allowedPanel && panel !== allowedPanel) {
-    const destination = panel === 'super_admin' ? '/platform/clients' : '/dashboard';
-    return <Navigate to={destination} replace />;
+    return <Navigate to="/dashboard" replace />;
   }
 
   return <Outlet />;

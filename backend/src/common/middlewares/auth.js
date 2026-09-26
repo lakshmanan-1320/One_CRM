@@ -1,13 +1,13 @@
 /**
  * src/common/middlewares/auth.js
  *
- * Authentication middleware — supports dual context:
+ * Authentication middleware â€” supports dual context:
  *
- *   type === 'platform'  → Super Admin
+ *   type === 'platform'  â†’ Super Admin
  *     - Verifies JWT platform_user_id against Master DB platform_users
  *     - Sets req.auth.type = 'platform'
  *
- *   type === 'tenant'    → Client Admin / Manager / Employee
+ *   type === 'tenant'    â†’ Client Admin / Manager / Employee
  *     - Requires req.tenantPool (set by tenantPoolMiddleware before auth)
  *     - Verifies JWT user_id against tenant DB users
  *     - Validates token_version to support revocation
@@ -43,7 +43,7 @@ async function auth(req, res, next) {
       });
     }
 
-    // ── Platform (Super Admin) authentication ──────────────────────────────
+    // â”€â”€ Platform (Super Admin) authentication â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (payload.type === 'platform') {
       if (!payload.platform_user_id) {
         return res.status(401).json({
@@ -54,7 +54,7 @@ async function auth(req, res, next) {
 
       const { rows, rowCount } = await masterDb.query(
         `SELECT platform_user_id, platform_user_name, platform_user_email,
-                platform_user_status, token_version
+                platform_user_status, token_version, role
          FROM platform_users
          WHERE platform_user_id = $1`,
         [payload.platform_user_id]
@@ -67,7 +67,7 @@ async function auth(req, res, next) {
         });
       }
 
-      // Token version check — protects against revoked tokens after password change
+      // Token version check â€” protects against revoked tokens after password change
       if (rows[0].token_version !== payload.token_version) {
         return res.status(401).json({
           success: false,
@@ -77,7 +77,7 @@ async function auth(req, res, next) {
 
       req.auth = {
         type: 'platform',
-        panel: 'super_admin',
+        panel: rows[0].role === 'super_admin' ? 'super_admin' : 'platform_user',
         platformUserId: rows[0].platform_user_id,
         tenantId: null,
         user: rows[0],
@@ -86,7 +86,7 @@ async function auth(req, res, next) {
       return next();
     }
 
-    // ── Tenant (Client Admin / Manager / Employee) authentication ──────────
+    // â”€â”€ Tenant (Client Admin / Manager / Employee) authentication â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (payload.type === 'tenant') {
       if (!payload.user_id || !payload.tenant_id) {
         return res.status(401).json({
@@ -149,7 +149,7 @@ async function auth(req, res, next) {
         });
       }
 
-      // Query user from Tenant DB — no Master DB touch
+      // Query user from Tenant DB â€” no Master DB touch
       const { rows, rowCount } = await req.tenantPool.query(
         `SELECT u.user_id, u.role_id, u.user_name, u.email, u.user_status,
                 u.token_version, u.two_factor_enabled, u.last_login_at,
@@ -213,7 +213,7 @@ async function auth(req, res, next) {
 }
 
 /**
- * Panel guard — restricts route to specific panel roles.
+ * Panel guard â€” restricts route to specific panel roles.
  * @param {...string} panels - e.g. 'super_admin', 'client_admin', 'manager', 'employee'
  */
 function requirePanel(...panels) {

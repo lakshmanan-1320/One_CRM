@@ -21,11 +21,7 @@ export function useAuthActions() {
   const handleLogin = async (credentials) => {
     const result = await login(credentials);
     if (result.success) {
-      if (result.panel === 'super_admin') {
-        navigate('/platform/clients', { replace: true });
-      } else {
-        navigate('/dashboard', { replace: true });
-      }
+      navigate('/dashboard', { replace: true });
     }
     return result;
   };
