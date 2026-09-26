@@ -164,20 +164,25 @@ export function Sidebar({
               {!collapsed && hasSubItems && expanded && (
                 <div className="sub-menu">
                   {item.subItems.map((sub, sIdx) => {
-                    const subSlug = sub.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                    const subLabel = typeof sub === 'string' ? sub : sub.label;
+                    const subSlug = subLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                    const subPath = typeof sub === 'string'
+                      ? `${item.path}?tab=${subSlug}`
+                      : sub.path;
                     const searchUrl = window.location.search;
-                    const isSubActive =
-                      searchUrl.includes(subSlug) ||
-                      (!searchUrl.includes('tab=') && sIdx === 0 && active);
+                    const isSubActive = typeof sub === 'string'
+                      ? searchUrl.includes(subSlug) ||
+                        (!searchUrl.includes('tab=') && sIdx === 0 && active)
+                      : activePath === subPath;
 
                     return (
                       <button
                         key={sIdx}
                         className={`sub-nav-item ${isSubActive ? 'active' : ''}`}
-                        onClick={() => onNavigate(`${item.path}?tab=${subSlug}`)}
+                        onClick={() => onNavigate(subPath)}
                       >
                         <span className={`sub-dot ${isSubActive ? 'active-dot' : ''}`} />
-                        <span>{sub}</span>
+                        <span>{subLabel}</span>
                       </button>
                     );
                   })}

@@ -106,11 +106,6 @@ async function createPlan(auth, data, { client } = {}) {
   return client ? client.query(sql, params) : tenantQuery(auth, sql, params);
 }
 
-async function findModules(auth, { client } = {}) {
-  const sql = `SELECT * FROM crm.module_definitions ORDER BY module_type, name`;
-  return client ? client.query(sql) : tenantQuery(auth, sql, []);
-}
-
 async function upsertTenantFeature(auth, tenantId, feature, { client } = {}) {
   const sql = `
     INSERT INTO crm.tenant_features(tenant_id, feature_code, enabled, configuration)
@@ -127,17 +122,15 @@ async function upsertTenantFeature(auth, tenantId, feature, { client } = {}) {
   return client ? client.query(sql, params) : tenantQuery(auth, sql, params);
 }
 
-async function findPlatformUsers(auth, { client } = {}) {
-  const sql = `
-    SELECT u.id, u.tenant_id, u.name, u.email, u.status, r.name AS role_name, t.name AS tenant_name
-    FROM crm.users u
-    JOIN crm.roles r ON r.id = u.role_id
-    JOIN crm.tenants t ON t.id = u.tenant_id
+async function findPlatformUsers() {
+  return masterDb.query(`
+    SELECT u.platform_user_id, u.platform_user_name, u.platform_user_email,
+           u.role, r.role_name, u.platform_user_status, u.last_login_at, u.created_at
+    FROM platform_users u LEFT JOIN platform_roles r ON r.role_code = u.role
     ORDER BY u.created_at DESC
-    LIMIT 500
-  `;
-  return client ? client.query(sql) : tenantQuery(auth, sql, []);
+  `);
 }
+
 
 async function findAuditLogs(auth, { client } = {}) {
   const sql = `SELECT * FROM crm.audit_logs ORDER BY created_at DESC LIMIT 500`;
@@ -292,6 +285,81 @@ async function deleteClient(auth, id) {
   };
 }
 
+async function findPlatformRoles() {
+  return masterDb.query(`SELECT role_code, role_name, description FROM platform_roles WHERE is_active = true ORDER BY role_name`);
+}
+async function createPlatformUser(data) {
+  return masterDb.query(
+    `INSERT INTO platform_users (platform_user_name, platform_user_email, password_hash, role, platform_user_status)
+     VALUES ($1, $2, $3, $4, 'active')
+     RETURNING platform_user_id, platform_user_name, platform_user_email, role, platform_user_status, created_at`,
+    [data.name, data.email, data.passwordHash, data.role]
+  );
+}
+async function updatePlatformUser(id, data) {
+  return masterDb.query(
+    `UPDATE platform_users SET platform_user_name = $2, platform_user_email = $3, role = $4,
+     password_hash = COALESCE($5, password_hash), updated_at = NOW() WHERE platform_user_id = $1
+     RETURNING platform_user_id, platform_user_name, platform_user_email, role, platform_user_status, updated_at`,
+    [id, data.name, data.email, data.role, data.passwordHash]
+  );
+}
+async function updatePlatformUserStatus(id, status) {
+  return masterDb.query(
+    `UPDATE platform_users
+     SET platform_user_status = $2::varchar(30),
+         token_version = CASE
+           WHEN $3::varchar(30) = 'inactive' THEN token_version + 1
+           ELSE token_version
+         END,
+         updated_at = NOW()
+     WHERE platform_user_id = $1
+     RETURNING platform_user_id, platform_user_name, platform_user_email, role, platform_user_status, updated_at`,
+    [id, status, status]
+  );
+}
+async function findPlatformNavigation() {
+  return masterDb.query(
+    `SELECT m.menu_key, m.menu_label, m.menu_path, m.icon, m.sort_order AS menu_sort_order,
+            s.submenu_key, s.submenu_label, s.submenu_path, s.sort_order AS submenu_sort_order
+     FROM platform_navigation_menus m
+     LEFT JOIN platform_navigation_submenus s ON s.menu_key = m.menu_key AND s.is_active
+     WHERE m.is_active
+     ORDER BY m.sort_order, m.menu_label, s.sort_order, s.submenu_label`
+  );
+}
+async function findAccessUsers() {
+  return masterDb.query(`SELECT platform_user_id, platform_user_name, platform_user_email, role FROM platform_users WHERE role <> 'super_admin' AND platform_user_status = 'active' ORDER BY platform_user_name`);
+}
+async function findAccessCatalog() {
+  const { rows } = await findPlatformNavigation();
+  return require('./platformAccess').buildPlatformAccessHierarchy(rows);
+}
+async function findUserAccess() {
+  return masterDb.query(
+    `SELECT u.platform_user_id, u.platform_user_name, p.menu_key, p.submenu_key, p.action_code
+     FROM platform_user_navigation_permissions p
+     JOIN platform_users u ON u.platform_user_id = p.platform_user_id
+     ORDER BY u.platform_user_name, p.menu_key, p.submenu_key, p.action_code`
+  );
+}
+async function replaceUserNavigationAccess(userId, grants) {
+  return masterDb.withTransaction(async (client) => {
+    await client.query('DELETE FROM platform_user_navigation_permissions WHERE platform_user_id = $1', [userId]);
+    if (grants.length) {
+      await client.query(
+        `INSERT INTO platform_user_navigation_permissions(platform_user_id, menu_key, submenu_key, action_code)
+         SELECT $1, grant_row.menu_key, grant_row.submenu_key, grant_row.action_code
+         FROM jsonb_to_recordset($2::jsonb) AS grant_row(menu_key text, submenu_key text, action_code text)
+         ON CONFLICT DO NOTHING`,
+        [userId, JSON.stringify(grants)]
+      );
+    }
+  });
+}
+async function deleteUserNavigationAccess(userId) {
+  return masterDb.query('DELETE FROM platform_user_navigation_permissions WHERE platform_user_id = $1', [userId]);
+}
 module.exports = {
   findClients,
   findClientById,
@@ -300,8 +368,28 @@ module.exports = {
   deleteClient,
   findPlans,
   createPlan,
-  findModules,
+
+
+
   upsertTenantFeature,
+
+
   findPlatformUsers,
+  findPlatformRoles,
+  createPlatformUser,
+  updatePlatformUser,
+  updatePlatformUserStatus,
+  findPlatformNavigation,
+
+
+
+
+
+
+  findAccessUsers,
+  findAccessCatalog,
+  findUserAccess,
+  replaceUserNavigationAccess,
+  deleteUserNavigationAccess,
   findAuditLogs
 };

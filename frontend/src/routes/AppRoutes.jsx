@@ -10,12 +10,15 @@ import NotFoundPage from '../pages/NotFoundPage';
 
 import ClientManagementPage from '../pages/ClientManagementPage';
 import CreateClientPage from '../features/clients/pages/CreateClientPage';
+import UserManagement from '../pages/platform/users/UserManagement';
+import CreateUser from '../pages/platform/users/CreateUser';
+import SubscriptionManagement from '../pages/platform/subscriptions/SubscriptionManagement';
+import CreateSubscription from '../pages/platform/subscriptions/CreateSubscription';
+import PaymentsBilling from '../pages/platform/subscriptions/PaymentsBilling';
 
-import useAuthStore from '../store/useAuthStore';
 
 function RootRedirect() {
-  const panel = useAuthStore((state) => state.panel);
-  return <Navigate to={panel === 'super_admin' ? '/platform/clients' : '/dashboard'} replace />;
+  return <Navigate to="/dashboard" replace />;
 }
 
 export function AppRoutes() {
@@ -36,6 +39,11 @@ export function AppRoutes() {
           <Route path="/platform/clients" element={<ClientManagementPage />} />
           <Route path="/platform/clients/create" element={<CreateClientPage />} />
           <Route path="/superadmin/clients/create" element={<CreateClientPage />} />
+          <Route path="/platform/users" element={<UserManagement />} />
+          <Route path="/platform/users/create" element={<CreateUser />} />
+          <Route path="/platform/subscriptions" element={<SubscriptionManagement />} />
+          <Route path="/platform/subscriptions/create" element={<CreateSubscription />} />
+          <Route path="/platform/subscriptions/billing" element={<PaymentsBilling />} />
 
           {/* Module Routes for CRM & Industry Navigation */}
           <Route path="/module/:type" element={<DataPage />} />
