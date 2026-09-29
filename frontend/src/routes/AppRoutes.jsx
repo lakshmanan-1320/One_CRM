@@ -22,6 +22,7 @@ import PaymentsBilling from '../pages/platform/subscriptions/PaymentsBilling';
 import ModuleManagementPage from '../pages/ModuleManagementPage';
 import SystemSettingsPage from '../pages/SystemSettingsPage';
 import ReportsPage from '../pages/ReportsPage';
+import DepartmentManagement from '../pages/platform/departments/DepartmentManagement';
 
 function RootRedirect() {
   return <Navigate to="/dashboard" replace />;
@@ -66,6 +67,9 @@ export function AppRoutes() {
           {/* Platform — User Management */}
           <Route path="/platform/users" element={<UserManagement />} />
           <Route path="/platform/users/create" element={<CreateUser />} />
+
+          {/* Platform — Department Management */}
+          <Route path="/platform/departments" element={<DepartmentManagement />} />
 
           {/* Platform — Subscriptions */}
           <Route
