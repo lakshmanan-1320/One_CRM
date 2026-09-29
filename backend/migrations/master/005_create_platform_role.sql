@@ -67,6 +67,6 @@ ON DELETE RESTRICT;
 
 
 -- Record migration
-INSERT INTO schema_migrations (migration_name)
-VALUES ('003_create_platform_roles')
-ON CONFLICT (migration_name) DO NOTHING;
+-- INSERT INTO schema_migrations (migration_name)
+-- VALUES ('003_create_platform_roles')
+-- ON CONFLICT (migration_name) DO NOTHING;

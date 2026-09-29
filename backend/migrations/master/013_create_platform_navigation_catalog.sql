@@ -1,4 +1,4 @@
-﻿CREATE TABLE IF NOT EXISTS platform_navigation_menus (
+CREATE TABLE IF NOT EXISTS platform_navigation_menus (
     menu_key VARCHAR(80) PRIMARY KEY,
     menu_label VARCHAR(150) NOT NULL,
     menu_path VARCHAR(255) NOT NULL,
