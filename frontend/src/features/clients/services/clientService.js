@@ -45,6 +45,29 @@ export async function getClientById(id) {
 }
 
 /**
+ * Fetches common and industry-specific modules for a client.
+ */
+export async function getClientModuleListing(tenantId) {
+  const response = await axiosClient.get(
+    `${ENDPOINTS.PLATFORM.CLIENTS}/${tenantId}/module-listing`
+  );
+
+  return response.data?.data || response.data;
+}
+
+/**
+ * Updates enabled/disabled status for client modules.
+ */
+export async function updateClientModules(tenantId, features) {
+  const response = await axiosClient.patch(
+    `${ENDPOINTS.PLATFORM.CLIENTS}/${tenantId}/modules`,
+    { features }
+  );
+
+  return response.data?.data || response.data;
+}
+
+/**
  * Updates an existing client tenant metadata.
  *
  * @param {string} id - The tenant UUID.
@@ -62,6 +85,23 @@ export async function updateClient(id, payload) {
  * @param {string} id - The tenant UUID.
  * @returns {Promise<Object>} Deletion result confirmation.
  */
+
+/**
+ * Updates the status of an existing client tenant.
+ *
+ * @param {string} id - The tenant UUID.
+ * @param {string} status - New tenant status.
+ * @returns {Promise<Object>} Updated tenant metadata.
+ */
+export async function updateClientStatus(id, status) {
+  const response = await axiosClient.patch(
+    `${ENDPOINTS.PLATFORM.CLIENTS}/${id}/status`,
+    { status }
+  );
+
+  return response.data;
+}
+
 export async function deleteClient(id) {
   const response = await axiosClient.delete(`${ENDPOINTS.PLATFORM.CLIENTS}/${id}`);
   return response.data?.data || response.data;
@@ -71,7 +111,10 @@ export const clientService = {
   createClient,
   getClients,
   getClientById,
+  getClientModuleListing,
+  updateClientModules,
   updateClient,
+  updateClientStatus,
   deleteClient,
 };
 

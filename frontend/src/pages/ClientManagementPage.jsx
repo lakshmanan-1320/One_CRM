@@ -332,22 +332,108 @@ export function ClientManagementPage() {
     }
   };
 
+  // const handleSaveEdit = async (e) => {
+  //   e.preventDefault();
+  //   if (!editingClient) return;
+  //   const payload = { ...editFormData };
+  //   if (!payload.admin_password || !payload.admin_password.trim()) {
+  //     delete payload.admin_password;
+  //   }
+  //   const res = await updateClientAction(editingClient.tenant_id, payload);
+  //   if (res.success) {
+  //     toast.success('Client profile updated successfully!');
+  //     setEditingClient(null);
+  //     fetchClients();
+  //   } else {
+  //     toast.error(res.error || 'Failed to update client profile');
+  //   }
+  // };
+
   const handleSaveEdit = async (e) => {
-    e.preventDefault();
-    if (!editingClient) return;
-    const payload = { ...editFormData };
-    if (!payload.admin_password || !payload.admin_password.trim()) {
-      delete payload.admin_password;
-    }
-    const res = await updateClientAction(editingClient.tenant_id, payload);
-    if (res.success) {
-      toast.success('Client profile updated successfully!');
-      setEditingClient(null);
+  e.preventDefault();
+
+  if (!editingClient) return;
+
+  const originalStatus = editingClient.tenant_status;
+  const newStatus = editFormData.tenant_status;
+
+  const payload = { ...editFormData };
+
+  // Status has its own API endpoint
+  delete payload.tenant_status;
+
+  // Keep existing password when no new password is entered
+  if (!payload.admin_password || !payload.admin_password.trim()) {
+    delete payload.admin_password;
+  }
+
+  // Update normal client information
+  const res = await updateClientAction(
+    editingClient.tenant_id,
+    payload
+  );
+
+  if (!res.success) {
+    toast.error(res.error || 'Failed to update client profile');
+    return;
+  }
+
+  // Update status separately only if it changed
+if (originalStatus !== newStatus) {
+  try {
+    const statusMap = {
+      ACTIVE: 'active',
+      SUSPENDED: 'suspended',
+      DISABLED: 'inactive',
+    };
+
+    const apiStatus = statusMap[newStatus];
+
+    const statusRes = await clientService.updateClientStatus(
+      editingClient.tenant_id,
+      apiStatus
+    );
+
+    if (!statusRes.success) {
+      toast.error(
+        statusRes.error || 'Client profile updated, but status update failed'
+      );
       fetchClients();
-    } else {
-      toast.error(res.error || 'Failed to update client profile');
+      return;
     }
-  };
+  } catch (error) {
+    toast.error(
+      error.response?.data?.message ||
+      error.message ||
+      'Failed to update client status'
+    );
+    fetchClients();
+    return;
+  }
+}
+
+  //     if (!statusRes.success) {
+  //       toast.error(
+  //         statusRes.error || 'Client profile updated, but status update failed'
+  //       );
+  //       fetchClients();
+  //       return;
+  //     }
+  //   } catch (error) {
+  //     toast.error(
+  //       error.response?.data?.message ||
+  //       error.message ||
+  //       'Failed to update client status'
+  //     );
+  //     fetchClients();
+  //     return;
+  //   }
+  // }
+
+  toast.success('Client profile updated successfully!');
+  setEditingClient(null);
+  fetchClients();
+};
 
   const handleConfirmDelete = async () => {
     if (!deletingClient) return;
