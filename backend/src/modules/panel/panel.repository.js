@@ -1,18 +1,22 @@
 const masterDb = require('../../infrastructure/masterDb');
 
 async function getTenantEnabledFeatures(auth, tenantId, { client } = {}) {
-  try {
-    const sql = `
-      SELECT feature_code, enabled, configuration
-      FROM tenant_features
-      WHERE tenant_id = $1 AND enabled = true
-      ORDER BY feature_code
-    `;
-    const pool = client || auth.tenantPool || masterDb;
-    return await pool.query(sql, [tenantId]);
-  } catch (err) {
-    return { rows: [] };
-  }
+  const sql = `
+    SELECT
+      tf.feature_code,
+      tf.enabled,
+      tf.configuration
+    FROM public.tenant_features AS tf
+    INNER JOIN public.module_definitions AS md
+      ON md.code = tf.feature_code
+    WHERE tf.tenant_id = $1
+      AND tf.enabled = true
+      AND md.active = true
+    ORDER BY tf.feature_code
+  `;
+
+  const pool = client || masterDb;
+  return await pool.query(sql, [tenantId]);
 }
 
 async function getRolePermissions(auth, roleId, { client } = {}) {

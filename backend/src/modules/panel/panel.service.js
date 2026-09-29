@@ -8,8 +8,8 @@ const PLATFORM_NAVIGATION = [
     path: '/dashboard',
     icon: 'dashboard',
     isAlwaysAllowed: true,
+    subItems: [],
   },
-
   {
     key: 'clients',
     module: 'clients',
@@ -18,17 +18,10 @@ const PLATFORM_NAVIGATION = [
     icon: 'building',
     isAlwaysAllowed: true,
     subItems: [
-      {
-        label: 'Create Client',
-        path: '/platform/clients/create',
-      },
-      {
-        label: 'All Clients',
-        path: '/platform/clients',
-      },
+      { label: 'Create Client', path: '/platform/clients/create' },
+      { label: 'All Clients', path: '/platform/clients' },
     ],
   },
-
   {
     key: 'users',
     module: 'users',
@@ -37,17 +30,10 @@ const PLATFORM_NAVIGATION = [
     icon: 'users',
     isAlwaysAllowed: true,
     subItems: [
-      {
-        label: 'Create User',
-        path: '/platform/users/create',
-      },
-      {
-        label: 'Roles and Permissions',
-        path: '/platform/users',
-      },
+      { label: 'Create User', path: '/platform/users/create' },
+      { label: 'Roles and Permissions', path: '/platform/users' },
     ],
   },
-
   {
     key: 'subscription',
     module: 'subscription',
@@ -56,22 +42,56 @@ const PLATFORM_NAVIGATION = [
     icon: 'billing',
     isAlwaysAllowed: true,
     subItems: [
-      {
-        label: 'All Subscriptions',
-        path: '/platform/subscriptions',
-      },
-      {
-        label: 'Create Subscription',
-        path: '/platform/subscriptions/create',
-      },
-      {
-        label: 'Payments & Billing',
-        path: '/platform/subscriptions/billing',
-      },
+      { label: 'All Subscriptions', path: '/platform/subscriptions' },
+      { label: 'Create Subscription', path: '/platform/subscriptions/create' },
+      { label: 'Payments & Billing', path: '/platform/subscriptions/billing' },
     ],
   },
-
-
+  {
+    key: 'modules',
+    module: 'modules',
+    label: 'Module Management',
+    path: '/platform/modules',
+    icon: 'modules',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'Module Library', path: '/platform/modules' },
+      { label: 'Module Assignment', path: '/platform/modules' },
+    ],
+  },
+  {
+    key: 'audit-logs',
+    module: 'audit-logs',
+    label: 'Audit Logs',
+    path: '/platform/audit-logs',
+    icon: 'file-text',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'Audit Logs', path: '/platform/audit-logs' },
+    ],
+  },
+  {
+    key: 'settings',
+    module: 'settings',
+    label: 'System Settings',
+    path: '/platform/settings',
+    icon: 'settings',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'System Settings', path: '/platform/settings' },
+    ],
+  },
+  {
+    key: 'reports',
+    module: 'reports',
+    label: 'Reports & Analytics',
+    path: '/platform/reports',
+    icon: 'chart-no-axes-column',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'Reports & Analytics', path: '/platform/reports' },
+    ],
+  },
 ];
 
 const MODULE_META = {
@@ -292,45 +312,84 @@ const MODULE_META = {
     label: 'Support',
     icon: 'support',
     path: '/module/support',
-    getSubItems: () => [
-      'Tickets',
-      'Knowledge Base',
-    ],
+    getSubItems: () => ['Tickets', 'Knowledge Base'],
+  },
+
+  field_sales: {
+    label: 'Field Sales',
+    icon: 'field_sales',
+    path: '/module/field-sales',
+    getSubItems: () => ['Field Activities', 'Visit Tracking'],
+  },
+
+  pricing_discounts: {
+    label: 'Pricing & Discounts',
+    icon: 'pricing_discounts',
+    path: '/module/pricing-discounts',
+    getSubItems: () => ['Pricing Rules', 'Discount Management'],
   },
 };
 
 async function getRoleNavigation(auth) {
   if (auth.type === 'platform') {
-    const menus = await panelRepository.getPlatformNavigation();
-    const dashboard = PLATFORM_NAVIGATION.find((item) => item.module === 'dashboard');
-    if (auth.user?.role === 'super_admin') {
-      return [dashboard, ...menus.filter((menu) => menu.subItems.length).map((menu) => ({
-        key: menu.key,
-        module: menu.key,
-        label: menu.label,
-        path: menu.path,
-        icon: menu.icon,
-        isAlwaysAllowed: true,
-        subItems: menu.subItems.map(({ label, path }) => ({ label, path })),
-      }))];
+    const isSuperAdmin =
+      auth.user?.role === 'super_admin' ||
+      auth.panel === 'super_admin' ||
+      auth.roleCode === 'super_admin';
+
+    // Super Admin uses the predefined platform navigation.
+    if (isSuperAdmin) {
+      return PLATFORM_NAVIGATION;
     }
-    const permissionResult = await panelRepository.getPlatformNavigationPermissions(auth.platformUserId);
-    const grants = new Set(permissionResult.rows.map((row) => `${row.menu_key}.${row.submenu_key}.${row.action_code}`));
-    const allowedMenus = menus.map((menu) => {
-      const subItems = menu.subItems
-        .filter((subItem) => subItem.actions.some((action) => grants.has(`${menu.key}.${subItem.key}.${action}`)))
-        .map(({ label, path }) => ({ label, path }));
-      return subItems.length ? {
-        key: menu.key,
-        module: menu.key,
-        label: menu.label,
-        path: subItems[0].path,
-        icon: menu.icon,
-        subItems,
-      } : null;
-    }).filter(Boolean);
-    return [dashboard, ...allowedMenus];
+
+    // Other platform users use database-configured menus and permissions.
+    const menus = await panelRepository.getPlatformNavigation();
+
+    const permissionResult =
+      await panelRepository.getPlatformNavigationPermissions(
+        auth.platformUserId
+      );
+
+    const grants = new Set(
+      permissionResult.rows.map(
+        (row) =>
+          `${row.menu_key}.${row.submenu_key}.${row.action_code}`
+      )
+    );
+
+    const allowedMenus = menus
+      .map((menu) => {
+        const subItems = (menu.subItems || [])
+          .filter((subItem) =>
+            (subItem.actions || []).some((action) =>
+              grants.has(
+                `${menu.key}.${subItem.key}.${action}`
+              )
+            )
+          )
+          .map(({ label, path }) => ({ label, path }));
+
+        return subItems.length
+          ? {
+              key: menu.key,
+              module: menu.key,
+              label: menu.label,
+              path: subItems[0].path,
+              icon: menu.icon,
+              subItems,
+            }
+          : null;
+      })
+      .filter(Boolean);
+
+    const dashboard = PLATFORM_NAVIGATION.find(
+      (item) => item.module === 'dashboard'
+    );
+
+    return [dashboard, ...allowedMenus].filter(Boolean);
   }
+
+  // Keep existing tenant navigation logic unchanged.
   let permissionsRows = [];
 
   if (
@@ -388,6 +447,8 @@ async function getRoleNavigation(auth) {
     'contacts',
     'accounts',
     'deals',
+    'field_sales',
+    'pricing_discounts',
     'activities',
     'tasks',
     'calls',
@@ -418,9 +479,7 @@ async function getRoleNavigation(auth) {
     const scope = allowedModuleScopes.get(modKey);
 
     const meta = MODULE_META[modKey] || {
-      label:
-        modKey[0].toUpperCase() +
-        modKey.slice(1),
+      label: modKey[0].toUpperCase() + modKey.slice(1),
       icon: 'modules',
       path: `/module/${modKey}`,
       getSubItems: () => [],
@@ -455,6 +514,38 @@ async function getMe(auth) {
     auth.tenantId
   );
 
+  // Connect database module codes to existing navigation keys.
+  const navigationFeatureMap = {
+    leads: ['lead_management', 'lead_qualification'],
+    contacts: ['contacts_accounts'],
+    accounts: ['contacts_accounts'],
+    deals: ['opportunity_management', 'sales_pipeline'],
+    activities: ['activities'],
+    tasks: ['activities'],
+    calls: ['activities'],
+    meetings: ['activities'],
+    reports: ['sales_reports'],
+    team: ['team_targets'],
+  };
+
+  const enabledFeatureCodes = new Set(
+    f.rows.map((feature) => feature.feature_code)
+  );
+
+  const filteredNavigation = navigation.filter((item) => {
+    // Keep Dashboard visible.
+    if (item.key === 'dashboard' || item.isAlwaysAllowed) {
+      return true;
+    }
+
+    const requiredFeatures =
+      navigationFeatureMap[item.key] || [item.key];
+
+    return requiredFeatures.some((code) =>
+      enabledFeatureCodes.has(code)
+    );
+  });
+
   return {
     user: {
       id: auth.user.id,
@@ -471,8 +562,7 @@ async function getMe(auth) {
       hierarchyLevel: auth.hierarchyLevel,
     },
 
-    navigation,
-
+    navigation: filteredNavigation,
     enabledFeatures: f.rows,
   };
 }

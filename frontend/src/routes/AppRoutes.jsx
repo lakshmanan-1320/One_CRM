@@ -1,21 +1,27 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+
 import ProtectedRoute from './ProtectedRoute';
 import AppLayout from '../layouts/AppLayout';
 import AuthLayout from '../layouts/AuthLayout';
+
 import LoginPage from '../features/auth/pages/LoginPage';
 import DashboardPage from '../pages/DashboardPage';
 import DataPage from '../pages/DataPage';
 import NotFoundPage from '../pages/NotFoundPage';
-
+import AuditLogsPage from '../pages/AuditLogsPage';
 import ClientManagementPage from '../pages/ClientManagementPage';
 import CreateClientPage from '../features/clients/pages/CreateClientPage';
+
 import UserManagement from '../pages/platform/users/UserManagement';
 import CreateUser from '../pages/platform/users/CreateUser';
 import SubscriptionManagement from '../pages/platform/subscriptions/SubscriptionManagement';
 import CreateSubscription from '../pages/platform/subscriptions/CreateSubscription';
 import PaymentsBilling from '../pages/platform/subscriptions/PaymentsBilling';
 
+import ModuleManagementPage from '../pages/ModuleManagementPage';
+import SystemSettingsPage from '../pages/SystemSettingsPage';
+import ReportsPage from '../pages/ReportsPage';
 
 function RootRedirect() {
   return <Navigate to="/dashboard" replace />;
@@ -24,10 +30,13 @@ function RootRedirect() {
 export function AppRoutes() {
   return (
     <Routes>
-      {/* Public Authentication Routes - Single Common Login Route */}
+      {/* Public Authentication Routes */}
       <Route element={<AuthLayout />}>
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/superadmin/login" element={<Navigate to="/login" replace />} />
+        <Route
+          path="/superadmin/login"
+          element={<Navigate to="/login" replace />}
+        />
       </Route>
 
       {/* Protected Application Routes */}
@@ -35,22 +44,90 @@ export function AppRoutes() {
         <Route element={<AppLayout />}>
           <Route path="/" element={<RootRedirect />} />
           <Route path="/dashboard" element={<DashboardPage />} />
+
+          {/* Platform — Client Management */}
           <Route path="/platform" element={<ClientManagementPage />} />
           <Route path="/platform/clients" element={<ClientManagementPage />} />
-          <Route path="/platform/clients/create" element={<CreateClientPage />} />
-          <Route path="/superadmin/clients/create" element={<CreateClientPage />} />
+          <Route
+            path="/platform/clients/create"
+            element={<CreateClientPage />}
+          />
+          <Route
+            path="/superadmin/clients/create"
+            element={<CreateClientPage />}
+          />
+
+          {/* Platform — Module Management */}
+          <Route
+            path="/platform/modules"
+            element={<ModuleManagementPage />}
+          />
+
+          {/* Platform — User Management */}
           <Route path="/platform/users" element={<UserManagement />} />
           <Route path="/platform/users/create" element={<CreateUser />} />
-          <Route path="/platform/subscriptions" element={<SubscriptionManagement />} />
-          <Route path="/platform/subscriptions/create" element={<CreateSubscription />} />
-          <Route path="/platform/subscriptions/billing" element={<PaymentsBilling />} />
 
-          {/* Module Routes for CRM & Industry Navigation */}
-          <Route path="/module/:type" element={<DataPage />} />
+          {/* Platform — Subscriptions */}
+          <Route
+            path="/platform/subscriptions"
+            element={<SubscriptionManagement />}
+          />
+          <Route
+            path="/platform/subscriptions/create"
+            element={<CreateSubscription />}
+          />
+          <Route
+            path="/platform/subscriptions/billing"
+            element={<PaymentsBilling />}
+          />
+
+          {/* Super Admin — Platform Management */}
+          <Route
+            path="/platform/audit-logs"
+            element={<AuditLogsPage />}
+          />
+          <Route
+            path="/platform/settings"
+            element={<SystemSettingsPage />}
+          />
+          <Route
+            path="/platform/reports"
+            element={<ReportsPage />}
+          />
+
+          {/* CRM Core Modules */}
           <Route path="/crm/:type" element={<DataPage />} />
-          <Route path="/platform/:type" element={<ClientManagementPage />} />
 
-          {/* Catch-all Not Found inside Layout */}
+          {/* Industry Modules — Education */}
+          <Route path="/module/education/courses" element={<DataPage />} />
+          <Route path="/module/education/applications" element={<DataPage />} />
+          <Route path="/module/education/students" element={<DataPage />} />
+          <Route path="/module/education/counseling" element={<DataPage />} />
+
+          {/* Industry Modules — Banking / BFSI */}
+          <Route path="/module/banking/customers" element={<DataPage />} />
+          <Route path="/module/banking/kyc" element={<DataPage />} />
+          <Route path="/module/banking/loans" element={<DataPage />} />
+          <Route path="/module/banking/accounts" element={<DataPage />} />
+
+          {/* Industry Modules — FMCG / Field Sales */}
+          <Route path="/module/field-sales/visits" element={<DataPage />} />
+          <Route path="/module/field-sales/orders" element={<DataPage />} />
+          <Route path="/module/field-sales/targets" element={<DataPage />} />
+
+          {/* Industry Module — Helpdesk */}
+          <Route path="/module/helpdesk/tickets" element={<DataPage />} />
+
+          {/* Generic Module Route */}
+          <Route path="/module/:type" element={<DataPage />} />
+
+          {/* Platform Fallback — keep after specific platform routes */}
+          <Route
+            path="/platform/:type"
+            element={<ClientManagementPage />}
+          />
+
+          {/* Not Found */}
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Route>

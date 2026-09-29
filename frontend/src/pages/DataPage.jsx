@@ -112,12 +112,13 @@ export function DataPage({ type: propType, title: propTitle, subtitle: propSubti
   const params = useParams();
   const location = useLocation();
 
-  const resolvedType =
-    propType ||
-    params.type ||
-    location.pathname.split('/')[2] ||
-    location.pathname.split('/')[1] ||
-    'generic';
+const pathParts = location.pathname.split('/').filter(Boolean);
+
+const resolvedType =
+  propType ||
+  (pathParts[0] === 'module' && pathParts.length > 2
+    ? pathParts.slice(1).join('/')
+    : params.type || pathParts[1] || pathParts[0] || 'generic');
 
   const config = MODULE_TITLES[resolvedType] || {};
   const title = propTitle || config.title || resolvedType.replace(/-/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());

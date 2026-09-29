@@ -1,7 +1,7 @@
 /**
  * frontend/src/components/Sidebar.jsx
  *
- * Polished, modern enterprise sidebar using Lucide React icons (strictly zero emojis).
+ * Enterprise sidebar with a fallback navigation menu for Super Admin.
  */
 
 import React, { useState } from 'react';
@@ -49,12 +49,162 @@ const ICON_MAP = {
   settings: Settings,
   support: HelpCircle,
   users: Users,
+  subscription: CreditCard,
+  'audit-logs': FileText,
+  'file-text': FileText,
+  'chart-no-axes-column': FileText,
+  field_sales: Layers,
+  pricing_discounts: CreditCard,
 };
 
+const PLATFORM_MENU = [
+  {
+    key: 'dashboard',
+    module: 'dashboard',
+    label: 'Dashboard',
+    path: '/dashboard',
+    icon: 'dashboard',
+    isAlwaysAllowed: true,
+    subItems: [],
+  },
+  {
+    key: 'clients',
+    module: 'clients',
+    label: 'Client Management',
+    path: '/platform/clients',
+    icon: 'building',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'Create Client', path: '/platform/clients/create' },
+      { label: 'All Clients', path: '/platform/clients' },
+    ],
+  },
+  {
+    key: 'users',
+    module: 'users',
+    label: 'User Management',
+    path: '/platform/users',
+    icon: 'users',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'Create User', path: '/platform/users/create' },
+      { label: 'Roles and Permissions', path: '/platform/users' },
+    ],
+  },
+  {
+    key: 'subscription',
+    module: 'subscription',
+    label: 'Subscription',
+    path: '/platform/subscriptions',
+    icon: 'billing',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'All Subscriptions', path: '/platform/subscriptions' },
+      {
+        label: 'Create Subscription',
+        path: '/platform/subscriptions/create',
+      },
+      {
+        label: 'Payments & Billing',
+        path: '/platform/subscriptions/billing',
+      },
+    ],
+  },
+  {
+    key: 'modules',
+    module: 'modules',
+    label: 'Module Management',
+    path: '/platform/modules',
+    icon: 'modules',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'Module Library', path: '/platform/modules' },
+      { label: 'Module Assignment', path: '/platform/modules' },
+    ],
+  },
+  {
+    key: 'audit-logs',
+    module: 'audit-logs',
+    label: 'Audit Logs',
+    path: '/platform/audit-logs',
+    icon: 'file-text',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'Audit Logs', path: '/platform/audit-logs' },
+    ],
+  },
+  {
+    key: 'settings',
+    module: 'settings',
+    label: 'System Settings',
+    path: '/platform/settings',
+    icon: 'settings',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'System Settings', path: '/platform/settings' },
+    ],
+  },
+  {
+    key: 'reports',
+    module: 'reports',
+    label: 'Reports & Analytics',
+    path: '/platform/reports',
+    icon: 'reports',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'Reports & Analytics', path: '/platform/reports' },
+    ],
+  },
+];
+
 function getNavIcon(item) {
-  const key = (item.module || item.key || item.icon || '').toLowerCase();
+  const key = String(item.module || item.key || item.icon || '').toLowerCase();
   const IconComponent = ICON_MAP[key] || Building2;
+
   return <IconComponent size={20} strokeWidth={2} />;
+}
+
+function getSubItemPath(item, sub) {
+  const parent = String(
+    item.key || item.module || item.label || ''
+  ).toLowerCase();
+
+  const subLabel = typeof sub === 'string' ? sub : sub.label;
+  const child = String(subLabel || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-');
+
+  const routeMap = {
+    education: {
+      courses: '/module/education/courses',
+      applications: '/module/education/applications',
+      students: '/module/education/students',
+      counseling: '/module/education/counseling',
+    },
+    banking: {
+      customers: '/module/banking/customers',
+      kyc: '/module/banking/kyc',
+      loans: '/module/banking/loans',
+      accounts: '/module/banking/accounts',
+    },
+    field_sales: {
+      visits: '/module/field-sales/visits',
+      orders: '/module/field-sales/orders',
+      targets: '/module/field-sales/targets',
+    },
+    'field-sales': {
+      visits: '/module/field-sales/visits',
+      orders: '/module/field-sales/orders',
+      targets: '/module/field-sales/targets',
+    },
+  };
+
+  return (
+    routeMap[parent]?.[child] ||
+    (typeof sub === 'object' && sub.path
+      ? sub.path
+      : `${item.path || '/'}?tab=${child}`)
+  );
 }
 
 export function Sidebar({
@@ -68,32 +218,76 @@ export function Sidebar({
   onNavigate,
 }) {
   const safeUser = user || {};
-  const getInitial = (name) => (name ? name.slice(0, 1).toUpperCase() : 'U');
-
-  // Track expanded state of submodules
   const [expandedItems, setExpandedItems] = useState({});
 
-  const toggleExpand = (itemKey, e) => {
-    e.stopPropagation();
-    setExpandedItems((prev) => ({
-      ...prev,
-      [itemKey]: prev[itemKey] !== undefined ? !prev[itemKey] : false,
+  const userRole = String(
+    safeUser.role ||
+      safeUser.role_code ||
+      safeUser.roleCode ||
+      safeUser.panel ||
+      ''
+  ).toLowerCase();
+
+  const isPlatformAdmin =
+    userRole === 'super_admin' ||
+    userRole === 'platform' ||
+    userRole === 'platform_admin' ||
+    String(panelTitle).toLowerCase().includes('super admin') ||
+    String(panelTitle).toLowerCase().includes('platform');
+
+  // Use the supplied navigation when available.
+  // If it is empty for Super Admin, show the predefined platform menu.
+  const visibleNavigation =
+    Array.isArray(navigation) && navigation.length > 0
+      ? navigation
+      : isPlatformAdmin
+        ? PLATFORM_MENU
+        : [];
+
+  const getInitial = (name) =>
+    name ? String(name).slice(0, 1).toUpperCase() : 'U';
+
+  const navigateTo = (path) => {
+    if (typeof onNavigate === 'function' && path) {
+      onNavigate(path);
+    }
+  };
+
+  const toggleExpand = (itemKey, event) => {
+    event.stopPropagation();
+
+    setExpandedItems((previous) => ({
+      ...previous,
+      [itemKey]: previous[itemKey] !== undefined
+        ? !previous[itemKey]
+        : false,
     }));
   };
 
   const isItemExpanded = (item, index) => {
     const key = item.key || item.label || index;
+
     if (expandedItems[key] !== undefined) {
       return expandedItems[key];
     }
-    // Default open for modules with submodules
+
     return true;
   };
 
   const isItemActive = (itemPath, index) => {
-    if (activePath === '/' && index === 0) return true;
-    if (itemPath === '/') return activePath === '/';
-    return activePath.startsWith(itemPath);
+    if (activePath === '/' && index === 0) {
+      return true;
+    }
+
+    if (!itemPath) {
+      return false;
+    }
+
+    if (itemPath === '/') {
+      return activePath === '/';
+    }
+
+    return activePath === itemPath || activePath.startsWith(`${itemPath}/`);
   };
 
   return (
@@ -103,6 +297,7 @@ export function Sidebar({
         <span className="logo">
           <Sparkles size={20} color="#ffffff" />
         </span>
+
         {!collapsed && (
           <div>
             <b>One CRM</b>
@@ -113,48 +308,73 @@ export function Sidebar({
 
       {/* Collapse Toggle */}
       <button
+        type="button"
         className="collapse"
         onClick={onToggleCollapse}
         title={collapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
         aria-label={collapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
       >
-        {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+        {collapsed ? (
+          <ChevronRight size={15} />
+        ) : (
+          <ChevronLeft size={15} />
+        )}
       </button>
 
       {/* Navigation */}
       <nav>
-        {navigation.map((item, index) => {
+        {visibleNavigation.map((item, index) => {
           const itemKey = item.key || item.label || index;
           const active = isItemActive(item.path, index);
-          const hasSubItems = item.subItems && item.subItems.length > 0;
+          const hasSubItems =
+            Array.isArray(item.subItems) && item.subItems.length > 0;
           const expanded = isItemExpanded(item, index);
 
           return (
-            <div key={itemKey} className="nav-group" style={{ marginBottom: '4px' }}>
+            <div
+              key={itemKey}
+              className="nav-group"
+              style={{ marginBottom: '4px' }}
+            >
               <button
+                type="button"
                 className={`nav-item ${active ? 'active' : ''}`}
                 onClick={() => {
                   if (hasSubItems && !collapsed) {
-                    setExpandedItems((prev) => ({
-                      ...prev,
+                    setExpandedItems((previous) => ({
+                      ...previous,
                       [itemKey]: !expanded,
                     }));
                   }
-                  onNavigate(item.path);
+
+                  navigateTo(item.path);
                 }}
               >
                 <span className="nav-icon">{getNavIcon(item)}</span>
+
                 {!collapsed && (
                   <>
                     <span className="nav-text">{item.label}</span>
+
                     {hasSubItems && (
                       <span
                         className="nav-chevron"
-                        onClick={(e) => toggleExpand(itemKey, e)}
-                        title={expanded ? 'Close submodules' : 'Open submodules'}
-                        style={{ padding: '4px', borderRadius: '4px' }}
+                        onClick={(event) => toggleExpand(itemKey, event)}
+                        title={
+                          expanded
+                            ? 'Close submodules'
+                            : 'Open submodules'
+                        }
+                        style={{
+                          padding: '4px',
+                          borderRadius: '4px',
+                        }}
                       >
-                        {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                        {expanded ? (
+                          <ChevronUp size={16} />
+                        ) : (
+                          <ChevronDown size={16} />
+                        )}
                       </span>
                     )}
                   </>
@@ -163,25 +383,37 @@ export function Sidebar({
 
               {!collapsed && hasSubItems && expanded && (
                 <div className="sub-menu">
-                  {item.subItems.map((sub, sIdx) => {
-                    const subLabel = typeof sub === 'string' ? sub : sub.label;
-                    const subSlug = subLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-                    const subPath = typeof sub === 'string'
-                      ? `${item.path}?tab=${subSlug}`
-                      : sub.path;
-                    const searchUrl = window.location.search;
-                    const isSubActive = typeof sub === 'string'
-                      ? searchUrl.includes(subSlug) ||
-                        (!searchUrl.includes('tab=') && sIdx === 0 && active)
-                      : activePath === subPath;
+                  {item.subItems.map((sub, subIndex) => {
+                    const subLabel =
+                      typeof sub === 'string' ? sub : sub.label;
+
+                    const subPath =
+                      typeof sub === 'string'
+                        ? `${item.path}?tab=${subLabel
+                            .toLowerCase()
+                            .replace(/[^a-z0-9]+/g, '-')}`
+                        : sub.path;
+
+                    const resolvedPath = getSubItemPath(item, sub);
+                    const subIsActive =
+                      Boolean(subPath) &&
+                      (activePath === subPath ||
+                        (resolvedPath === activePath));
 
                     return (
                       <button
-                        key={sIdx}
-                        className={`sub-nav-item ${isSubActive ? 'active' : ''}`}
-                        onClick={() => onNavigate(subPath)}
+                        type="button"
+                        key={`${itemKey}-${subIndex}`}
+                        className={`sub-nav-item ${
+                          subIsActive ? 'active' : ''
+                        }`}
+                        onClick={() => navigateTo(resolvedPath || subPath)}
                       >
-                        <span className={`sub-dot ${isSubActive ? 'active-dot' : ''}`} />
+                        <span
+                          className={`sub-dot ${
+                            subIsActive ? 'active-dot' : ''
+                          }`}
+                        />
                         <span>{subLabel}</span>
                       </button>
                     );
@@ -197,6 +429,7 @@ export function Sidebar({
       <div className="side-bottom">
         <div className="user-mini">
           <div className="avatar">{getInitial(safeUser.name)}</div>
+
           {!collapsed && (
             <div>
               <b>{safeUser.name || 'User'}</b>
@@ -206,7 +439,11 @@ export function Sidebar({
         </div>
 
         {!collapsed && (
-          <button className="logout" onClick={onLogout}>
+          <button
+            type="button"
+            className="logout"
+            onClick={onLogout}
+          >
             <LogOut size={16} />
             <span>Sign out</span>
           </button>
