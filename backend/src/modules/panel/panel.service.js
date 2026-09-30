@@ -35,6 +35,17 @@ const PLATFORM_NAVIGATION = [
     ],
   },
   {
+    key: 'departments',
+    module: 'departments',
+    label: 'Departments',
+    path: '/platform/departments',
+    icon: 'departments',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'All Departments', path: '/platform/departments' },
+    ],
+  },
+  {
     key: 'subscription',
     module: 'subscription',
     label: 'Subscription',

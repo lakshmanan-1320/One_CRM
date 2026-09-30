@@ -49,6 +49,7 @@ const ICON_MAP = {
   settings: Settings,
   support: HelpCircle,
   users: Users,
+  departments: Layers,
   subscription: CreditCard,
   'audit-logs': FileText,
   'file-text': FileText,
@@ -89,6 +90,17 @@ const PLATFORM_MENU = [
     subItems: [
       { label: 'Create User', path: '/platform/users/create' },
       { label: 'Roles and Permissions', path: '/platform/users' },
+    ],
+  },
+  {
+    key: 'departments',
+    module: 'departments',
+    label: 'Departments',
+    path: '/platform/departments',
+    icon: 'departments',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'All Departments', path: '/platform/departments' },
     ],
   },
   {

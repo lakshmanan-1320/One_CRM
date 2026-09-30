@@ -66,7 +66,7 @@ async function run() {
         continue;
       }
 
-      const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
+      const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8').replace(/^\uFEFF/, '');
       console.log(`[migrate-master]  APPLY  ${file} ...`);
 
       try {
