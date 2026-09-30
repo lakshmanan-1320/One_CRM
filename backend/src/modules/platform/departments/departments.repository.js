@@ -1,29 +1,35 @@
 /**
- * src/modules/platform/platformDepartments.repository.js
+ * src/modules/platform/departments/departments.repository.js
  *
  * Repository for platform departments in the Master Database (Unified_CRM).
  */
 
-const masterDb = require('../../infrastructure/masterDb');
+const masterDb = require('../../../infrastructure/masterDb');
 
 async function findAllDepartments(includeInactive = false) {
   let query = `
     SELECT
-      department_id,
-      department_name,
-      department_code,
-      description,
-      is_active,
-      created_at,
-      updated_at
-    FROM platform_departments
+      d.department_id,
+      d.department_name,
+      d.department_code,
+      d.description,
+      d.is_active,
+      d.created_at,
+      d.updated_at,
+      COUNT(m.department_member_id) FILTER (WHERE m.is_active = true)::int AS active_member_count,
+      COUNT(m.department_member_id)::int AS total_member_count
+    FROM platform_departments d
+    LEFT JOIN platform_department_members m ON m.department_id = d.department_id
   `;
 
   if (!includeInactive) {
-    query += ` WHERE is_active = true `;
+    query += ` WHERE d.is_active = true `;
   }
 
-  query += ` ORDER BY department_name ASC`;
+  query += `
+    GROUP BY d.department_id
+    ORDER BY d.department_name ASC
+  `;
 
   return masterDb.query(query);
 }
@@ -58,7 +64,7 @@ async function findDepartmentByCode(departmentCode) {
       created_at,
       updated_at
     FROM platform_departments
-    WHERE department_code = $1
+    WHERE LOWER(department_code) = LOWER($1)
     `,
     [departmentCode]
   );
@@ -83,41 +89,32 @@ async function createDepartment({ department_name, department_code, description,
       created_at,
       updated_at
     `,
-    [department_name, department_code, description || null, is_active]
+    [department_name, department_code, description, is_active]
   );
 }
 
-async function updateDepartment(departmentId, { department_name, department_code, description, is_active }) {
-  const fields = [];
-  const values = [];
-  let index = 1;
+async function updateDepartment(departmentId, updateData) {
+  const allowedKeys = ['department_name', 'department_code', 'description', 'is_active'];
+  const setClauses = [];
+  const values = [departmentId];
+  let paramIndex = 2;
 
-  if (department_name !== undefined) {
-    fields.push(`department_name = $${index++}`);
-    values.push(department_name);
-  }
-  if (department_code !== undefined) {
-    fields.push(`department_code = $${index++}`);
-    values.push(department_code);
-  }
-  if (description !== undefined) {
-    fields.push(`description = $${index++}`);
-    values.push(description);
-  }
-  if (is_active !== undefined) {
-    fields.push(`is_active = $${index++}`);
-    values.push(is_active);
+  for (const key of allowedKeys) {
+    if (updateData[key] !== undefined) {
+      setClauses.push(`${key} = $${paramIndex}`);
+      values.push(updateData[key]);
+      paramIndex++;
+    }
   }
 
-  if (fields.length === 0) {
+  if (setClauses.length === 0) {
     return findDepartmentById(departmentId);
   }
 
-  values.push(departmentId);
   const query = `
     UPDATE platform_departments
-    SET ${fields.join(', ')}
-    WHERE department_id = $${index}
+    SET ${setClauses.join(', ')}
+    WHERE department_id = $1
     RETURNING
       department_id,
       department_name,
@@ -135,8 +132,8 @@ async function updateDepartmentStatus(departmentId, isActive) {
   return masterDb.query(
     `
     UPDATE platform_departments
-    SET is_active = $1
-    WHERE department_id = $2
+    SET is_active = $2
+    WHERE department_id = $1
     RETURNING
       department_id,
       department_name,
@@ -146,7 +143,7 @@ async function updateDepartmentStatus(departmentId, isActive) {
       created_at,
       updated_at
     `,
-    [isActive, departmentId]
+    [departmentId, isActive]
   );
 }
 

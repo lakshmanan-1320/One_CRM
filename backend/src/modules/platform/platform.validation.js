@@ -244,6 +244,9 @@ const createPlatformUserSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
   password: z.string().min(8).max(200),
   role: z.enum(['super_admin', 'admin', 'manager', 'employee']),
+  department_id: z.string().uuid().optional().nullable(),
+  max_workload: z.coerce.number().int().min(1).max(100).optional().default(5),
+  is_eligible_for_assignment: z.boolean().optional().default(true),
 });
 
 const updatePlatformUserSchema = z.object({
@@ -251,6 +254,9 @@ const updatePlatformUserSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
   password: z.string().min(8).max(200).optional(),
   role: z.enum(['super_admin', 'admin', 'manager', 'employee']),
+  department_id: z.string().uuid().optional().nullable(),
+  max_workload: z.coerce.number().int().min(1).max(100).optional(),
+  is_eligible_for_assignment: z.boolean().optional(),
 });
 
 const updatePlatformUserStatusSchema = z.object({
@@ -289,67 +295,17 @@ function validate(schema) {
   };
 }
 
-const departmentCodeRegex = /^[a-z0-9_-]+$/;
+const {
+  createDepartmentSchema,
+  updateDepartmentSchema,
+  updateDepartmentStatusSchema,
+} = require('./departments/departments.validation');
 
-const createDepartmentSchema = z.object({
-  department_name: z
-    .string({ required_error: 'department_name is required' })
-    .trim()
-    .min(2, 'department_name must be at least 2 characters')
-    .max(100, 'department_name must be at most 100 characters'),
-
-  department_code: z
-    .string({ required_error: 'department_code is required' })
-    .trim()
-    .min(2, 'department_code must be at least 2 characters')
-    .max(60, 'department_code must be at most 60 characters')
-    .regex(
-      departmentCodeRegex,
-      'department_code must only contain lowercase alphanumeric characters, dashes, and underscores'
-    ),
-
-  description: z
-    .string()
-    .trim()
-    .max(500, 'description must be at most 500 characters')
-    .optional()
-    .nullable(),
-
-  is_active: z.boolean().optional().default(true),
-});
-
-const updateDepartmentSchema = z.object({
-  department_name: z
-    .string()
-    .trim()
-    .min(2, 'department_name must be at least 2 characters')
-    .max(100, 'department_name must be at most 100 characters')
-    .optional(),
-
-  department_code: z
-    .string()
-    .trim()
-    .min(2, 'department_code must be at least 2 characters')
-    .max(60, 'department_code must be at most 60 characters')
-    .regex(
-      departmentCodeRegex,
-      'department_code must only contain lowercase alphanumeric characters, dashes, and underscores'
-    )
-    .optional(),
-
-  description: z
-    .string()
-    .trim()
-    .max(500, 'description must be at most 500 characters')
-    .optional()
-    .nullable(),
-
-  is_active: z.boolean().optional(),
-});
-
-const updateDepartmentStatusSchema = z.object({
-  is_active: z.boolean({ required_error: 'is_active is required' }),
-});
+const {
+  addDepartmentMemberSchema,
+  updateDepartmentMemberSchema,
+  updateDepartmentMemberStatusSchema,
+} = require('./department-members/departmentMembers.validation');
 
 module.exports = {
   createModuleSchema,
@@ -365,5 +321,8 @@ module.exports = {
   createDepartmentSchema,
   updateDepartmentSchema,
   updateDepartmentStatusSchema,
+  addDepartmentMemberSchema,
+  updateDepartmentMemberSchema,
+  updateDepartmentMemberStatusSchema,
   validate,
 };

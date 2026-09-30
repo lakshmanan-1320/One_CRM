@@ -17,12 +17,14 @@ import {
   XCircle,
   AlertCircle,
   X,
-  Loader2,
-  Layers,
   Power,
+  Users,
+  Layers,
+  Loader2,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useDepartmentStore } from '../../../features/departments/store/useDepartmentStore';
+import DepartmentMembersModal from './DepartmentMembersModal';
 
 const INITIAL_FORM = {
   department_name: '',
@@ -43,6 +45,7 @@ export default function DepartmentManagement() {
     createDepartment,
     updateDepartment,
     toggleDepartmentStatus,
+    openMemberModal,
     clearErrors,
   } = useDepartmentStore();
 
@@ -568,6 +571,9 @@ export default function DepartmentManagement() {
                     Description
                   </th>
                   <th style={{ padding: '14px 20px', fontSize: '12.5px', fontWeight: '700', color: '#475569', textTransform: 'uppercase' }}>
+                    Members
+                  </th>
+                  <th style={{ padding: '14px 20px', fontSize: '12.5px', fontWeight: '700', color: '#475569', textTransform: 'uppercase' }}>
                     Status
                   </th>
                   <th style={{ padding: '14px 20px', fontSize: '12.5px', fontWeight: '700', color: '#475569', textTransform: 'uppercase' }}>
@@ -656,6 +662,31 @@ export default function DepartmentManagement() {
                         </div>
                       </td>
 
+                      {/* Members Count Indicator */}
+                      <td style={{ padding: '16px 20px' }}>
+                        <div
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '4px 10px',
+                            borderRadius: '8px',
+                            background: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                            fontSize: '12.5px',
+                            fontWeight: '600',
+                            color: '#1e293b',
+                          }}
+                          title={`${dept.active_member_count || 0} active out of ${dept.total_member_count || 0} total members`}
+                        >
+                          <Users size={13} color="#2563eb" />
+                          <span>{dept.active_member_count || 0} active</span>
+                          <span style={{ color: '#94a3b8', fontWeight: '400' }}>
+                            / {dept.total_member_count || 0} total
+                          </span>
+                        </div>
+                      </td>
+
                       {/* Status */}
                       <td style={{ padding: '16px 20px' }}>
                         <span
@@ -692,6 +723,54 @@ export default function DepartmentManagement() {
                       {/* Actions */}
                       <td style={{ padding: '16px 20px', textAlign: 'right' }}>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                          {/* Manage Members Button */}
+                          <button
+                            type="button"
+                            onClick={() => openMemberModal(dept)}
+                            title="Manage Department Members & Workload"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              padding: '6px 13px',
+                              borderRadius: '8px',
+                              background: '#eff6ff',
+                              border: '1px solid #bfdbfe',
+                              color: '#1d4ed8',
+                              fontSize: '12.5px',
+                              fontWeight: '600',
+                              cursor: 'pointer',
+                              transition: 'all 0.15s ease',
+                            }}
+                          >
+                            <Users size={13} />
+                            <span>Manage Members</span>
+                          </button>
+
+                          {/* Edit Button */}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(dept)}
+                            title="Edit Department Details"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                              padding: '6px 12px',
+                              borderRadius: '8px',
+                              border: '1px solid #cbd5e1',
+                              background: '#ffffff',
+                              color: '#475569',
+                              fontSize: '12.5px',
+                              fontWeight: '600',
+                              cursor: 'pointer',
+                              transition: 'all 0.15s ease',
+                            }}
+                          >
+                            <Edit2 size={13} />
+                            <span>Edit</span>
+                          </button>
+
                           {/* Toggle Active / Inactive Button */}
                           <button
                             type="button"
@@ -710,7 +789,7 @@ export default function DepartmentManagement() {
                               fontSize: '12.5px',
                               fontWeight: '600',
                               cursor: isToggling ? 'not-allowed' : 'pointer',
-                              transition: 'all 0.1s ease',
+                              transition: 'all 0.15s ease',
                             }}
                           >
                             {isToggling ? (
@@ -719,30 +798,6 @@ export default function DepartmentManagement() {
                               <Power size={13} />
                             )}
                             <span>{dept.is_active ? 'Deactivate' : 'Activate'}</span>
-                          </button>
-
-                          {/* Edit Button */}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(dept)}
-                            title="Edit Department"
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '5px',
-                              padding: '6px 12px',
-                              borderRadius: '8px',
-                              background: '#f8fafc',
-                              border: '1px solid #cbd5e1',
-                              color: '#334155',
-                              fontSize: '12.5px',
-                              fontWeight: '600',
-                              cursor: 'pointer',
-                              transition: 'all 0.1s ease',
-                            }}
-                          >
-                            <Edit2 size={13} color="#2563eb" />
-                            <span>Edit</span>
                           </button>
                         </div>
                       </td>
@@ -851,9 +906,8 @@ export default function DepartmentManagement() {
                       width: '100%',
                       height: '42px',
                       borderRadius: '8px',
-                      border: `1px solid ${
-                        formValidation.department_name || fieldErrors.department_name ? '#ef4444' : '#cbd5e1'
-                      }`,
+                      border: `1px solid ${formValidation.department_name || fieldErrors.department_name ? '#ef4444' : '#cbd5e1'
+                        }`,
                       padding: '0 14px',
                       fontSize: '14px',
                       outline: 'none',
@@ -894,9 +948,8 @@ export default function DepartmentManagement() {
                       width: '100%',
                       height: '42px',
                       borderRadius: '8px',
-                      border: `1px solid ${
-                        formValidation.department_code || fieldErrors.department_code ? '#ef4444' : '#cbd5e1'
-                      }`,
+                      border: `1px solid ${formValidation.department_code || fieldErrors.department_code ? '#ef4444' : '#cbd5e1'
+                        }`,
                       padding: '0 14px',
                       fontSize: '14px',
                       fontFamily: 'monospace',
@@ -938,9 +991,8 @@ export default function DepartmentManagement() {
                     style={{
                       width: '100%',
                       borderRadius: '8px',
-                      border: `1px solid ${
-                        formValidation.description || fieldErrors.description ? '#ef4444' : '#cbd5e1'
-                      }`,
+                      border: `1px solid ${formValidation.description || fieldErrors.description ? '#ef4444' : '#cbd5e1'
+                        }`,
                       padding: '10px 14px',
                       fontSize: '14px',
                       outline: 'none',
@@ -1046,6 +1098,9 @@ export default function DepartmentManagement() {
           </div>
         </div>
       )}
+
+      {/* Department Members Management Modal */}
+      <DepartmentMembersModal />
     </div>
   );
 }

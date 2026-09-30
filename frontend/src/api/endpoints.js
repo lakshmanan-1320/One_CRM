@@ -19,6 +19,8 @@ export const ENDPOINTS = {
     USERS: '/platform/users',
     AUDIT_LOGS: '/platform/audit-logs',
     DEPARTMENTS: '/platform/departments',
+    DEPARTMENT_MEMBERS: (deptId) => `/platform/departments/${deptId}/members`,
+    DEPARTMENT_AVAILABLE_USERS: (deptId) => `/platform/departments/${deptId}/available-users`,
   },
 };
 

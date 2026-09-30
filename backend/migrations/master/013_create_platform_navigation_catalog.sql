@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS platform_navigation_submenus (
 INSERT INTO platform_navigation_menus(menu_key, menu_label, menu_path, icon, sort_order) VALUES
   ('clients', 'Client Management', '/platform/clients', 'building', 10),
   ('users', 'User Management', '/platform/users', 'users', 20),
+  ('departments', 'Departments', '/platform/departments', 'departments', 25),
   ('subscription', 'Subscription', '/platform/subscriptions', 'billing', 30),
   ('settings', 'Settings', '/platform/settings/modules', 'settings', 40)
 ON CONFLICT (menu_key) DO NOTHING;
@@ -29,6 +30,7 @@ INSERT INTO platform_navigation_submenus(menu_key, submenu_key, submenu_label, s
   ('clients', 'all_clients', 'All Clients', '/platform/clients', 20),
   ('users', 'create_user', 'Create User', '/platform/users/create', 10),
   ('users', 'roles_permissions', 'Roles and Permissions', '/platform/users', 20),
+  ('departments', 'all_departments', 'All Departments', '/platform/departments', 10),
   ('subscription', 'all_subscriptions', 'All Subscriptions', '/platform/subscriptions', 10),
   ('subscription', 'create_subscription', 'Create Subscription', '/platform/subscriptions/create', 20),
   ('subscription', 'payments_billing', 'Payments & Billing', '/platform/subscriptions/billing', 30),

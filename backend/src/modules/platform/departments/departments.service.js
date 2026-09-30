@@ -1,12 +1,12 @@
 /**
- * src/modules/platform/platformDepartments.service.js
+ * src/modules/platform/departments/departments.service.js
  *
  * Business logic service for platform department management.
  */
 
-const ApiError = require('../../common/errors/ApiError');
-const platformDepartmentsRepository = require('./platformDepartments.repository');
-const { audit } = require('../../common/services/audit.service');
+const ApiError = require('../../../common/errors/ApiError');
+const departmentsRepository = require('./departments.repository');
+const { audit } = require('../../../common/services/audit.service');
 
 function normalizeCode(code) {
   if (!code || typeof code !== 'string') return '';
@@ -14,12 +14,12 @@ function normalizeCode(code) {
 }
 
 async function getAllDepartments(includeInactive = false) {
-  const result = await platformDepartmentsRepository.findAllDepartments(includeInactive);
+  const result = await departmentsRepository.findAllDepartments(includeInactive);
   return result.rows;
 }
 
 async function getDepartmentById(departmentId) {
-  const result = await platformDepartmentsRepository.findDepartmentById(departmentId);
+  const result = await departmentsRepository.findDepartmentById(departmentId);
   if (!result.rowCount) {
     throw ApiError.notFound('Department not found', 'DEPARTMENT_NOT_FOUND');
   }
@@ -38,7 +38,7 @@ async function createDepartment(auth, { department_name, department_code, descri
   }
 
   // Check code uniqueness
-  const existing = await platformDepartmentsRepository.findDepartmentByCode(cleanCode);
+  const existing = await departmentsRepository.findDepartmentByCode(cleanCode);
   if (existing.rowCount > 0) {
     throw ApiError.conflict(
       `Department code "${cleanCode}" is already in use`,
@@ -46,7 +46,7 @@ async function createDepartment(auth, { department_name, department_code, descri
     );
   }
 
-  const result = await platformDepartmentsRepository.createDepartment({
+  const result = await departmentsRepository.createDepartment({
     department_name: cleanName,
     department_code: cleanCode,
     description: description ? description.trim() : null,
@@ -73,7 +73,7 @@ async function createDepartment(auth, { department_name, department_code, descri
 }
 
 async function updateDepartment(auth, departmentId, payload) {
-  const existing = await platformDepartmentsRepository.findDepartmentById(departmentId);
+  const existing = await departmentsRepository.findDepartmentById(departmentId);
   if (!existing.rowCount) {
     throw ApiError.notFound('Department not found', 'DEPARTMENT_NOT_FOUND');
   }
@@ -96,10 +96,10 @@ async function updateDepartment(auth, departmentId, payload) {
 
     // Check uniqueness if changing code
     if (cleanCode !== existing.rows[0].department_code) {
-      const codeCheck = await platformDepartmentsRepository.findDepartmentByCode(cleanCode);
+      const codeCheck = await departmentsRepository.findDepartmentByCode(cleanCode);
       if (codeCheck.rowCount > 0 && codeCheck.rows[0].department_id !== departmentId) {
         throw ApiError.conflict(
-          `Department code "${cleanCode}" is already in use by another department`,
+          `Department code "${cleanCode}" is already in use`,
           'DUPLICATE_DEPARTMENT_CODE'
         );
       }
@@ -115,9 +115,10 @@ async function updateDepartment(auth, departmentId, payload) {
     updateData.is_active = Boolean(payload.is_active);
   }
 
-  const result = await platformDepartmentsRepository.updateDepartment(departmentId, updateData);
+  const result = await departmentsRepository.updateDepartment(departmentId, updateData);
   const updatedDept = result.rows[0];
 
+  // Audit logging
   await audit(
     { auth },
     'PLATFORM_DEPARTMENT_UPDATED',
@@ -125,8 +126,12 @@ async function updateDepartment(auth, departmentId, payload) {
     'DEPARTMENT',
     departmentId,
     {
-      old_data: existing.rows[0],
-      new_data: updatedDept,
+      old_values: {
+        department_name: existing.rows[0].department_name,
+        department_code: existing.rows[0].department_code,
+        is_active: existing.rows[0].is_active,
+      },
+      new_values: updateData,
     }
   );
 
@@ -134,25 +139,24 @@ async function updateDepartment(auth, departmentId, payload) {
 }
 
 async function updateDepartmentStatus(auth, departmentId, isActive) {
-  const existing = await platformDepartmentsRepository.findDepartmentById(departmentId);
+  const existing = await departmentsRepository.findDepartmentById(departmentId);
   if (!existing.rowCount) {
     throw ApiError.notFound('Department not found', 'DEPARTMENT_NOT_FOUND');
   }
 
-  const activeBool = Boolean(isActive);
-  const result = await platformDepartmentsRepository.updateDepartmentStatus(departmentId, activeBool);
+  const result = await departmentsRepository.updateDepartmentStatus(departmentId, isActive);
   const updatedDept = result.rows[0];
 
+  // Audit logging
   await audit(
     { auth },
-    activeBool ? 'PLATFORM_DEPARTMENT_ACTIVATED' : 'PLATFORM_DEPARTMENT_DEACTIVATED',
+    'PLATFORM_DEPARTMENT_STATUS_CHANGED',
     'PLATFORM_DEPARTMENTS',
     'DEPARTMENT',
     departmentId,
     {
-      department_name: updatedDept.department_name,
-      department_code: updatedDept.department_code,
-      is_active: activeBool,
+      previous_status: existing.rows[0].is_active,
+      new_status: isActive,
     }
   );
 
