@@ -1,7 +1,8 @@
 const express = require('express');
 const platformController = require('./platform.controller');
 const platformSettingsController = require('./platformSettings.controller');
-const platformDepartmentsController = require('./platformDepartments.controller');
+const departmentsRoutes = require('./departments/departments.routes');
+const departmentMembersRoutes = require('./department-members/departmentMembers.routes');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
 const {
   requirePlatformRoutePermission,
@@ -19,9 +20,6 @@ const {
   updatePlatformUserSchema,
   updatePlatformUserStatusSchema,
   updateGeneralSettingsSchema,
-  createDepartmentSchema,
-  updateDepartmentSchema,
-  updateDepartmentStatusSchema,
   validate,
 } = require('./platform.validation');
 
@@ -189,23 +187,8 @@ router.put(
   platformSettingsController.updateSetting
 );
 
-// Platform departments (Super Admin only).
-router.get('/departments', platformDepartmentsController.listDepartments);
-router.get('/departments/:departmentId', platformDepartmentsController.getDepartment);
-router.post(
-  '/departments',
-  validate(createDepartmentSchema),
-  platformDepartmentsController.createDepartment
-);
-router.put(
-  '/departments/:departmentId',
-  validate(updateDepartmentSchema),
-  platformDepartmentsController.updateDepartment
-);
-router.patch(
-  '/departments/:departmentId/status',
-  validate(updateDepartmentStatusSchema),
-  platformDepartmentsController.updateDepartmentStatus
-);
+// Platform departments & department members (Super Admin only).
+router.use('/departments', departmentsRoutes);
+router.use('/departments', departmentMembersRoutes);
 
 module.exports = router;

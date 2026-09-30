@@ -216,6 +216,12 @@ async function createPlatformUser(auth, data) {
         'PLATFORM_USER_EMAIL_EXISTS'
       );
     }
+    if (err.code === '23503') {
+      throw ApiError.badRequest(
+        'Selected department does not exist',
+        'DEPARTMENT_NOT_FOUND'
+      );
+    }
 
     throw err;
   }
@@ -245,6 +251,12 @@ async function updatePlatformUser(auth, id, data) {
       throw ApiError.conflict(
         'A user with this email already exists',
         'PLATFORM_USER_EMAIL_EXISTS'
+      );
+    }
+    if (err.code === '23503') {
+      throw ApiError.badRequest(
+        'Selected department does not exist',
+        'DEPARTMENT_NOT_FOUND'
       );
     }
 
