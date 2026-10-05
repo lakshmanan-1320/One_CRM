@@ -3,6 +3,8 @@ const platformController = require('./platform.controller');
 const platformSettingsController = require('./platformSettings.controller');
 const departmentsRoutes = require('./departments/departments.routes');
 const departmentMembersRoutes = require('./department-members/departmentMembers.routes');
+const ticketCategoriesRoutes = require('./ticket-categories/ticketCategories.routes');
+const { platformTicketsRouter } = require('../tickets');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
 const {
   requirePlatformRoutePermission,
@@ -190,5 +192,11 @@ router.put(
 // Platform departments & department members (Super Admin only).
 router.use('/departments', departmentsRoutes);
 router.use('/departments', departmentMembersRoutes);
+
+// Platform ticket categories (Super Admin only).
+router.use('/ticket-categories', ticketCategoriesRoutes);
+
+// Platform tickets (Super Admin only).
+router.use('/tickets', platformTicketsRouter);
 
 module.exports = router;

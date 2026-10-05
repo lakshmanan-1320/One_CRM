@@ -27,6 +27,8 @@ import {
   Activity,
   Contact,
   Layers,
+  LifeBuoy,
+  Ticket,
 } from 'lucide-react';
 
 const ICON_MAP = {
@@ -50,6 +52,9 @@ const ICON_MAP = {
   support: HelpCircle,
   users: Users,
   departments: Layers,
+  ticket_management: LifeBuoy,
+  tickets: LifeBuoy,
+  ticket: Ticket,
   subscription: CreditCard,
   'audit-logs': FileText,
   'file-text': FileText,
@@ -101,6 +106,18 @@ const PLATFORM_MENU = [
     isAlwaysAllowed: true,
     subItems: [
       { label: 'All Departments', path: '/platform/departments' },
+    ],
+  },
+  {
+    key: 'ticket_management',
+    module: 'ticket_management',
+    label: 'Ticket Management',
+    path: '/platform/tickets',
+    icon: 'ticket_management',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'All Tickets', path: '/platform/tickets' },
+      { label: 'Ticket Categories', path: '/platform/ticket-categories' },
     ],
   },
   {
@@ -208,6 +225,16 @@ function getSubItemPath(item, sub) {
       visits: '/module/field-sales/visits',
       orders: '/module/field-sales/orders',
       targets: '/module/field-sales/targets',
+    },
+    support: {
+      'all-tickets': '/support/tickets',
+      tickets: '/support/tickets',
+      'create-ticket': '/support/tickets/create',
+    },
+    'support-tickets': {
+      'all-tickets': '/support/tickets',
+      tickets: '/support/tickets',
+      'create-ticket': '/support/tickets/create',
     },
   };
 
