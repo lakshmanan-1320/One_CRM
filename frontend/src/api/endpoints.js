@@ -21,6 +21,18 @@ export const ENDPOINTS = {
     DEPARTMENTS: '/platform/departments',
     DEPARTMENT_MEMBERS: (deptId) => `/platform/departments/${deptId}/members`,
     DEPARTMENT_AVAILABLE_USERS: (deptId) => `/platform/departments/${deptId}/available-users`,
+    TICKET_CATEGORIES: '/platform/ticket-categories',
+    TICKET_CATEGORY_STATUS: (id) => `/platform/ticket-categories/${id}/status`,
+    TICKET_CATEGORY_PARENTS: (deptId) => `/platform/ticket-categories/parents/${deptId}`,
+    TICKETS: '/platform/tickets',
+    TICKET_CATEGORIES_LIST: '/platform/tickets/categories',
+    TICKET_DETAIL: (id) => `/platform/tickets/${id}`,
+    TICKET_CLASSIFY: (id) => `/platform/tickets/${id}/classify`,
+  },
+  TENANT: {
+    TICKETS: '/tenant/tickets',
+    TICKET_CATEGORIES: '/tenant/tickets/categories',
+    TICKET_DETAIL: (id) => `/tenant/tickets/${id}`,
   },
 };
 

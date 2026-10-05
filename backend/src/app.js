@@ -18,6 +18,7 @@ const crmModule = require('./modules/crm');
 const platformModule = require('./modules/platform');
 const industryModule = require('./modules/industry');
 const reportsModule = require('./modules/reports');
+const ticketsModule = require('./modules/tickets');
 
 const app = express();
 
@@ -123,6 +124,7 @@ app.use(
 // ── Module Routes ─────────────────────────────────────────────────────────────
 app.use('/api/panel', panelModule.router);
 app.use('/api/dashboard', dashboardModule.router);
+app.use('/api/tenant/tickets', ticketsModule.tenantTicketsRouter);
 app.use('/api/tenant', tenantModule.router);
 app.use('/api/users', usersModule.router);
 app.use('/api/crm', crmModule.router);
