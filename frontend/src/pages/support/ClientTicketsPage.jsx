@@ -7,7 +7,7 @@
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
   LifeBuoy,
   Plus,
@@ -27,12 +27,17 @@ import {
   Loader2,
   ChevronRight,
   User,
+  Check,
+  RotateCcw,
 } from 'lucide-react';
 import { useTicketStore } from '../../features/tickets/store/useTicketStore';
+import TicketAttachments from '../platform/tickets/components/TicketAttachments';
+import TicketConversationThread from '../platform/tickets/components/TicketConversationThread';
 
 const STATUS_BADGES = {
   OPEN: { label: 'Open', color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
   IN_PROGRESS: { label: 'In Progress', color: '#d97706', bg: '#fef3c7', border: '#fde68a' },
+  PENDING_CLIENT: { label: 'Waiting for Client', color: '#7c3aed', bg: '#f5f3ff', border: '#ddd6fe' },
   RESOLVED: { label: 'Resolved', color: '#16a34a', bg: '#f0fdf4', border: '#bbf7d0' },
   CLOSED: { label: 'Closed', color: '#64748b', bg: '#f1f5f9', border: '#cbd5e1' },
 };
@@ -56,11 +61,22 @@ export default function ClientTicketsPage() {
     fetchClientTickets,
     fetchClientTicketDetail,
     clearActiveTicket,
+    closeClientTicket,
+    reopenClientTicket,
+    postClientReply,
+    isSubmitting,
   } = useTicketStore();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  const [isReopenModalOpen, setIsReopenModalOpen] = useState(false);
+  const [reopenReason, setReopenReason] = useState('');
+  const [isReopening, setIsReopening] = useState(false);
+  const [isClosing, setIsClosing] = useState(false);
+
+  const [searchParams] = useSearchParams();
+  const openTicketId = searchParams.get('openTicketId');
 
   useEffect(() => {
     fetchClientTickets({
@@ -68,6 +84,13 @@ export default function ClientTicketsPage() {
       search: searchQuery || undefined,
     });
   }, [fetchClientTickets, statusFilter]);
+
+  // Open ticket directly when navigated from notification
+  useEffect(() => {
+    if (openTicketId) {
+      handleOpenDetail(openTicketId);
+    }
+  }, [openTicketId]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -94,11 +117,42 @@ export default function ClientTicketsPage() {
     clearActiveTicket();
   };
 
+  const handleCloseTicket = async () => {
+    if (!activeTicket) return;
+    setIsClosing(true);
+    try {
+      await closeClientTicket(activeTicket.ticket_id);
+    } catch (err) {
+      console.error('Failed to close ticket:', err);
+    } finally {
+      setIsClosing(false);
+    }
+  };
+
+  const handleReopenTicket = async () => {
+    if (!activeTicket || !reopenReason.trim()) return;
+    setIsReopening(true);
+    try {
+      await reopenClientTicket(activeTicket.ticket_id, reopenReason.trim());
+      setIsReopenModalOpen(false);
+      setReopenReason('');
+    } catch (err) {
+      console.error('Failed to reopen ticket:', err);
+    } finally {
+      setIsReopening(false);
+    }
+  };
+
+  const handleClientReply = async ({ message, files }) => {
+    if (!activeTicket) return;
+    await postClientReply(activeTicket.ticket_id, { message, files });
+  };
+
   // Metrics
   const stats = useMemo(() => {
     const total = clientTickets.length;
     const open = clientTickets.filter((t) => t.status === 'OPEN').length;
-    const inProgress = clientTickets.filter((t) => t.status === 'IN_PROGRESS').length;
+    const inProgress = clientTickets.filter((t) => t.status === 'IN_PROGRESS' || t.status === 'PENDING_CLIENT').length;
     const resolved = clientTickets.filter((t) => t.status === 'RESOLVED' || t.status === 'CLOSED').length;
     return { total, open, inProgress, resolved };
   }, [clientTickets]);
@@ -396,6 +450,7 @@ export default function ClientTicketsPage() {
             <option value="ALL">All Statuses</option>
             <option value="OPEN">Open</option>
             <option value="IN_PROGRESS">In Progress</option>
+            <option value="PENDING_CLIENT">Waiting for Client</option>
             <option value="RESOLVED">Resolved</option>
             <option value="CLOSED">Closed</option>
           </select>
@@ -699,7 +754,7 @@ export default function ClientTicketsPage() {
             style={{
               background: '#ffffff',
               borderRadius: '16px',
-              maxWidth: '720px',
+              maxWidth: '820px',
               width: '100%',
               maxHeight: '90vh',
               overflowY: 'auto',
@@ -748,7 +803,7 @@ export default function ClientTicketsPage() {
                         border: `1px solid ${(STATUS_BADGES[activeTicket.status] || STATUS_BADGES.OPEN).border}`,
                       }}
                     >
-                      {activeTicket.status}
+                      {(STATUS_BADGES[activeTicket.status] || STATUS_BADGES.OPEN).label}
                     </span>
                   )}
                   {activeTicket?.needs_triage ? (
@@ -814,6 +869,124 @@ export default function ClientTicketsPage() {
               </div>
             ) : (
               <>
+                {/* Waiting for Client notice banner */}
+                {activeTicket?.status === 'PENDING_CLIENT' && (
+                  <div
+                    style={{
+                      background: '#faf5ff',
+                      border: '1px solid #e9d5ff',
+                      borderRadius: '10px',
+                      padding: '14px 18px',
+                      marginBottom: '18px',
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '12px',
+                    }}
+                  >
+                    <AlertCircle size={20} color="#7c3aed" style={{ flexShrink: 0, marginTop: '2px' }} />
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: '14px', fontWeight: '700', color: '#581c87' }}>
+                        Support is waiting for information from you
+                      </div>
+                      <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#6b21a8', lineHeight: 1.5 }}>
+                        Please review the message from our support team in the conversation thread below and send your reply or attachments to resume investigation.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Resolved action banner */}
+                {activeTicket?.status === 'RESOLVED' && (
+                  <div
+                    style={{
+                      background: '#f0fdf4',
+                      border: '1px solid #bbf7d0',
+                      borderRadius: '10px',
+                      padding: '16px 18px',
+                      marginBottom: '18px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '12px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+                      <CheckCircle2 size={20} color="#16a34a" style={{ flexShrink: 0, marginTop: '2px' }} />
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: '14px', fontWeight: '700', color: '#166534' }}>
+                          This ticket has been marked as Resolved
+                        </div>
+                        {activeTicket.resolution_summary && (
+                          <div
+                            style={{
+                              marginTop: '8px',
+                              fontSize: '13px',
+                              color: '#14532d',
+                              background: '#dcfce7',
+                              padding: '10px 14px',
+                              borderRadius: '8px',
+                              lineHeight: 1.5,
+                            }}
+                          >
+                            <strong>Resolution summary:</strong> {activeTicket.resolution_summary}
+                          </div>
+                        )}
+                        <p style={{ margin: '8px 0 0', fontSize: '13px', color: '#166534' }}>
+                          If you are satisfied with this resolution, please click <strong>Accept & Close</strong>. If the issue persists, you may <strong>Reopen</strong> the ticket.
+                        </p>
+                        <div style={{ marginTop: '6px', fontSize: '12px', color: '#15803d', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '500' }}>
+                          <Clock size={13} />
+                          <span>Note: If no action is taken, this ticket will automatically close in 72 hours.</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '10px', marginLeft: '32px' }}>
+                      <button
+                        type="button"
+                        id="btn-client-accept-close"
+                        onClick={handleCloseTicket}
+                        disabled={isClosing}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '8px 16px',
+                          borderRadius: '8px',
+                          background: '#16a34a',
+                          color: '#ffffff',
+                          border: 'none',
+                          fontSize: '13px',
+                          fontWeight: '600',
+                          cursor: isClosing ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        {isClosing ? <Loader2 size={15} className="spin" /> : <Check size={15} />}
+                        <span>Accept & Close Ticket</span>
+                      </button>
+                      <button
+                        type="button"
+                        id="btn-client-reopen"
+                        onClick={() => setIsReopenModalOpen(true)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '8px 16px',
+                          borderRadius: '8px',
+                          background: '#ffffff',
+                          color: '#dc2626',
+                          border: '1px solid #fca5a5',
+                          fontSize: '13px',
+                          fontWeight: '600',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <RotateCcw size={15} />
+                        <span>Reopen Ticket</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Needs Review notice banner */}
                 {activeTicket?.needs_triage && (
                   <div
@@ -910,36 +1083,23 @@ export default function ClientTicketsPage() {
 
                 {/* Attachments Section */}
                 {activeTicket?.attachments && activeTicket.attachments.length > 0 && (
-                  <div style={{ marginBottom: '24px' }}>
-                    <h4 style={{ margin: '0 0 8px', fontSize: '13px', fontWeight: '700', color: '#475569', textTransform: 'uppercase' }}>
-                      Attached Files ({activeTicket.attachments.length})
-                    </h4>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {activeTicket.attachments.map((att) => (
-                        <div
-                          key={att.attachment_id}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '10px',
-                            background: '#f8fafc',
-                            border: '1px solid #e2e8f0',
-                            borderRadius: '8px',
-                            padding: '8px 12px',
-                          }}
-                        >
-                          <Paperclip size={16} color="#64748b" />
-                          <span style={{ fontSize: '13px', fontWeight: '600', color: '#1e293b' }}>
-                            {att.file_name}
-                          </span>
-                          <span style={{ fontSize: '12px', color: '#64748b' }}>
-                            ({(att.file_size / 1024).toFixed(1)} KB)
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                  <TicketAttachments
+                    attachments={activeTicket.attachments}
+                    isTenant={true}
+                  />
                 )}
+
+                {/* Ticket Conversation Thread */}
+                <div style={{ marginBottom: '24px' }}>
+                  <TicketConversationThread
+                    ticketId={activeTicket.ticket_id}
+                    ticketStatus={activeTicket.status}
+                    messages={activeTicket.messages || []}
+                    isPlatform={false}
+                    onSendMessage={handleClientReply}
+                    isSubmitting={isSubmitting}
+                  />
+                </div>
 
                 {/* Activity Timeline */}
                 <div>
@@ -994,6 +1154,103 @@ export default function ClientTicketsPage() {
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Reopen Ticket Modal */}
+      {isReopenModalOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.65)',
+            zIndex: 1100,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '14px',
+              maxWidth: '480px',
+              width: '100%',
+              padding: '24px',
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1)',
+            }}
+          >
+            <h3 style={{ margin: '0 0 10px', fontSize: '18px', fontWeight: '700', color: '#0f172a' }}>
+              Reopen Ticket
+            </h3>
+            <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#64748b' }}>
+              Please describe why this issue is not resolved. This will return the ticket to your assigned support agent.
+            </p>
+            <textarea
+              id="input-reopen-reason"
+              rows={4}
+              value={reopenReason}
+              onChange={(e) => setReopenReason(e.target.value)}
+              placeholder="Explain what is still not working..."
+              style={{
+                width: '100%',
+                padding: '10px 12px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                fontSize: '13px',
+                boxSizing: 'border-box',
+                outline: 'none',
+                fontFamily: 'inherit',
+                resize: 'vertical',
+                marginBottom: '16px',
+              }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsReopenModalOpen(false);
+                  setReopenReason('');
+                }}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  fontSize: '13px',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                  color: '#64748b',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                id="btn-confirm-reopen"
+                onClick={handleReopenTicket}
+                disabled={!reopenReason.trim() || isReopening}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  background: '#dc2626',
+                  color: '#ffffff',
+                  fontSize: '13px',
+                  fontWeight: '600',
+                  cursor: !reopenReason.trim() || isReopening ? 'not-allowed' : 'pointer',
+                  opacity: !reopenReason.trim() || isReopening ? 0.6 : 1,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                {isReopening && <Loader2 size={14} className="spin" />}
+                <span>Reopen Ticket</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -171,7 +171,7 @@ async function createActivity(dbClient, activityData) {
 }
 
 /**
- * Records an attachment entry for a ticket.
+ * Records an attachment entry for a ticket or a message.
  */
 async function createAttachment(dbClient, attachmentData) {
   const {
@@ -180,6 +180,7 @@ async function createAttachment(dbClient, attachmentData) {
     file_size,
     file_type,
     storage_path,
+    message_id = null,
   } = attachmentData;
 
   const res = await dbClient.query(
@@ -188,10 +189,11 @@ async function createAttachment(dbClient, attachmentData) {
        file_name,
        file_size,
        file_type,
-       storage_path
-     ) VALUES ($1, $2, $3, $4, $5)
-     RETURNING attachment_id, ticket_id, file_name, file_size, file_type, storage_path, created_at`,
-    [ticket_id, file_name, file_size, file_type, storage_path]
+       storage_path,
+       message_id
+     ) VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING attachment_id, ticket_id, message_id, file_name, file_size, file_type, storage_path, created_at`,
+    [ticket_id, file_name, file_size, file_type, storage_path, message_id]
   );
 
   return res.rows[0];
@@ -235,10 +237,20 @@ async function findTicketById(ticketId, tenantId = null) {
        t.needs_triage,
        t.assigned_to,
        u.platform_user_name AS assigned_to_name,
+       u.platform_user_email AS assigned_to_email,
+       pdm.max_workload AS assigned_to_max_workload,
+       (
+         SELECT COUNT(*)::int
+         FROM platform_tickets wl
+         WHERE wl.assigned_to = t.assigned_to
+           AND wl.department_id = t.department_id
+           AND wl.status IN ('OPEN', 'IN_PROGRESS', 'PENDING_CLIENT')
+       ) AS assigned_to_current_workload,
        t.assigned_at,
        t.resolved_at,
        t.closed_at,
        t.resolution_notes,
+       t.resolution_notes AS resolution_summary,
        t.created_at,
        t.updated_at
      FROM platform_tickets t
@@ -247,6 +259,7 @@ async function findTicketById(ticketId, tenantId = null) {
      LEFT JOIN platform_ticket_categories cat ON cat.category_id = t.category_id
      LEFT JOIN platform_ticket_categories sub ON sub.category_id = t.sub_category_id
      LEFT JOIN platform_users u ON u.platform_user_id = t.assigned_to
+     LEFT JOIN platform_department_members pdm ON pdm.platform_user_id = t.assigned_to AND pdm.department_id = t.department_id
      WHERE t.ticket_id = $1 ${tenantFilter}`,
     params
   );
@@ -264,15 +277,19 @@ async function findTicketById(ticketId, tenantId = null) {
   );
   ticket.activities = actRes.rows;
 
-  // Fetch attachments
+  // Fetch attachments (submission attachments)
   const attRes = await masterDb.query(
     `SELECT attachment_id, ticket_id, file_name, file_size, file_type, storage_path, created_at
      FROM platform_ticket_attachments
-     WHERE ticket_id = $1
+     WHERE ticket_id = $1 AND message_id IS NULL
      ORDER BY created_at ASC`,
     [ticketId]
   );
   ticket.attachments = attRes.rows;
+
+  // Fetch conversation messages (internal notes strictly hidden if tenantId is provided)
+  const isInternalAllowed = !tenantId;
+  ticket.messages = await findTicketMessages(ticketId, isInternalAllowed);
 
   return ticket;
 }
@@ -364,6 +381,7 @@ async function findPlatformTickets(options = {}) {
     needs_triage,
     tab,
     assigned,
+    assignedTo,
     search,
     limit = 50,
     offset = 0,
@@ -381,6 +399,11 @@ async function findPlatformTickets(options = {}) {
   if (departmentId && departmentId !== 'all') {
     conditions.push(`t.department_id = $${pIdx++}`);
     values.push(departmentId);
+  }
+
+  if (assignedTo && assignedTo !== 'all') {
+    conditions.push(`t.assigned_to = $${pIdx++}`);
+    values.push(assignedTo);
   }
 
   if (status && status !== 'all') {
@@ -541,14 +564,281 @@ async function findActiveTicketCategories() {
   return parents;
 }
 
+/**
+ * Fetches all members of a department along with their live active ticket workload.
+ * Statuses counted: OPEN, IN_PROGRESS, PENDING_CLIENT.
+ * Orders deterministically by least workload first, then most headroom, then seniority, then id.
+ *
+ * @param {string} departmentId
+ * @returns {Promise<Array>}
+ */
+async function getDepartmentMembersWithWorkload(departmentId) {
+  const res = await masterDb.query(
+    `SELECT
+       m.department_member_id,
+       m.department_id,
+       m.platform_user_id,
+       u.platform_user_name,
+       u.platform_user_email,
+       u.role,
+       u.platform_user_status,
+       m.is_active,
+       m.is_eligible_for_assignment,
+       m.max_workload,
+       m.created_at,
+       COALESCE(workload.active_count, 0)::int AS current_workload,
+       GREATEST(0, m.max_workload - COALESCE(workload.active_count, 0))::int AS available_capacity
+     FROM platform_department_members m
+     INNER JOIN platform_users u ON u.platform_user_id = m.platform_user_id
+     LEFT JOIN (
+       SELECT assigned_to, department_id, COUNT(*)::int AS active_count
+       FROM platform_tickets
+       WHERE assigned_to IS NOT NULL
+         AND status IN ('OPEN', 'IN_PROGRESS', 'PENDING_CLIENT')
+       GROUP BY assigned_to, department_id
+     ) workload ON workload.assigned_to = m.platform_user_id AND workload.department_id = m.department_id
+     WHERE m.department_id = $1
+     ORDER BY
+       (CASE WHEN u.role = 'super_admin' THEN 1 ELSE 0 END) ASC,
+       current_workload ASC,
+       available_capacity DESC,
+       m.created_at ASC,
+       m.department_member_id ASC`,
+    [departmentId]
+  );
+
+  return res.rows.map((row) => ({
+    department_member_id: row.department_member_id,
+    department_id: row.department_id,
+    platform_user_id: row.platform_user_id,
+    name: row.platform_user_name,
+    email: row.platform_user_email,
+    role: row.role,
+    user_status: row.platform_user_status,
+    is_active: Boolean(row.is_active),
+    is_eligible_for_assignment: Boolean(row.is_eligible_for_assignment),
+    max_workload: Number(row.max_workload),
+    current_workload: Number(row.current_workload),
+    available_capacity: Number(row.available_capacity),
+    is_available:
+      Boolean(row.is_active) &&
+      Boolean(row.is_eligible_for_assignment) &&
+      row.platform_user_status === 'active' &&
+      Number(row.current_workload) < Number(row.max_workload),
+  }));
+}
+
+/**
+ * Row-locks a candidate member's department membership and re-counts live active workload
+ * within a transaction to guarantee concurrency/capacity safety.
+ *
+ * @param {object} dbClient - Active pg client in transaction
+ * @param {string} departmentId
+ * @param {string} platformUserId
+ * @returns {Promise<object|null>}
+ */
+async function getMemberWorkloadUnderLock(dbClient, departmentId, platformUserId) {
+  const memberRes = await dbClient.query(
+    `SELECT
+       m.department_member_id,
+       m.department_id,
+       m.platform_user_id,
+       m.is_active,
+       m.is_eligible_for_assignment,
+       m.max_workload,
+       u.platform_user_name,
+       u.platform_user_email,
+       u.platform_user_status
+     FROM platform_department_members m
+     INNER JOIN platform_users u ON u.platform_user_id = m.platform_user_id
+     WHERE m.department_id = $1 AND m.platform_user_id = $2
+     FOR UPDATE OF m`,
+    [departmentId, platformUserId]
+  );
+
+  if (!memberRes.rowCount) return null;
+  const member = memberRes.rows[0];
+
+  const countRes = await dbClient.query(
+    `SELECT COUNT(*)::int AS live_workload
+     FROM platform_tickets
+     WHERE assigned_to = $1
+       AND department_id = $2
+       AND status IN ('OPEN', 'IN_PROGRESS', 'PENDING_CLIENT')`,
+    [platformUserId, departmentId]
+  );
+
+  const liveWorkload = Number(countRes.rows[0].live_workload || 0);
+  const maxWorkload = Number(member.max_workload);
+
+  return {
+    department_member_id: member.department_member_id,
+    department_id: member.department_id,
+    platform_user_id: member.platform_user_id,
+    name: member.platform_user_name,
+    email: member.platform_user_email,
+    user_status: member.platform_user_status,
+    is_active: Boolean(member.is_active),
+    is_eligible_for_assignment: Boolean(member.is_eligible_for_assignment),
+    max_workload: maxWorkload,
+    live_workload: liveWorkload,
+    available_capacity: Math.max(0, maxWorkload - liveWorkload),
+    has_capacity: liveWorkload < maxWorkload,
+  };
+}
+
+/**
+ * Updates assignment columns and status on a ticket within a transaction.
+ *
+ * @param {object} dbClient
+ * @param {string} ticketId
+ * @param {object} param2 - { assigned_to, status, assigned_at }
+ * @returns {Promise<object>}
+ */
+async function updateTicketAssignment(dbClient, ticketId, { assigned_to, status, assigned_at = new Date() }) {
+  const res = await dbClient.query(
+    `UPDATE platform_tickets
+     SET
+       assigned_to = $1,
+       assigned_at = $2,
+       status = COALESCE($3, status),
+       updated_at = NOW()
+     WHERE ticket_id = $4
+     RETURNING *`,
+    [assigned_to, assigned_at, status, ticketId]
+  );
+
+  return res.rows[0];
+}
+
+/**
+ * Finds a single ticket attachment by its UUID.
+ */
+async function findAttachmentById(attachmentId) {
+  const res = await masterDb.query(
+    `SELECT a.attachment_id, a.ticket_id, a.file_name, a.file_size, a.file_type, a.storage_path, a.created_at,
+            t.tenant_id, t.department_id, t.assigned_to, t.ticket_number
+     FROM platform_ticket_attachments a
+     INNER JOIN platform_tickets t ON t.ticket_id = a.ticket_id
+     WHERE a.attachment_id = $1`,
+    [attachmentId]
+  );
+  return res.rows[0] || null;
+}
+
+/**
+ * Updates ticket status and resolution/closing timestamps atomically.
+ */
+async function updateTicketStatus(dbClient, ticketId, { status, resolution_notes = null, resolved_at = null, closed_at = null }) {
+  const res = await dbClient.query(
+    `UPDATE platform_tickets
+     SET
+       status = $1::varchar,
+       resolution_notes = CASE WHEN $1::varchar = 'RESOLVED' THEN COALESCE($2, resolution_notes) ELSE resolution_notes END,
+       resolved_at = CASE
+         WHEN $1::varchar = 'RESOLVED' THEN COALESCE($3, NOW())
+         WHEN $1::varchar = 'IN_PROGRESS' THEN NULL
+         ELSE resolved_at
+       END,
+       closed_at = CASE WHEN $1::varchar = 'CLOSED' THEN COALESCE($4, NOW()) ELSE closed_at END,
+       updated_at = NOW()
+     WHERE ticket_id = $5
+     RETURNING *`,
+    [status, resolution_notes, resolved_at, closed_at, ticketId]
+  );
+  return res.rows[0];
+}
+
+/**
+ * Creates a conversation message (public reply or internal note) within a ticket thread.
+ */
+async function createMessage(dbClient, messageData) {
+  const {
+    ticket_id,
+    sender_type,
+    sender_id = null,
+    sender_name,
+    sender_email = null,
+    message,
+    is_internal = false,
+  } = messageData;
+
+  const res = await dbClient.query(
+    `INSERT INTO platform_ticket_messages (
+       ticket_id,
+       sender_type,
+       sender_id,
+       sender_name,
+       sender_email,
+       message,
+       is_internal
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING *`,
+    [ticket_id, sender_type, sender_id, sender_name, sender_email, message, is_internal]
+  );
+
+  return res.rows[0];
+}
+
+/**
+ * Fetches all conversation messages for a ticket, with their attached files.
+ * @param {string} ticketId
+ * @param {boolean} includeInternal - If false, excludes internal staff notes (for client view).
+ */
+async function findTicketMessages(ticketId, includeInternal = true) {
+  const internalClause = includeInternal ? '' : 'AND m.is_internal = false';
+  const res = await masterDb.query(
+    `SELECT
+       m.message_id,
+       m.ticket_id,
+       m.sender_type,
+       m.sender_id,
+       m.sender_name,
+       m.sender_email,
+       m.message,
+       m.is_internal,
+       m.created_at,
+       COALESCE(
+         JSON_AGG(
+           JSON_BUILD_OBJECT(
+             'attachment_id', a.attachment_id,
+             'ticket_id', a.ticket_id,
+             'message_id', a.message_id,
+             'file_name', a.file_name,
+             'file_size', a.file_size,
+             'file_type', a.file_type,
+             'storage_path', a.storage_path,
+             'created_at', a.created_at
+           )
+         ) FILTER (WHERE a.attachment_id IS NOT NULL),
+         '[]'::json
+       ) AS attachments
+     FROM platform_ticket_messages m
+     LEFT JOIN platform_ticket_attachments a ON a.message_id = m.message_id
+     WHERE m.ticket_id = $1 ${internalClause}
+     GROUP BY m.message_id
+     ORDER BY m.created_at ASC`,
+    [ticketId]
+  );
+  return res.rows;
+}
+
 module.exports = {
   findActiveClassification,
   createTicket,
   createActivity,
   createAttachment,
+  findAttachmentById,
   findTicketById,
   findTicketsByTenant,
   findPlatformTickets,
   updateTicketClassification,
   findActiveTicketCategories,
+  getDepartmentMembersWithWorkload,
+  getMemberWorkloadUnderLock,
+  updateTicketAssignment,
+  updateTicketStatus,
+  createMessage,
+  findTicketMessages,
 };
+

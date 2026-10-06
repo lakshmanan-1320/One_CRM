@@ -266,6 +266,235 @@ export const useTicketStore = create((set, get) => ({
       throw err;
     }
   },
+
+  // ── Assignment Actions ──────────────────────────────────────────────────────
+  assignableMembers: [],
+  isLoadingMembers: false,
+
+  /**
+   * Fetches assignable department members and live workloads for a ticket.
+   */
+  fetchAssignableMembers: async (ticketId) => {
+    set({ isLoadingMembers: true, error: null });
+    try {
+      const members = await ticketService.getAssignableMembers(ticketId);
+      set({
+        assignableMembers: Array.isArray(members) ? members : [],
+        isLoadingMembers: false,
+      });
+      return members;
+    } catch (err) {
+      const message =
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Failed to load department members.';
+      set({ error: message, isLoadingMembers: false });
+      throw err;
+    }
+  },
+
+  /**
+   * Manually assigns or reassigns a ticket.
+   */
+  assignTicket: async (ticketId, payload) => {
+    set({ isSubmitting: true, error: null });
+    try {
+      const updated = await ticketService.assignTicket(ticketId, payload);
+      set((state) => ({
+        platformTickets: state.platformTickets.map((t) =>
+          t.ticket_id === ticketId ? { ...t, ...updated } : t
+        ),
+        activeTicket:
+          state.activeTicket?.ticket_id === ticketId
+            ? { ...state.activeTicket, ...updated }
+            : state.activeTicket,
+        isSubmitting: false,
+      }));
+      return updated;
+    } catch (err) {
+      const message =
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Failed to assign ticket.';
+      set({ error: message, isSubmitting: false });
+      throw err;
+    }
+  },
+
+  /**
+   * Triggers automatic assignment retry for an unassigned ticket.
+   */
+  autoAssignTicket: async (ticketId) => {
+    set({ isSubmitting: true, error: null });
+    try {
+      const response = await ticketService.autoAssignTicket(ticketId);
+      const updated = response.data;
+      if (updated) {
+        set((state) => ({
+          platformTickets: state.platformTickets.map((t) =>
+            t.ticket_id === ticketId ? { ...t, ...updated } : t
+          ),
+          activeTicket:
+            state.activeTicket?.ticket_id === ticketId
+              ? { ...state.activeTicket, ...updated }
+              : state.activeTicket,
+          isSubmitting: false,
+        }));
+      } else {
+        set({ isSubmitting: false });
+      }
+      return response;
+    } catch (err) {
+      const message =
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Auto-assignment failed.';
+      set({ error: message, isSubmitting: false });
+      throw err;
+    }
+  },
+
+  // ── Status Lifecycle & Conversation Actions ────────────────────────────────
+
+  /**
+   * Updates platform ticket status (e.g. IN_PROGRESS, PENDING_CLIENT, RESOLVED, CLOSED).
+   */
+  updatePlatformTicketStatus: async (ticketId, payload) => {
+    set({ isSubmitting: true, error: null });
+    try {
+      const updated = await ticketService.updatePlatformTicketStatus(ticketId, payload);
+      set((state) => ({
+        platformTickets: state.platformTickets.map((t) =>
+          t.ticket_id === ticketId ? { ...t, ...updated } : t
+        ),
+        activeTicket:
+          state.activeTicket?.ticket_id === ticketId
+            ? { ...state.activeTicket, ...updated }
+            : state.activeTicket,
+        isSubmitting: false,
+      }));
+      return updated;
+    } catch (err) {
+      const message =
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Failed to update ticket status.';
+      set({ error: message, isSubmitting: false });
+      throw err;
+    }
+  },
+
+  /**
+   * Posts a public reply or internal staff note to a platform ticket.
+   */
+  postPlatformMessage: async (ticketId, payload) => {
+    set({ isSubmitting: true, error: null });
+    try {
+      const updated = await ticketService.postPlatformMessage(ticketId, payload);
+      set((state) => ({
+        platformTickets: state.platformTickets.map((t) =>
+          t.ticket_id === ticketId ? { ...t, ...updated } : t
+        ),
+        activeTicket:
+          state.activeTicket?.ticket_id === ticketId
+            ? { ...state.activeTicket, ...updated }
+            : state.activeTicket,
+        isSubmitting: false,
+      }));
+      return updated;
+    } catch (err) {
+      const message =
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Failed to post message.';
+      set({ error: message, isSubmitting: false });
+      throw err;
+    }
+  },
+
+  /**
+   * Closes a resolved ticket as Client Admin.
+   */
+  closeClientTicket: async (ticketId) => {
+    set({ isSubmitting: true, error: null });
+    try {
+      const updated = await ticketService.closeClientTicket(ticketId);
+      set((state) => ({
+        clientTickets: state.clientTickets.map((t) =>
+          t.ticket_id === ticketId ? { ...t, ...updated } : t
+        ),
+        activeTicket:
+          state.activeTicket?.ticket_id === ticketId
+            ? { ...state.activeTicket, ...updated }
+            : state.activeTicket,
+        isSubmitting: false,
+      }));
+      return updated;
+    } catch (err) {
+      const message =
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Failed to close ticket.';
+      set({ error: message, isSubmitting: false });
+      throw err;
+    }
+  },
+
+  /**
+   * Reopens a resolved ticket as Client Admin.
+   */
+  reopenClientTicket: async (ticketId, reason) => {
+    set({ isSubmitting: true, error: null });
+    try {
+      const updated = await ticketService.reopenClientTicket(ticketId, reason);
+      set((state) => ({
+        clientTickets: state.clientTickets.map((t) =>
+          t.ticket_id === ticketId ? { ...t, ...updated } : t
+        ),
+        activeTicket:
+          state.activeTicket?.ticket_id === ticketId
+            ? { ...state.activeTicket, ...updated }
+            : state.activeTicket,
+        isSubmitting: false,
+      }));
+      return updated;
+    } catch (err) {
+      const message =
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Failed to reopen ticket.';
+      set({ error: message, isSubmitting: false });
+      throw err;
+    }
+  },
+
+  /**
+   * Posts a client reply to the ticket thread.
+   */
+  postClientReply: async (ticketId, payload) => {
+    set({ isSubmitting: true, error: null });
+    try {
+      const updated = await ticketService.postClientReply(ticketId, payload);
+      set((state) => ({
+        clientTickets: state.clientTickets.map((t) =>
+          t.ticket_id === ticketId ? { ...t, ...updated } : t
+        ),
+        activeTicket:
+          state.activeTicket?.ticket_id === ticketId
+            ? { ...state.activeTicket, ...updated }
+            : state.activeTicket,
+        isSubmitting: false,
+      }));
+      return updated;
+    } catch (err) {
+      const message =
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Failed to send reply.';
+      set({ error: message, isSubmitting: false });
+      throw err;
+    }
+  },
 }));
 
 export default useTicketStore;

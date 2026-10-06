@@ -26,7 +26,15 @@ const { getTenantPool } = require('../../infrastructure/tenant/TenantConnectionM
 async function auth(req, res, next) {
   try {
     const header = req.headers.authorization || '';
-    if (!header.startsWith('Bearer ')) {
+    let token = null;
+
+    if (header.startsWith('Bearer ')) {
+      token = header.slice(7);
+    } else if (req.query && req.query.token) {
+      token = req.query.token;
+    }
+
+    if (!token) {
       return res.status(401).json({
         success: false,
         error: { code: 'AUTH_REQUIRED', message: 'Bearer token required' },
@@ -35,7 +43,7 @@ async function auth(req, res, next) {
 
     let payload;
     try {
-      payload = verifyAccess(header.slice(7));
+      payload = verifyAccess(token);
     } catch (e) {
       return res.status(401).json({
         success: false,

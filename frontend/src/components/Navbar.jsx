@@ -5,7 +5,8 @@
  */
 
 import React from 'react';
-import { Search, Bell } from 'lucide-react';
+import { Search } from 'lucide-react';
+import NotificationBell from './NotificationBell';
 
 export function Navbar({
   user = {},
@@ -38,9 +39,7 @@ export function Navbar({
         <button className="icon-btn" title="Search" aria-label="Search">
           <Search size={19} />
         </button>
-        <button className="icon-btn" title="Notifications" aria-label="Notifications">
-          <Bell size={19} />
-        </button>
+        <NotificationBell isPlatform={Boolean(safeUser.platform_user_id)} />
         <div className="profile">
           <div className="avatar">{getInitial(displayName)}</div>
           <div>

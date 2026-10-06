@@ -531,7 +531,7 @@ async function getMe(auth) {
 
   if (auth.type === 'platform') {
     return {
-      panel: 'super_admin',
+      panel: auth.panel || (auth.user?.role === 'super_admin' ? 'super_admin' : 'platform_user'),
       navigation,
       user: auth.user,
     };

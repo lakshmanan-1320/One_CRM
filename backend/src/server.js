@@ -1,10 +1,14 @@
-require('../config/env'); // Validate env vars early
+const http = require('http');
 const app = require('./app');
 const { port } = require('../config/env');
 const { gracefulShutdown } = require('./infrastructure/tenant/TenantConnectionManager');
 const masterDb = require('./infrastructure/masterDb');
+const { initSocketServer, closeSocketServer } = require('./realtime/socket');
 
-const server = app.listen(port, () => {
+const server = http.createServer(app);
+initSocketServer(server);
+
+server.listen(port, () => {
   console.log(`[server] Unified-CRM backend running on http://localhost:${port}`);
   console.log(`[server] Environment: ${process.env.NODE_ENV || 'development'}`);
 });
@@ -12,6 +16,7 @@ const server = app.listen(port, () => {
 // ── Graceful Shutdown ─────────────────────────────────────────────────────────
 async function shutdown(signal) {
   console.log(`\n[server] Received ${signal} — shutting down gracefully...`);
+  closeSocketServer();
   server.close(async () => {
     try {
       await gracefulShutdown();       // Close all tenant DB pools
