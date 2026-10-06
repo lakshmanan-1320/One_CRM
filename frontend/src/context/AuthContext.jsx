@@ -68,16 +68,19 @@ export function AuthProvider({ children }) {
   const isAuthenticated = Boolean(auth && (isTokenValid() || localStorage.getItem('crm_access_token')));
   const user = me?.user || auth?.user || null;
   const tenant = auth?.tenant || null;
-  const panel = me?.panel || auth?.panel || 'employee';
+  const isSuperAdmin = user?.role === 'super_admin';
+  const panel = me?.panel || auth?.panel || (isSuperAdmin ? 'super_admin' : 'employee');
   const navigation = me?.navigation || [];
   const enabledFeatures = me?.enabledFeatures || [];
 
   const panelTitle =
-    panel === 'super_admin'
+    isSuperAdmin
       ? 'Super Admin'
       : panel === 'client_admin'
         ? 'Client Admin'
-        : panel ? panel[0].toUpperCase() + panel.slice(1) : 'Workspace';
+        : panel === 'platform_user' || user?.type === 'platform' || (!user?.tenant_id && user)
+          ? 'Platform Portal'
+          : panel ? panel[0].toUpperCase() + panel.slice(1) : 'Workspace';
 
   const value = {
     auth,
@@ -86,6 +89,7 @@ export function AuthProvider({ children }) {
     tenant,
     panel,
     panelTitle,
+    isSuperAdmin,
     navigation,
     enabledFeatures,
     isAuthenticated,

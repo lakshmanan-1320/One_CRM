@@ -134,6 +134,12 @@ router.delete(
   platformController.deleteUserAccess
 );
 
+// Platform departments (read allowed for platform users, mutations restricted to Super Admin)
+router.use('/departments', departmentsRoutes);
+
+// Platform tickets (read allowed with ticket_management navigation permission, admin actions restricted to Super Admin)
+router.use('/tickets', platformTicketsRouter);
+
 // All routes registered after this middleware require Super Admin.
 router.use(requirePanel('super_admin'));
 
@@ -189,14 +195,10 @@ router.put(
   platformSettingsController.updateSetting
 );
 
-// Platform departments & department members (Super Admin only).
-router.use('/departments', departmentsRoutes);
+// Platform department members (Super Admin only).
 router.use('/departments', departmentMembersRoutes);
 
 // Platform ticket categories (Super Admin only).
 router.use('/ticket-categories', ticketCategoriesRoutes);
-
-// Platform tickets (Super Admin only).
-router.use('/tickets', platformTicketsRouter);
 
 module.exports = router;

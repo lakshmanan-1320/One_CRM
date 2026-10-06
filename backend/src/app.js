@@ -19,6 +19,7 @@ const platformModule = require('./modules/platform');
 const industryModule = require('./modules/industry');
 const reportsModule = require('./modules/reports');
 const ticketsModule = require('./modules/tickets');
+const notificationsModule = require('./modules/notifications/notifications.routes');
 
 const app = express();
 
@@ -131,6 +132,7 @@ app.use('/api/crm', crmModule.router);
 app.use('/api/platform', platformModule.router);
 app.use('/api/industry', industryModule.router);
 app.use('/api/reports', reportsModule.router);
+app.use('/api/notifications', notificationsModule.router);
 
 // ── Global Error Handling ─────────────────────────────────────────────────────
 app.use(notFound);

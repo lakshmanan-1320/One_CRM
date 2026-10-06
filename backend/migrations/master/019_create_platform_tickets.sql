@@ -112,6 +112,10 @@ CREATE INDEX IF NOT EXISTS idx_platform_tickets_needs_triage
 CREATE INDEX IF NOT EXISTS idx_platform_tickets_assigned_to
     ON platform_tickets (assigned_to);
 
+CREATE INDEX IF NOT EXISTS idx_platform_tickets_active_workload
+    ON platform_tickets (assigned_to, department_id, status)
+    WHERE assigned_to IS NOT NULL AND status IN ('OPEN', 'IN_PROGRESS', 'PENDING_CLIENT');
+
 CREATE INDEX IF NOT EXISTS idx_platform_tickets_created_at
     ON platform_tickets (created_at DESC);
 

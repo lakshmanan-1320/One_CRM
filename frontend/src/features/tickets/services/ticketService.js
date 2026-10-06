@@ -59,6 +59,39 @@ export const ticketService = {
     return response.data?.data || response.data;
   },
 
+  /**
+   * Closes a resolved ticket as Client Admin.
+   *
+   * @param {string} ticketId
+   */
+  async closeClientTicket(ticketId) {
+    const response = await axiosClient.post(ENDPOINTS.TENANT.TICKET_CLOSE(ticketId));
+    return response.data?.data || response.data;
+  },
+
+  /**
+   * Reopens a resolved ticket with a reason.
+   *
+   * @param {string} ticketId
+   * @param {string} reason
+   */
+  async reopenClientTicket(ticketId, reason) {
+    const response = await axiosClient.post(ENDPOINTS.TENANT.TICKET_REOPEN(ticketId), { reason });
+    return response.data?.data || response.data;
+  },
+
+  /**
+   * Posts a reply in the ticket conversation thread as Client Admin.
+   * Automatically moves PENDING_CLIENT -> IN_PROGRESS.
+   *
+   * @param {string} ticketId
+   * @param {Object} payload - { message, attachments }
+   */
+  async postClientReply(ticketId, payload) {
+    const response = await axiosClient.post(ENDPOINTS.TENANT.TICKET_REPLY(ticketId), payload);
+    return response.data?.data || response.data;
+  },
+
   // ── Super Admin (Platform) APIs ────────────────────────────────────────────
 
   /**
@@ -108,6 +141,105 @@ export const ticketService = {
   async getPlatformCategories() {
     const response = await axiosClient.get(ENDPOINTS.PLATFORM.TICKET_CATEGORIES_LIST);
     return response.data?.data || response.data;
+  },
+
+  /**
+   * Fetches assignable department members and their live active workloads for a ticket.
+   *
+   * @param {string} ticketId
+   */
+  async getAssignableMembers(ticketId) {
+    const response = await axiosClient.get(ENDPOINTS.PLATFORM.TICKET_ASSIGNABLE_MEMBERS(ticketId));
+    return response.data?.data || response.data;
+  },
+
+  /**
+   * Manually assigns or reassigns a ticket to a platform user in the ticket's department.
+   *
+   * @param {string} ticketId
+   * @param {Object} payload - { platform_user_id, override_capacity, override_reason }
+   */
+  async assignTicket(ticketId, payload) {
+    const response = await axiosClient.patch(ENDPOINTS.PLATFORM.TICKET_ASSIGN(ticketId), payload);
+    return response.data?.data || response.data;
+  },
+
+  /**
+   * Retries automatic least-workload assignment on an unassigned ticket.
+   *
+   * @param {string} ticketId
+   */
+  async autoAssignTicket(ticketId) {
+    const response = await axiosClient.post(ENDPOINTS.PLATFORM.TICKET_AUTO_ASSIGN(ticketId));
+    return response.data;
+  },
+
+  /**
+   * Updates platform ticket status (e.g. IN_PROGRESS, PENDING_CLIENT, RESOLVED, CLOSED).
+   *
+   * @param {string} ticketId
+   * @param {Object} payload - { status, resolution_notes, reason }
+   */
+  async updatePlatformTicketStatus(ticketId, payload) {
+    const response = await axiosClient.patch(ENDPOINTS.PLATFORM.TICKET_STATUS(ticketId), payload);
+    return response.data?.data || response.data;
+  },
+
+  /**
+   * Posts a message or internal note to a ticket thread.
+   *
+   * @param {string} ticketId
+   * @param {Object} payload - { message, is_internal, mark_waiting_for_client, attachments }
+   */
+  async postPlatformMessage(ticketId, payload) {
+    const response = await axiosClient.post(ENDPOINTS.PLATFORM.TICKET_MESSAGES(ticketId), payload);
+    return response.data?.data || response.data;
+  },
+
+  /**
+   * Downloads an attachment file directly via browser Blob.
+   *
+   * @param {string} attachmentId
+   * @param {string} fileName
+   * @param {boolean} isTenant
+   */
+  async downloadAttachment(attachmentId, fileName = 'attachment', isTenant = false) {
+    const url = isTenant
+      ? ENDPOINTS.TENANT.TICKET_ATTACHMENT_DOWNLOAD(attachmentId)
+      : ENDPOINTS.PLATFORM.TICKET_ATTACHMENT_DOWNLOAD(attachmentId);
+
+    const response = await axiosClient.get(url, { responseType: 'blob' });
+    const contentType = response.headers['content-type'] || 'application/octet-stream';
+    const blob = new Blob([response.data], { type: contentType });
+    const downloadUrl = window.URL.createObjectURL(blob);
+
+    const a = document.createElement('a');
+    a.href = downloadUrl;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(downloadUrl);
+    }, 100);
+  },
+
+  /**
+   * Loads attachment as a temporary Blob URL for inline viewing (modal / lightbox).
+   *
+   * @param {string} attachmentId
+   * @param {boolean} isTenant
+   * @returns {Promise<string>} Blob URL (caller should revokeObjectURL when done)
+   */
+  async getAttachmentBlobUrl(attachmentId, isTenant = false) {
+    const url = isTenant
+      ? `${ENDPOINTS.TENANT.TICKET_ATTACHMENT_DOWNLOAD(attachmentId)}?inline=true`
+      : `${ENDPOINTS.PLATFORM.TICKET_ATTACHMENT_DOWNLOAD(attachmentId)}?inline=true`;
+
+    const response = await axiosClient.get(url, { responseType: 'blob' });
+    const contentType = response.headers['content-type'] || 'application/octet-stream';
+    const blob = new Blob([response.data], { type: contentType });
+    return window.URL.createObjectURL(blob);
   },
 };
 

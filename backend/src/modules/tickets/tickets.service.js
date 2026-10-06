@@ -9,6 +9,7 @@ const path = require('path');
 const masterDb = require('../../infrastructure/masterDb');
 const ApiError = require('../../common/errors/ApiError');
 const ticketsRepository = require('./tickets.repository');
+const notificationsService = require('../notifications/notifications.service');
 
 const UPLOADS_DIR = path.join(__dirname, '../../../uploads/tickets');
 
@@ -18,6 +19,67 @@ function ensureUploadDir() {
     fs.mkdirSync(UPLOADS_DIR, { recursive: true });
   }
 }
+
+/**
+ * Enriches ticket attachments with media type flags and download/preview URLs.
+ */
+function enrichAttachments(attachments, isPlatform = false) {
+  if (!Array.isArray(attachments)) return [];
+  const prefix = isPlatform ? '/api/platform/tickets/attachments' : '/api/tenant/tickets/attachments';
+  return attachments.map((att) => {
+    const isImage = Boolean(
+      (att.file_type && att.file_type.startsWith('image/')) ||
+      /\.(png|jpe?g|webp|gif|svg)$/i.test(att.file_name)
+    );
+    const isPdf = Boolean(
+      att.file_type === 'application/pdf' ||
+      /\.pdf$/i.test(att.file_name)
+    );
+    return {
+      ...att,
+      is_image: isImage,
+      is_pdf: isPdf,
+      download_url: `${prefix}/${att.attachment_id}/download`,
+      preview_url: `${prefix}/${att.attachment_id}/download?inline=true`,
+    };
+  });
+}
+
+function enrichMessages(messages, isPlatform = false) {
+  if (!Array.isArray(messages)) return [];
+  return messages.map((m) => ({
+    ...m,
+    attachments: enrichAttachments(m.attachments, isPlatform),
+  }));
+}
+
+async function saveMessageAttachments(client, ticketId, messageId, attachments) {
+  const createdFiles = [];
+  if (!Array.isArray(attachments) || attachments.length === 0) return createdFiles;
+  ensureUploadDir();
+
+  for (const att of attachments) {
+    const base64Data = att.file_content_base64.replace(/^data:[^;]+;base64,/, '');
+    const buffer = Buffer.from(base64Data, 'base64');
+    const ext = path.extname(att.file_name) || '.bin';
+    const fileKey = `${ticketId}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}${ext}`;
+    const filePath = path.join(UPLOADS_DIR, fileKey);
+
+    fs.writeFileSync(filePath, buffer);
+    createdFiles.push(filePath);
+
+    await ticketsRepository.createAttachment(client, {
+      ticket_id: ticketId,
+      message_id: messageId,
+      file_name: att.file_name,
+      file_size: att.file_size || buffer.length,
+      file_type: att.file_type || 'application/octet-stream',
+      storage_path: `uploads/tickets/${fileKey}`,
+    });
+  }
+  return createdFiles;
+}
+
 
 /**
  * Creates a support ticket submitted by a Client Admin.
@@ -187,6 +249,18 @@ async function createClientTicket(auth, payload) {
 
     await client.query('COMMIT');
 
+    // Trigger department-based automatic assignment for classified tickets
+    if (!isOther && ticket.department_id) {
+      await tryAutoAssignTicket(ticket.ticket_id).catch((err) => {
+        console.error('[createClientTicket] Auto-assignment error:', err);
+      });
+    } else if (isOther) {
+      // Event B: Needs Review ticket -> Notify active Super Admins
+      await notificationsService.notifyTicketNeedsReview({ ticket }).catch((err) => {
+        console.error('[createClientTicket] Notify Needs Review error:', err);
+      });
+    }
+
     // Return complete enriched ticket
     return await ticketsRepository.findTicketById(ticket.ticket_id);
   } catch (err) {
@@ -238,7 +312,38 @@ async function getClientTicketById(auth, ticketId) {
     throw ApiError.notFound('Ticket not found or access denied.', 'TICKET_NOT_FOUND');
   }
 
-  return ticket;
+  // Client Admin isolation: Strip internal assignee and internal workload routing details
+  const sanitized = { ...ticket };
+  delete sanitized.assigned_to;
+  delete sanitized.assigned_to_name;
+  delete sanitized.assigned_to_email;
+
+  if (Array.isArray(sanitized.activities)) {
+    sanitized.activities = sanitized.activities
+      .filter((a) => a.activity_type !== 'TICKET_ASSIGNMENT_SKIPPED')
+      .map((a) => {
+        if (a.activity_type === 'TICKET_ASSIGNED' || a.activity_type === 'TICKET_REASSIGNED') {
+          return {
+            ...a,
+            actor_name: 'Support Operations',
+            actor_type: 'platform',
+            activity_type: 'TICKET_ASSIGNED',
+            details: {},
+          };
+        }
+        return a;
+      });
+  }
+
+  if (Array.isArray(sanitized.attachments)) {
+    sanitized.attachments = enrichAttachments(sanitized.attachments, false);
+  }
+
+  if (Array.isArray(sanitized.messages)) {
+    sanitized.messages = enrichMessages(sanitized.messages, false);
+  }
+
+  return sanitized;
 }
 
 /**
@@ -250,6 +355,7 @@ async function listSuperAdminTickets(auth, query) {
   const needs_triage = query.needs_triage !== undefined ? query.needs_triage : query.needsTriage;
   const tab = query.tab || query.queue;
   const assigned = query.assigned || query.assigned_status;
+  const assignedTo = query.assigned_to || query.assignedTo;
   const { status, priority, search, page = 1, limit = 20 } = query;
   const offset = (Math.max(1, parseInt(page, 10)) - 1) * parseInt(limit, 10);
 
@@ -261,6 +367,7 @@ async function listSuperAdminTickets(auth, query) {
     needs_triage,
     tab,
     assigned,
+    assignedTo,
     search,
     limit: parseInt(limit, 10),
     offset,
@@ -274,6 +381,14 @@ async function getSuperAdminTicketById(auth, ticketId) {
   const ticket = await ticketsRepository.findTicketById(ticketId);
   if (!ticket) {
     throw ApiError.notFound('Ticket not found.', 'TICKET_NOT_FOUND');
+  }
+
+  if (Array.isArray(ticket.attachments)) {
+    ticket.attachments = enrichAttachments(ticket.attachments, true);
+  }
+
+  if (Array.isArray(ticket.messages)) {
+    ticket.messages = enrichMessages(ticket.messages, true);
   }
 
   return ticket;
@@ -335,7 +450,24 @@ async function classifyTicket(auth, ticketId, payload) {
     }
   }
 
-  // 2. Derive Department and Priority
+  // 2. Check if category actually changed (prevent duplicate reclassification activity)
+  const isAlreadyClassified = Boolean(existingTicket.category_id);
+  const isSameClassification =
+    existingTicket.category_id === payload.category_id &&
+    (existingTicket.sub_category_id || null) === (payload.sub_category_id || null);
+
+  if (isAlreadyClassified && isSameClassification) {
+    // If ticket was already classified with the exact same category, do NOT record a duplicate TICKET_RECLASSIFIED activity.
+    // If ticket is still unassigned, attempt auto-assignment now (e.g. if capacity opened up).
+    if (!existingTicket.assigned_to) {
+      await tryAutoAssignTicket(ticketId).catch((err) => {
+        console.error('[classifyTicket] Auto-assignment error:', err);
+      });
+    }
+    return await ticketsRepository.findTicketById(ticketId);
+  }
+
+  // 3. Derive Department and Priority
   const departmentId = category.department_id;
   const derivedPriority = (
     subCategory?.default_priority ||
@@ -343,7 +475,11 @@ async function classifyTicket(auth, ticketId, payload) {
     'medium'
   ).toLowerCase();
 
-  // 3. Atomic update transaction
+  const departmentChanged = Boolean(
+    existingTicket.department_id && existingTicket.department_id !== departmentId
+  );
+
+  // 4. Atomic update transaction
   const client = await masterDb.getClient();
   try {
     await client.query('BEGIN');
@@ -355,16 +491,24 @@ async function classifyTicket(auth, ticketId, payload) {
       priority: derivedPriority,
     });
 
+    // If department changed, clear previous department assignment
+    if (departmentChanged && existingTicket.assigned_to) {
+      await ticketsRepository.updateTicketAssignment(client, ticketId, {
+        assigned_to: null,
+        assigned_at: null,
+        status: 'OPEN',
+      });
+    }
+
     const actorId = auth.platformUserId || auth.userId || null;
     const actorName = auth.user?.platform_user_name || auth.user?.user_name || 'Super Admin';
-    const isReclassification = Boolean(existingTicket.category_id);
 
     await ticketsRepository.createActivity(client, {
       ticket_id: ticketId,
       actor_type: 'platform_user',
       actor_id: actorId,
       actor_name: actorName,
-      activity_type: isReclassification ? 'TICKET_RECLASSIFIED' : 'TICKET_CLASSIFIED',
+      activity_type: isAlreadyClassified ? 'TICKET_RECLASSIFIED' : 'TICKET_CLASSIFIED',
       details: {
         previous_department_name: existingTicket.department_name || null,
         previous_category_name: existingTicket.category_name || null,
@@ -381,6 +525,11 @@ async function classifyTicket(auth, ticketId, payload) {
     });
 
     await client.query('COMMIT');
+
+    // Trigger department-based automatic assignment after successful classification
+    await tryAutoAssignTicket(ticketId).catch((err) => {
+      console.error('[classifyTicket] Auto-assignment error:', err);
+    });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;
@@ -398,6 +547,883 @@ async function listClientCategories() {
   return ticketsRepository.findActiveTicketCategories();
 }
 
+/**
+ * Department-based automatic ticket assignment engine.
+ * Selects the least-loaded active, eligible department member with headroom.
+ * Ensures strict capacity and concurrency safety using row-level locking.
+ *
+ * @param {string} ticketId
+ * @returns {Promise<object>}
+ */
+async function tryAutoAssignTicket(ticketId) {
+  const ticket = await ticketsRepository.findTicketById(ticketId);
+  if (!ticket) {
+    return { success: false, reason: 'TICKET_NOT_FOUND' };
+  }
+
+  // 1. Unclassified tickets awaiting review are NOT eligible for assignment
+  if (ticket.needs_triage) {
+    return { success: false, reason: 'NEEDS_REVIEW' };
+  }
+
+  if (!ticket.department_id) {
+    return { success: false, reason: 'NO_DEPARTMENT' };
+  }
+
+  // Already assigned check
+  if (ticket.assigned_to) {
+    return { success: true, already_assigned: true, assigned_to: ticket.assigned_to };
+  }
+
+  // 2. Fetch department members and their live active workloads
+  const members = await ticketsRepository.getDepartmentMembersWithWorkload(ticket.department_id);
+
+  if (members.length === 0) {
+    const explanation = `No eligible ${ticket.department_name || 'department'} member available.`;
+    await recordSkippedActivity(ticketId, ticket, 'NO_ELIGIBLE_MEMBER', explanation);
+    return { success: false, reason: 'NO_ELIGIBLE_MEMBER', message: explanation };
+  }
+
+  // 3. Filter active and eligible members
+  const eligibleMembers = members.filter(
+    (m) => m.is_active && m.is_eligible_for_assignment && m.user_status === 'active'
+  );
+
+  if (eligibleMembers.length === 0) {
+    const explanation = `No eligible ${ticket.department_name || 'department'} member available.`;
+    await recordSkippedActivity(ticketId, ticket, 'NO_ELIGIBLE_MEMBER', explanation);
+    return { success: false, reason: 'NO_ELIGIBLE_MEMBER', message: explanation };
+  }
+
+  // 4. Filter members with available capacity
+  const availableMembers = eligibleMembers.filter((m) => m.current_workload < m.max_workload);
+
+  if (availableMembers.length === 0) {
+    const explanation = `No available ${ticket.department_name || 'department'} member has remaining capacity.`;
+    await recordSkippedActivity(ticketId, ticket, 'NO_AVAILABLE_MEMBER', explanation);
+    return { success: false, reason: 'NO_AVAILABLE_MEMBER', message: explanation };
+  }
+
+  // 5. Concurrency-safe atomic assignment loop (least workload first)
+  for (const candidate of availableMembers) {
+    const client = await masterDb.getClient();
+    try {
+      await client.query('BEGIN');
+
+      // Row-lock candidate membership and re-check live workload under lock
+      const lockedCandidate = await ticketsRepository.getMemberWorkloadUnderLock(
+        client,
+        ticket.department_id,
+        candidate.platform_user_id
+      );
+
+      if (
+        !lockedCandidate ||
+        !lockedCandidate.is_active ||
+        !lockedCandidate.is_eligible_for_assignment ||
+        !lockedCandidate.has_capacity
+      ) {
+        // Concurrency conflict: Candidate was filled or altered concurrently by another request
+        await client.query('ROLLBACK');
+        continue; // Try next least-loaded candidate
+      }
+
+      // Candidate verified with headroom: Assign ticket
+      await ticketsRepository.updateTicketAssignment(client, ticketId, {
+        assigned_to: lockedCandidate.platform_user_id,
+        assigned_at: new Date(),
+        status: ticket.status === 'OPEN' ? 'IN_PROGRESS' : ticket.status,
+      });
+
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'system',
+        actor_id: null,
+        actor_name: 'Auto-Assignment Engine',
+        activity_type: 'TICKET_ASSIGNED',
+        details: {
+          assignment_method: 'AUTO',
+          reason: 'Least workload',
+          department_id: ticket.department_id,
+          department_name: ticket.department_name,
+          assigned_to: lockedCandidate.platform_user_id,
+          assigned_to_name: lockedCandidate.name,
+          assigned_to_email: lockedCandidate.email,
+          workload_at_assignment: lockedCandidate.live_workload + 1,
+          max_workload: lockedCandidate.max_workload,
+        },
+      });
+
+      // Event A / C: Notify assigned agent of assignment
+      await notificationsService.notifyTicketAssigned({
+        ticket: { ...ticket, assigned_to: lockedCandidate.platform_user_id },
+        assignedToUserId: lockedCandidate.platform_user_id,
+        isReassignment: false,
+        dbClient: client,
+      });
+
+      await client.query('COMMIT');
+
+      return {
+        success: true,
+        assigned_to: lockedCandidate.platform_user_id,
+        assigned_to_name: lockedCandidate.name,
+      };
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      console.error(`[tryAutoAssignTicket] Transaction error for candidate ${candidate.platform_user_id}:`, err);
+    } finally {
+      client.release();
+    }
+  }
+
+  // If all candidates failed capacity re-checks under lock
+  await recordSkippedActivity(
+    ticketId,
+    ticket,
+    'NO_AVAILABLE_MEMBER',
+    'All available capacity was consumed by concurrent ticket assignments.'
+  );
+
+  return { success: false, reason: 'NO_AVAILABLE_MEMBER' };
+}
+
+/**
+ * Helper to log TICKET_ASSIGNMENT_SKIPPED activity
+ */
+async function recordSkippedActivity(ticketId, ticket, reason, explanation) {
+  try {
+    const client = await masterDb.getClient();
+    try {
+      await client.query('BEGIN');
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'system',
+        actor_id: null,
+        actor_name: 'Auto-Assignment Engine',
+        activity_type: 'TICKET_ASSIGNMENT_SKIPPED',
+        details: {
+          reason,
+          explanation,
+          department_id: ticket.department_id,
+          department_name: ticket.department_name,
+        },
+      });
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+    } finally {
+      client.release();
+    }
+  } catch (err) {
+    console.error('[recordSkippedActivity] error:', err);
+  }
+}
+
+/**
+ * Super Admin manual ticket assignment & reassignment.
+ *
+ * @param {object} auth
+ * @param {string} ticketId
+ * @param {object} payload - { platform_user_id, override_capacity, override_reason }
+ */
+async function manualAssignTicket(auth, ticketId, payload) {
+  if (auth.panel !== 'super_admin' && auth.user?.role !== 'super_admin') {
+    throw ApiError.forbidden('Only Super Admin can manually assign tickets.', 'FORBIDDEN');
+  }
+
+  const ticket = await ticketsRepository.findTicketById(ticketId);
+  if (!ticket) {
+    throw ApiError.notFound('Ticket not found.', 'TICKET_NOT_FOUND');
+  }
+
+  if (!ticket.department_id) {
+    throw ApiError.badRequest('Ticket must be classified into a department before it can be assigned.', 'UNCLASSIFIED_TICKET');
+  }
+
+  const { platform_user_id, override_capacity = false, override_reason } = payload;
+
+  // 1. Verify target user belongs to ticket's department (Department Isolation)
+  const members = await ticketsRepository.getDepartmentMembersWithWorkload(ticket.department_id);
+  const targetMember = members.find((m) => m.platform_user_id === platform_user_id);
+
+  if (!targetMember) {
+    throw ApiError.badRequest(
+      `Target user does not belong to the ticket's assigned department (${ticket.department_name || 'Assigned Department'}).`,
+      'DEPARTMENT_MISMATCH'
+    );
+  }
+
+  if (!targetMember.is_active || targetMember.user_status !== 'active') {
+    throw ApiError.badRequest('Target user account or department membership is inactive.', 'INACTIVE_MEMBER');
+  }
+
+  if (!targetMember.is_eligible_for_assignment) {
+    throw ApiError.badRequest('Target user is not eligible for assignment in this department.', 'INELIGIBLE_MEMBER');
+  }
+
+  // 2. Capacity Check & Admin Override
+  const isAtCapacity = targetMember.current_workload >= targetMember.max_workload;
+  if (isAtCapacity && !override_capacity) {
+    throw ApiError.badRequest(
+      `User ${targetMember.name} has reached maximum workload (${targetMember.current_workload}/${targetMember.max_workload}). Enable Admin Override to proceed.`,
+      'CAPACITY_EXCEEDED'
+    );
+  }
+
+  const assignmentMethod = isAtCapacity && override_capacity ? 'ADMIN_OVERRIDE' : 'MANUAL';
+  const isReassignment = Boolean(ticket.assigned_to);
+  const previousAssigneeId = ticket.assigned_to;
+  const previousAssigneeName = ticket.assigned_to_name;
+
+  // 3. Status transition rule:
+  // Initial assignment of OPEN unassigned ticket -> IN_PROGRESS.
+  // Reassignment preserves existing status.
+  const newStatus = (!ticket.assigned_to && ticket.status === 'OPEN') ? 'IN_PROGRESS' : ticket.status;
+  const assignedAt = new Date(); // Timestamp of current assignment
+
+  const client = await masterDb.getClient();
+  try {
+    await client.query('BEGIN');
+
+    await ticketsRepository.updateTicketAssignment(client, ticketId, {
+      assigned_to: platform_user_id,
+      assigned_at: assignedAt,
+      status: newStatus,
+    });
+
+    const actorId = auth.platformUserId || auth.userId || null;
+    const actorName = auth.user?.platform_user_name || auth.user?.user_name || 'Super Admin';
+
+    await ticketsRepository.createActivity(client, {
+      ticket_id: ticketId,
+      actor_type: 'platform_user',
+      actor_id: actorId,
+      actor_name: actorName,
+      activity_type: isReassignment ? 'TICKET_REASSIGNED' : 'TICKET_ASSIGNED',
+      details: {
+        assignment_method: assignmentMethod,
+        department_id: ticket.department_id,
+        department_name: ticket.department_name,
+        previous_assignee: previousAssigneeId || null,
+        previous_assignee_name: previousAssigneeName || null,
+        assigned_to: platform_user_id,
+        assigned_to_name: targetMember.name,
+        assigned_to_email: targetMember.email,
+        workload_at_assignment: targetMember.current_workload + 1,
+        max_workload: targetMember.max_workload,
+        override_reason: override_reason || null,
+      },
+    });
+
+    // Event D: Notify newly assigned agent (avoid duplicate if reassigned to same person)
+    if (platform_user_id !== previousAssigneeId) {
+      await notificationsService.notifyTicketAssigned({
+        ticket: { ...ticket, assigned_to: platform_user_id },
+        assignedToUserId: platform_user_id,
+        isReassignment,
+        dbClient: client,
+      });
+    }
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  return await ticketsRepository.findTicketById(ticketId);
+}
+
+/**
+ * Returns assignable department members for a ticket along with live workload and capacity metrics.
+ *
+ * @param {string} ticketId
+ * @returns {Promise<Array>}
+ */
+async function getAssignableMembers(ticketId) {
+  const ticket = await ticketsRepository.findTicketById(ticketId);
+  if (!ticket) {
+    throw ApiError.notFound('Ticket not found.', 'TICKET_NOT_FOUND');
+  }
+
+  if (!ticket.department_id) {
+    return [];
+  }
+
+  return await ticketsRepository.getDepartmentMembersWithWorkload(ticket.department_id);
+}
+
+/**
+ * Retrieves a ticket attachment file for streaming or download.
+ */
+async function getAttachment(auth, attachmentId) {
+  const attachment = await ticketsRepository.findAttachmentById(attachmentId);
+  if (!attachment) {
+    throw ApiError.notFound('Attachment not found.', 'ATTACHMENT_NOT_FOUND');
+  }
+
+  // Tenant access verification: If tenant user, verify they own the ticket
+  if (auth.type === 'tenant') {
+    if (attachment.tenant_id !== auth.tenantId) {
+      throw ApiError.forbidden('Access denied to this attachment.', 'FORBIDDEN');
+    }
+  }
+
+  // Resolve absolute file path safely
+  const projectRoot = path.join(__dirname, '../../..');
+  let absolutePath = path.resolve(projectRoot, attachment.storage_path);
+
+  if (!fs.existsSync(absolutePath)) {
+    // Fallback: check directly inside UPLOADS_DIR by filename
+    const fallbackPath = path.join(UPLOADS_DIR, path.basename(attachment.storage_path));
+    if (fs.existsSync(fallbackPath)) {
+      absolutePath = fallbackPath;
+    } else {
+      throw ApiError.notFound('Attachment file not found on server storage.', 'FILE_NOT_FOUND');
+    }
+  }
+
+  return {
+    attachment,
+    filePath: absolutePath,
+  };
+}
+
+/**
+ * Updates platform ticket status.
+ * Allowed transitions:
+ *   OPEN -> IN_PROGRESS
+ *   IN_PROGRESS -> PENDING_CLIENT
+ *   PENDING_CLIENT -> IN_PROGRESS
+ *   IN_PROGRESS -> RESOLVED (requires resolution_notes)
+ *   RESOLVED -> CLOSED
+ *   RESOLVED -> IN_PROGRESS
+ */
+async function updatePlatformTicketStatus(auth, ticketId, payload) {
+  const ticket = await ticketsRepository.findTicketById(ticketId);
+  if (!ticket) {
+    throw ApiError.notFound('Ticket not found.', 'TICKET_NOT_FOUND');
+  }
+
+  // Authorization check
+  if (auth.user?.role !== 'super_admin') {
+    const isAssignee = ticket.assigned_to === auth.platformUserId;
+    let isDeptMember = false;
+    if (ticket.department_id) {
+      const memCheck = await masterDb.query(
+        `SELECT 1 FROM platform_department_members
+         WHERE platform_user_id = $1 AND department_id = $2 AND is_active = true`,
+        [auth.platformUserId, ticket.department_id]
+      );
+      isDeptMember = memCheck.rowCount > 0;
+    }
+    if (!isAssignee && !isDeptMember) {
+      throw ApiError.forbidden(
+        'You are not authorized to update status for tickets in another department.',
+        'FORBIDDEN_TICKET_ACCESS'
+      );
+    }
+  }
+
+  const currentStatus = ticket.status;
+  const targetStatus = payload.status;
+
+  const ALLOWED_PLATFORM_TRANSITIONS = {
+    OPEN: ['IN_PROGRESS'],
+    IN_PROGRESS: ['PENDING_CLIENT', 'RESOLVED'],
+    PENDING_CLIENT: ['IN_PROGRESS'],
+    RESOLVED: ['CLOSED', 'IN_PROGRESS'],
+    CLOSED: [],
+  };
+
+  const allowedNext = ALLOWED_PLATFORM_TRANSITIONS[currentStatus] || [];
+  if (!allowedNext.includes(targetStatus)) {
+    throw ApiError.badRequest(
+      `Invalid status transition from ${currentStatus} to ${targetStatus}.`,
+      'INVALID_STATUS_TRANSITION'
+    );
+  }
+
+  const resolutionNotes = (payload.resolution_notes || payload.resolutionSummary || payload.resolution_summary || '').trim();
+
+  if (targetStatus === 'RESOLVED' && resolutionNotes.length < 10) {
+    throw ApiError.badRequest(
+      'Resolution notes are required (minimum 10 characters) when resolving a ticket.',
+      'RESOLUTION_NOTES_REQUIRED'
+    );
+  }
+
+  const client = await masterDb.getClient();
+  try {
+    await client.query('BEGIN');
+
+    await ticketsRepository.updateTicketStatus(client, ticketId, {
+      status: targetStatus,
+      resolution_notes: resolutionNotes || null,
+      resolved_at: targetStatus === 'RESOLVED' ? new Date() : null,
+      closed_at: targetStatus === 'CLOSED' ? new Date() : null,
+    });
+
+    const actorId = auth.platformUserId || auth.userId || null;
+    const actorName = auth.user?.platform_user_name || auth.user?.user_name || 'Super Admin';
+
+    if (targetStatus === 'RESOLVED') {
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'platform_user',
+        actor_id: actorId,
+        actor_name: actorName,
+        activity_type: 'TICKET_RESOLVED',
+        details: {
+          from_status: currentStatus,
+          to_status: 'RESOLVED',
+          resolution_notes: payload.resolution_notes.trim(),
+          resolved_at: new Date(),
+        },
+      });
+    } else if (targetStatus === 'CLOSED') {
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'platform_user',
+        actor_id: actorId,
+        actor_name: actorName,
+        activity_type: 'TICKET_CLOSED',
+        details: {
+          from_status: currentStatus,
+          to_status: 'CLOSED',
+          closed_at: new Date(),
+        },
+      });
+    } else if (targetStatus === 'IN_PROGRESS' && currentStatus === 'RESOLVED') {
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'platform_user',
+        actor_id: actorId,
+        actor_name: actorName,
+        activity_type: 'TICKET_REOPENED',
+        details: {
+          from_status: 'RESOLVED',
+          to_status: 'IN_PROGRESS',
+          reason: payload.reason || 'Reopened by Support',
+        },
+      });
+    } else {
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'platform_user',
+        actor_id: actorId,
+        actor_name: actorName,
+        activity_type: 'TICKET_STATUS_CHANGED',
+        details: {
+          from_status: currentStatus,
+          to_status: targetStatus,
+          reason: payload.reason || (targetStatus === 'PENDING_CLIENT' ? 'WAITING_FOR_CLIENT' : null),
+        },
+      });
+    }
+
+    // Event H: Notify client when ticket is resolved
+    if (targetStatus === 'RESOLVED') {
+      await notificationsService.notifyTicketResolved({
+        ticket: { ...ticket, status: 'RESOLVED' },
+        resolutionSummary: resolutionNotes,
+        dbClient: client,
+      });
+    } else if (targetStatus === 'PENDING_CLIENT') {
+      // Event G: Notify client when marked Waiting for Client
+      await notificationsService.notifyWaitingForClient({
+        ticket: { ...ticket, status: 'PENDING_CLIENT' },
+        preview: payload.reason || '',
+        dbClient: client,
+      });
+    }
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  return await getSuperAdminTicketById(auth, ticketId);
+}
+
+/**
+ * Client Admin closes a resolved ticket.
+ */
+async function closeClientTicket(auth, ticketId) {
+  const tenantId = auth.tenantId;
+  if (!tenantId) {
+    throw ApiError.unauthorized('Authenticated client context is required.', 'NO_TENANT_CONTEXT');
+  }
+
+  const ticket = await ticketsRepository.findTicketById(ticketId, tenantId);
+  if (!ticket) {
+    throw ApiError.notFound('Ticket not found or access denied.', 'TICKET_NOT_FOUND');
+  }
+
+  if (ticket.status !== 'RESOLVED') {
+    throw ApiError.badRequest(
+      `Ticket cannot be closed from status ${ticket.status}. Only RESOLVED tickets can be closed.`,
+      'INVALID_STATUS_TRANSITION'
+    );
+  }
+
+  const client = await masterDb.getClient();
+  try {
+    await client.query('BEGIN');
+
+    await ticketsRepository.updateTicketStatus(client, ticketId, {
+      status: 'CLOSED',
+      closed_at: new Date(),
+    });
+
+    const actorId = auth.userId || null;
+    const actorName = auth.user?.user_name || 'Client Admin';
+
+    await ticketsRepository.createActivity(client, {
+      ticket_id: ticketId,
+      actor_type: 'client_user',
+      actor_id: actorId,
+      actor_name: actorName,
+      activity_type: 'TICKET_CLOSED',
+      details: {
+        from_status: 'RESOLVED',
+        to_status: 'CLOSED',
+        closed_at: new Date(),
+      },
+    });
+
+    // Event J: Notify assigned agent that client closed the ticket
+    await notificationsService.notifyTicketClosed({
+      ticket: { ...ticket, status: 'CLOSED' },
+      clientName: actorName,
+      dbClient: client,
+    });
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  return await getClientTicketById(auth, ticketId);
+}
+
+/**
+ * Client Admin reopens a resolved ticket.
+ */
+async function reopenClientTicket(auth, ticketId, payload) {
+  const tenantId = auth.tenantId;
+  if (!tenantId) {
+    throw ApiError.unauthorized('Authenticated client context is required.', 'NO_TENANT_CONTEXT');
+  }
+
+  const ticket = await ticketsRepository.findTicketById(ticketId, tenantId);
+  if (!ticket) {
+    throw ApiError.notFound('Ticket not found or access denied.', 'TICKET_NOT_FOUND');
+  }
+
+  if (ticket.status !== 'RESOLVED') {
+    throw ApiError.badRequest(
+      `Ticket cannot be reopened from status ${ticket.status}. Only RESOLVED tickets can be reopened.`,
+      'INVALID_STATUS_TRANSITION'
+    );
+  }
+
+  const reason = payload.reason.trim();
+  const actorId = auth.userId || null;
+  const actorName = auth.user?.user_name || 'Client Admin';
+  const actorEmail = auth.user?.email || null;
+
+  const client = await masterDb.getClient();
+  try {
+    await client.query('BEGIN');
+
+    // Status moves to IN_PROGRESS, assigned agent is preserved so workload recalculates automatically
+    await ticketsRepository.updateTicketStatus(client, ticketId, {
+      status: 'IN_PROGRESS',
+    });
+
+    // Record activity
+    await ticketsRepository.createActivity(client, {
+      ticket_id: ticketId,
+      actor_type: 'client_user',
+      actor_id: actorId,
+      actor_name: actorName,
+      activity_type: 'TICKET_REOPENED',
+      details: {
+        from_status: 'RESOLVED',
+        to_status: 'IN_PROGRESS',
+        reason,
+      },
+    });
+
+    // Also record reopen message in conversation thread
+    await ticketsRepository.createMessage(client, {
+      ticket_id: ticketId,
+      sender_type: 'client_user',
+      sender_id: actorId,
+      sender_name: actorName,
+      sender_email: actorEmail,
+      message: `[Ticket Reopened] Reason: ${reason}`,
+      is_internal: false,
+    });
+
+    // Event I: Notify assigned agent that ticket was reopened by client
+    await notificationsService.notifyTicketReopened({
+      ticket: { ...ticket, status: 'IN_PROGRESS' },
+      clientName: actorName,
+      reopenReason: reason,
+      dbClient: client,
+    });
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  return await getClientTicketById(auth, ticketId);
+}
+
+/**
+ * Platform user adds a message (Public Reply or Internal Note).
+ * Optionally marks ticket as WAITING FOR CLIENT (PENDING_CLIENT).
+ */
+async function addPlatformTicketMessage(auth, ticketId, payload) {
+  const ticket = await ticketsRepository.findTicketById(ticketId);
+  if (!ticket) {
+    throw ApiError.notFound('Ticket not found.', 'TICKET_NOT_FOUND');
+  }
+
+  // Authorization check
+  if (auth.user?.role !== 'super_admin') {
+    const isAssignee = ticket.assigned_to === auth.platformUserId;
+    let isDeptMember = false;
+    if (ticket.department_id) {
+      const memCheck = await masterDb.query(
+        `SELECT 1 FROM platform_department_members
+         WHERE platform_user_id = $1 AND department_id = $2 AND is_active = true`,
+        [auth.platformUserId, ticket.department_id]
+      );
+      isDeptMember = memCheck.rowCount > 0;
+    }
+    if (!isAssignee && !isDeptMember) {
+      throw ApiError.forbidden(
+        'You are not authorized to message on tickets in another department.',
+        'FORBIDDEN_TICKET_ACCESS'
+      );
+    }
+  }
+
+  const actorId = auth.platformUserId || auth.userId || null;
+  const actorName = auth.user?.platform_user_name || auth.user?.user_name || 'Support Staff';
+  const actorEmail = auth.user?.platform_user_email || null;
+  const isInternal = Boolean(payload.is_internal);
+  const markWaiting = Boolean(payload.mark_waiting_for_client);
+
+  const client = await masterDb.getClient();
+  const createdFiles = [];
+  try {
+    await client.query('BEGIN');
+
+    // 1. Create message
+    const msg = await ticketsRepository.createMessage(client, {
+      ticket_id: ticketId,
+      sender_type: 'platform_user',
+      sender_id: actorId,
+      sender_name: actorName,
+      sender_email: actorEmail,
+      message: payload.message.trim(),
+      is_internal: isInternal,
+    });
+
+    // 2. Handle attachments
+    if (Array.isArray(payload.attachments) && payload.attachments.length > 0) {
+      const files = await saveMessageAttachments(client, ticketId, msg.message_id, payload.attachments);
+      createdFiles.push(...files);
+    }
+
+    // 3. If markWaiting is true and current status is IN_PROGRESS:
+    if (markWaiting && ticket.status === 'IN_PROGRESS') {
+      await ticketsRepository.updateTicketStatus(client, ticketId, {
+        status: 'PENDING_CLIENT',
+      });
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'platform_user',
+        actor_id: actorId,
+        actor_name: actorName,
+        activity_type: 'TICKET_STATUS_CHANGED',
+        details: {
+          from_status: 'IN_PROGRESS',
+          to_status: 'PENDING_CLIENT',
+          reason: 'WAITING_FOR_CLIENT',
+        },
+      });
+    }
+
+    // 4. Record note/reply activity
+    await ticketsRepository.createActivity(client, {
+      ticket_id: ticketId,
+      actor_type: 'platform_user',
+      actor_id: actorId,
+      actor_name: actorName,
+      activity_type: isInternal ? 'TICKET_NOTE_ADDED' : 'TICKET_REPLY_SENT',
+      details: {
+        message_id: msg.message_id,
+        preview: payload.message.trim().substring(0, 100),
+        is_internal: isInternal,
+        mark_waiting: markWaiting,
+      },
+    });
+
+    // Event F / G: Notify client on public messages (internal notes emit ZERO notifications)
+    if (!isInternal) {
+      if (markWaiting && ticket.status === 'IN_PROGRESS') {
+        await notificationsService.notifyWaitingForClient({
+          ticket: { ...ticket, status: 'PENDING_CLIENT' },
+          preview: payload.message,
+          dbClient: client,
+        });
+      } else {
+        await notificationsService.notifyAgentReplied({
+          ticket,
+          isInternal: false,
+          preview: payload.message,
+          dbClient: client,
+        });
+      }
+    }
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    for (const f of createdFiles) {
+      if (fs.existsSync(f)) {
+        try { fs.unlinkSync(f); } catch (_) {}
+      }
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  return await getSuperAdminTicketById(auth, ticketId);
+}
+
+/**
+ * Client user sends a reply in the ticket thread.
+ * If ticket is PENDING_CLIENT, automatically transitions to IN_PROGRESS.
+ */
+async function addClientTicketReply(auth, ticketId, payload) {
+  const tenantId = auth.tenantId;
+  if (!tenantId) {
+    throw ApiError.unauthorized('Authenticated client context is required.', 'NO_TENANT_CONTEXT');
+  }
+
+  const ticket = await ticketsRepository.findTicketById(ticketId, tenantId);
+  if (!ticket) {
+    throw ApiError.notFound('Ticket not found or access denied.', 'TICKET_NOT_FOUND');
+  }
+
+  if (ticket.status === 'CLOSED') {
+    throw ApiError.badRequest('Cannot reply to a closed ticket. Please reopen the ticket first.', 'TICKET_CLOSED');
+  }
+
+  const actorId = auth.userId || null;
+  const actorName = auth.user?.user_name || 'Client User';
+  const actorEmail = auth.user?.email || null;
+
+  const client = await masterDb.getClient();
+  const createdFiles = [];
+  try {
+    await client.query('BEGIN');
+
+    // 1. Create message
+    const msg = await ticketsRepository.createMessage(client, {
+      ticket_id: ticketId,
+      sender_type: 'client_user',
+      sender_id: actorId,
+      sender_name: actorName,
+      sender_email: actorEmail,
+      message: payload.message.trim(),
+      is_internal: false,
+    });
+
+    // 2. Attachments
+    if (Array.isArray(payload.attachments) && payload.attachments.length > 0) {
+      const files = await saveMessageAttachments(client, ticketId, msg.message_id, payload.attachments);
+      createdFiles.push(...files);
+    }
+
+    // 3. Automatic transition: PENDING_CLIENT -> IN_PROGRESS on client reply
+    if (ticket.status === 'PENDING_CLIENT') {
+      await ticketsRepository.updateTicketStatus(client, ticketId, {
+        status: 'IN_PROGRESS',
+      });
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'client_user',
+        actor_id: actorId,
+        actor_name: actorName,
+        activity_type: 'TICKET_STATUS_CHANGED',
+        details: {
+          from_status: 'PENDING_CLIENT',
+          to_status: 'IN_PROGRESS',
+          reason: 'CLIENT_REPLIED',
+        },
+      });
+    }
+
+    // 4. Record client reply activity
+    await ticketsRepository.createActivity(client, {
+      ticket_id: ticketId,
+      actor_type: 'client_user',
+      actor_id: actorId,
+      actor_name: actorName,
+      activity_type: 'TICKET_CLIENT_REPLIED',
+      details: {
+        message_id: msg.message_id,
+        preview: payload.message.trim().substring(0, 100),
+      },
+    });
+
+    // Event E: Notify assigned agent that client replied
+    if (ticket.assigned_to) {
+      await notificationsService.notifyClientReplied({
+        ticket: { ...ticket, status: 'IN_PROGRESS' },
+        clientName: actorName,
+        preview: payload.message,
+        dbClient: client,
+      });
+    }
+
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    for (const f of createdFiles) {
+      if (fs.existsSync(f)) {
+        try { fs.unlinkSync(f); } catch (_) {}
+      }
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+
+  return await getClientTicketById(auth, ticketId);
+}
+
 module.exports = {
   createClientTicket,
   listClientTickets,
@@ -406,4 +1432,14 @@ module.exports = {
   getSuperAdminTicketById,
   classifyTicket,
   listClientCategories,
+  tryAutoAssignTicket,
+  manualAssignTicket,
+  getAssignableMembers,
+  getAttachment,
+  updatePlatformTicketStatus,
+  closeClientTicket,
+  reopenClientTicket,
+  addPlatformTicketMessage,
+  addClientTicketReply,
 };
+
