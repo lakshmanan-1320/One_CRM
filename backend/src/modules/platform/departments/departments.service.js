@@ -94,17 +94,13 @@ async function updateDepartment(auth, departmentId, payload) {
       throw ApiError.badRequest('Department code cannot be empty', 'VALIDATION_ERROR');
     }
 
-    // Check uniqueness if changing code
+    // Disallow changing code after creation to protect referencing configurations
     if (cleanCode !== existing.rows[0].department_code) {
-      const codeCheck = await departmentsRepository.findDepartmentByCode(cleanCode);
-      if (codeCheck.rowCount > 0 && codeCheck.rows[0].department_id !== departmentId) {
-        throw ApiError.conflict(
-          `Department code "${cleanCode}" is already in use`,
-          'DUPLICATE_DEPARTMENT_CODE'
-        );
-      }
+      throw ApiError.badRequest(
+        'Department code is a permanent system identifier and cannot be modified after creation.',
+        'DEPARTMENT_CODE_IMMUTABLE'
+      );
     }
-    updateData.department_code = cleanCode;
   }
 
   if (payload.description !== undefined) {

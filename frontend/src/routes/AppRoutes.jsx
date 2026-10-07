@@ -15,6 +15,7 @@ import CreateClientPage from '../features/clients/pages/CreateClientPage';
 
 import UserManagement from '../pages/platform/users/UserManagement';
 import CreateUser from '../pages/platform/users/CreateUser';
+import OrganizationHierarchy from '../pages/platform/users/OrganizationHierarchy';
 import SubscriptionManagement from '../pages/platform/subscriptions/SubscriptionManagement';
 import CreateSubscription from '../pages/platform/subscriptions/CreateSubscription';
 import PaymentsBilling from '../pages/platform/subscriptions/PaymentsBilling';
@@ -23,6 +24,7 @@ import ModuleManagementPage from '../pages/ModuleManagementPage';
 import SystemSettingsPage from '../pages/SystemSettingsPage';
 import ReportsPage from '../pages/ReportsPage';
 import DepartmentManagement from '../pages/platform/departments/DepartmentManagement';
+import ShiftManagement from '../pages/platform/shifts/ShiftManagement';
 import TicketCategoryManagement from '../pages/platform/ticket-categories/TicketCategoryManagement';
 import SuperAdminTicketsPage from '../pages/platform/tickets/SuperAdminTicketsPage';
 import ClientTicketsPage from '../pages/support/ClientTicketsPage';
@@ -71,9 +73,16 @@ export function AppRoutes() {
           {/* Platform — User Management */}
           <Route path="/platform/users" element={<UserManagement />} />
           <Route path="/platform/users/create" element={<CreateUser />} />
+          <Route path="/platform/users/hierarchy" element={<OrganizationHierarchy />} />
 
           {/* Platform — Department Management */}
           <Route path="/platform/departments" element={<DepartmentManagement />} />
+
+          {/* Platform — Shift Management */}
+          <Route path="/platform/shifts" element={<ShiftManagement />} />
+
+          {/* Platform — Organization Hierarchy */}
+          <Route path="/platform/hierarchy" element={<OrganizationHierarchy />} />
 
           {/* Platform — Ticket Management */}
           <Route path="/platform/tickets" element={<SuperAdminTicketsPage />} />

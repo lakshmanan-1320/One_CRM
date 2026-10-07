@@ -4,6 +4,8 @@ const platformSettingsController = require('./platformSettings.controller');
 const departmentsRoutes = require('./departments/departments.routes');
 const departmentMembersRoutes = require('./department-members/departmentMembers.routes');
 const ticketCategoriesRoutes = require('./ticket-categories/ticketCategories.routes');
+const hierarchyRoutes = require('./hierarchy/hierarchy.routes');
+const shiftsRoutes = require('./shifts/shifts.routes');
 const { platformTicketsRouter } = require('../tickets');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
 const {
@@ -73,7 +75,10 @@ router.patch(
 
 router.get(
   '/users',
-  requirePlatformNavigationPermission('users', 'create_user', 'view'),
+  requirePlatformNavigationPermission([
+    ['users', 'create_user', 'view'],
+    ['hierarchy', 'hierarchy_tree', 'view'],
+  ]),
   platformController.listUsers
 );
 
@@ -97,12 +102,7 @@ router.put(
   platformController.updatePlatformUser
 );
 
-router.patch(
-  '/users/:id/status',
-  requirePlatformNavigationPermission('users', 'create_user', 'edit'),
-  validate(updatePlatformUserStatusSchema),
-  platformController.updatePlatformUserStatus
-);
+
 
 router.get(
   '/access/users',
@@ -137,8 +137,14 @@ router.delete(
 // Platform departments (read allowed for platform users, mutations restricted to Super Admin)
 router.use('/departments', departmentsRoutes);
 
+// Platform organization hierarchy
+router.use('/hierarchy', hierarchyRoutes);
+
 // Platform tickets (read allowed with ticket_management navigation permission, admin actions restricted to Super Admin)
 router.use('/tickets', platformTicketsRouter);
+
+// Platform shifts (Dynamic Shift Master and Assignments)
+router.use('/shifts', shiftsRoutes);
 
 // All routes registered after this middleware require Super Admin.
 router.use(requirePanel('super_admin'));

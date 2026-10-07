@@ -1,5 +1,6 @@
 const { audit } = require('../../common/services/audit.service');
 const platformRepository = require('./platform.repository');
+const hierarchyService = require('./hierarchy/hierarchy.service');
 const { withTransaction } = require('../../../config/db');
 const ApiError = require('../../common/errors/ApiError');
 const masterDb = require('../../infrastructure/masterDb');
@@ -229,6 +230,10 @@ async function createPlatformUser(auth, data) {
 
 async function updatePlatformUser(auth, id, data) {
   try {
+    if (data.reports_to_id) {
+      await hierarchyService.validateReportingCycle(id, data.reports_to_id);
+    }
+
     const passwordHash = data.password
       ? await require('bcryptjs').hash(data.password, 12)
       : null;

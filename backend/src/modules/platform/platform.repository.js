@@ -245,6 +245,10 @@ async function findPlatformUsers() {
       u.role,
       r.role_name,
       u.platform_user_status,
+      u.reports_to_id,
+      mgr.platform_user_name AS reports_to_name,
+      mgr.platform_user_email AS reports_to_email,
+      mgr.role AS reports_to_role,
       u.last_login_at,
       u.created_at,
       COALESCE(
@@ -262,9 +266,10 @@ async function findPlatformUsers() {
       ) AS departments
     FROM platform_users u
     LEFT JOIN platform_roles r ON r.role_code = u.role
+    LEFT JOIN platform_users mgr ON mgr.platform_user_id = u.reports_to_id
     LEFT JOIN platform_department_members dm ON dm.platform_user_id = u.platform_user_id
     LEFT JOIN platform_departments d ON d.department_id = dm.department_id
-    GROUP BY u.platform_user_id, r.role_name
+    GROUP BY u.platform_user_id, r.role_name, mgr.platform_user_name, mgr.platform_user_email, mgr.role
     ORDER BY u.created_at DESC
   `);
 }
@@ -279,10 +284,15 @@ async function findPlatformUserById(id) {
       u.role,
       r.role_name,
       u.platform_user_status,
+      u.reports_to_id,
+      mgr.platform_user_name AS reports_to_name,
+      mgr.platform_user_email AS reports_to_email,
+      mgr.role AS reports_to_role,
       u.last_login_at,
       u.created_at
     FROM platform_users u
     LEFT JOIN platform_roles r ON r.role_code = u.role
+    LEFT JOIN platform_users mgr ON mgr.platform_user_id = u.reports_to_id
     WHERE u.platform_user_id = $1
     `,
     [id]
@@ -545,18 +555,20 @@ async function createPlatformUser(data) {
           platform_user_email,
           password_hash,
           role,
+          reports_to_id,
           platform_user_status
         )
-        VALUES ($1, $2, $3, $4, 'active')
+        VALUES ($1, $2, $3, $4, $5, 'active')
         RETURNING
           platform_user_id,
           platform_user_name,
           platform_user_email,
           role,
+          reports_to_id,
           platform_user_status,
           created_at
       `,
-      [data.name, data.email, data.passwordHash, data.role]
+      [data.name, data.email, data.passwordHash, data.role, data.reports_to_id || null]
     );
 
     const newUser = userRes.rows[0];
@@ -602,6 +614,7 @@ async function updatePlatformUser(id, data) {
           platform_user_email = $3,
           role = $4,
           password_hash = COALESCE($5, password_hash),
+          reports_to_id = CASE WHEN $6::boolean THEN $7::uuid ELSE reports_to_id END,
           updated_at = NOW()
         WHERE platform_user_id = $1
         RETURNING
@@ -609,10 +622,19 @@ async function updatePlatformUser(id, data) {
           platform_user_name,
           platform_user_email,
           role,
+          reports_to_id,
           platform_user_status,
           updated_at
       `,
-      [id, data.name, data.email, data.role, data.passwordHash]
+      [
+        id,
+        data.name,
+        data.email,
+        data.role,
+        data.passwordHash,
+        data.reports_to_id !== undefined,
+        data.reports_to_id || null,
+      ]
     );
 
     if (data.department_id) {

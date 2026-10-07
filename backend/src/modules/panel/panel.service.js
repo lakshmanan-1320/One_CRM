@@ -46,6 +46,28 @@ const PLATFORM_NAVIGATION = [
     ],
   },
   {
+    key: 'hierarchy',
+    module: 'hierarchy',
+    label: 'Organization Hierarchy',
+    path: '/platform/hierarchy',
+    icon: 'hierarchy',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'Hierarchy Tree', path: '/platform/hierarchy' },
+    ],
+  },
+  {
+    key: 'shifts',
+    module: 'shifts',
+    label: 'Shift Management',
+    path: '/platform/shifts',
+    icon: 'shifts',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'All Shifts', path: '/platform/shifts' },
+    ],
+  },
+  {
     key: 'ticket_management',
     module: 'ticket_management',
     label: 'Ticket Management',

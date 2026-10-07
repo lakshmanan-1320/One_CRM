@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Pencil, Plus, X, Building2, Sliders, Shield } from 'lucide-react';
+import { Pencil, Plus, X, Building2, Sliders, Shield, UserCheck, GitFork, Users, Eye, EyeOff } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import axiosClient from '../../../api/axiosClient';
 
@@ -8,6 +9,7 @@ const emptyForm = {
   email: '',
   password: '',
   role: 'employee',
+  reports_to_id: '',
   department_id: '',
   max_workload: 5,
   is_eligible_for_assignment: true,
@@ -22,6 +24,7 @@ export default function CreateUser() {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -59,6 +62,7 @@ export default function CreateUser() {
       email: user.platform_user_email,
       password: '',
       role: user.role,
+      reports_to_id: user.reports_to_id || '',
       department_id: existingDept?.department_id || '',
       max_workload: existingDept?.max_workload || 5,
       is_eligible_for_assignment: existingDept ? existingDept.is_eligible !== false : true,
@@ -82,6 +86,7 @@ export default function CreateUser() {
       ...form,
       name: form.name.trim(),
       email: form.email.trim().toLowerCase(),
+      reports_to_id: form.reports_to_id || null,
       max_workload: workloadNum || 5,
     };
 
@@ -126,13 +131,34 @@ export default function CreateUser() {
             Manage Super Admin platform users, portal roles, and department ticket assignments.
           </p>
         </div>
-        <button
-          className="primary"
-          onClick={() => { setEditing(null); setForm(emptyForm); setOpen(true); }}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-        >
-          <Plus size={17} /> Add User
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <Link
+            to="/platform/users/hierarchy"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 7,
+              padding: '8px 14px',
+              borderRadius: 8,
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#0f172a',
+              textDecoration: 'none',
+              fontSize: 13.5,
+              fontWeight: 600,
+            }}
+          >
+            <GitFork size={16} color="#2563eb" />
+            <span>Organization Hierarchy</span>
+          </Link>
+          <button
+            className="primary"
+            onClick={() => { setEditing(null); setForm(emptyForm); setOpen(true); }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          >
+            <Plus size={17} /> Add User
+          </button>
+        </div>
       </div>
 
       <div className="card" style={{ padding: 0, overflow: 'hidden', border: '1px solid #e2e8f0', borderRadius: 12 }}>
@@ -143,6 +169,7 @@ export default function CreateUser() {
                 <th style={{ padding: '14px 18px' }}>User</th>
                 <th>Email</th>
                 <th>Portal Role</th>
+                <th>Reports To</th>
                 <th>Department Assignment</th>
                 <th>Status</th>
                 <th>Created</th>
@@ -152,7 +179,7 @@ export default function CreateUser() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="muted" style={{ padding: 36, textAlign: 'center', color: '#94a3b8' }}>
+                  <td colSpan="8" className="muted" style={{ padding: 36, textAlign: 'center', color: '#94a3b8' }}>
                     Loading platform users...
                   </td>
                 </tr>
@@ -180,6 +207,29 @@ export default function CreateUser() {
                         }}>
                           {user.role_name || user.role}
                         </span>
+                      </td>
+                      <td>
+                        {user.reports_to_name ? (
+                          <span style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            padding: '3px 8px',
+                            borderRadius: 6,
+                            fontSize: 12,
+                            fontWeight: 600,
+                            background: '#f8fafc',
+                            color: '#334155',
+                            border: '1px solid #e2e8f0',
+                          }}>
+                            <UserCheck size={12} color="#2563eb" />
+                            <span>{user.reports_to_name}</span>
+                          </span>
+                        ) : (
+                          <span style={{ color: '#94a3b8', fontSize: 12, fontStyle: 'italic' }}>
+                            Top Level
+                          </span>
+                        )}
                       </td>
                       <td>
                         {userDepts.length > 0 ? (
@@ -302,7 +352,7 @@ export default function CreateUser() {
                   {editing ? 'Edit Platform User' : 'Add Platform User'}
                 </h2>
                 <p style={{ margin: '3px 0 0', fontSize: 13, color: '#64748b' }}>
-                  Configure user credentials, portal role, and ticket assignment settings.
+                  Configure user credentials, portal role, and department assignment settings.
                 </p>
               </div>
               <button
@@ -340,15 +390,34 @@ export default function CreateUser() {
 
               <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600, color: '#334155' }}>
                 {editing ? 'New Password (leave blank to keep current)' : 'Password (min. 8 characters)'}
-                <input
-                  required={!editing}
-                  minLength="8"
-                  type="password"
-                  placeholder={editing ? '••••••••' : 'Enter strong password'}
-                  value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
-                  style={{ height: 38, borderRadius: 8, border: '1px solid #cbd5e1', padding: '0 12px', fontSize: 13.5 }}
-                />
+                <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                  <input
+                    required={!editing}
+                    minLength="8"
+                    type={showPassword ? 'text' : 'password'}
+                    placeholder={editing ? '••••••••' : 'Enter strong password'}
+                    value={form.password}
+                    onChange={(e) => setForm({ ...form, password: e.target.value })}
+                    style={{ height: 38, width: '100%', borderRadius: 8, border: '1px solid #cbd5e1', padding: '0 38px 0 12px', fontSize: 13.5 }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    style={{
+                      position: 'absolute',
+                      right: 10,
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#64748b',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                    }}
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
               </label>
 
               <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600, color: '#334155' }}>
@@ -366,7 +435,28 @@ export default function CreateUser() {
                 </select>
               </label>
 
-              {/* Department Ticket Assignment Section */}
+              <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600, color: '#334155' }}>
+                Reports To (Reporting Manager)
+                <select
+                  value={form.reports_to_id || ''}
+                  onChange={(e) => setForm({ ...form, reports_to_id: e.target.value })}
+                  style={{ height: 38, borderRadius: 8, border: '1px solid #cbd5e1', padding: '0 12px', fontSize: 13.5, background: '#ffffff' }}
+                >
+                  <option value="">— None (Top-Level Executive / No Direct Manager) —</option>
+                  {users
+                    .filter((u) => !editing || u.platform_user_id !== editing.platform_user_id)
+                    .map((u) => (
+                      <option key={u.platform_user_id} value={u.platform_user_id}>
+                        {u.platform_user_name} ({u.role_name || u.role})
+                      </option>
+                    ))}
+                </select>
+                <span style={{ fontSize: 11.5, color: '#94a3b8', fontWeight: 400 }}>
+                  Defines the company hierarchy tree and reporting line.
+                </span>
+              </label>
+
+              {/* Department Assignment Section */}
               <div style={{
                 background: '#f8fafc',
                 border: '1px solid #e2e8f0',
@@ -377,8 +467,8 @@ export default function CreateUser() {
                 gap: 12,
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#1e293b', fontWeight: 700, fontSize: 13.5 }}>
-                  <Building2 size={16} color="#2563eb" />
-                  <span>Department Ticket Assignment</span>
+                  <Building2 size={16} color="#f26b38" />
+                  <span>Department Assignment</span>
                 </div>
 
                 {form.role === 'super_admin' ? (
