@@ -244,6 +244,9 @@ const createPlatformUserSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
   password: z.string().min(8).max(200),
   role: z.enum(['super_admin', 'admin', 'manager', 'employee']),
+  department_id: z.string().uuid().optional().nullable(),
+  max_workload: z.coerce.number().int().min(1).max(100).optional().default(5),
+  is_eligible_for_assignment: z.boolean().optional().default(true),
 });
 
 const updatePlatformUserSchema = z.object({
@@ -251,6 +254,9 @@ const updatePlatformUserSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
   password: z.string().min(8).max(200).optional(),
   role: z.enum(['super_admin', 'admin', 'manager', 'employee']),
+  department_id: z.string().uuid().optional().nullable(),
+  max_workload: z.coerce.number().int().min(1).max(100).optional(),
+  is_eligible_for_assignment: z.boolean().optional(),
 });
 
 const updatePlatformUserStatusSchema = z.object({
@@ -304,6 +310,18 @@ function validate(schema) {
   };
 }
 
+const {
+  createDepartmentSchema,
+  updateDepartmentSchema,
+  updateDepartmentStatusSchema,
+} = require('./departments/departments.validation');
+
+const {
+  addDepartmentMemberSchema,
+  updateDepartmentMemberSchema,
+  updateDepartmentMemberStatusSchema,
+} = require('./department-members/departmentMembers.validation');
+
 module.exports = {
   createModuleSchema,
   createClientSchema,
@@ -315,5 +333,11 @@ module.exports = {
   updatePlatformUserSchema,
   updatePlatformUserStatusSchema,
   updateGeneralSettingsSchema,
+  createDepartmentSchema,
+  updateDepartmentSchema,
+  updateDepartmentStatusSchema,
+  addDepartmentMemberSchema,
+  updateDepartmentMemberSchema,
+  updateDepartmentMemberStatusSchema,
   validate,
 };

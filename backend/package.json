@@ -13,7 +13,9 @@
     "migrate": "node scripts/migrate-master.js",
     "seed:sample-clients": "node scripts/verify_multi_tenant_migrations.js"
   },
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
@@ -23,7 +25,11 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.13.1",
+    "socket.io": "^4.8.4",
     "zod": "^3.24.2"
   },
-  "devDependencies": { "nodemon": "^3.1.9" }
+  "devDependencies": {
+    "nodemon": "^3.1.9",
+    "socket.io-client": "^4.8.4"
+  }
 }

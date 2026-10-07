@@ -1,0 +1,547 @@
+/**
+ * frontend/src/pages/platform/tickets/SuperAdminTicketsPage.jsx
+ *
+ * Super Admin Management: Platform-wide Support Tickets.
+ * Displays all tickets submitted across client organizations with rich filtering,
+ * department & priority derivations, and full review modal.
+ */
+
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { toast } from 'react-toastify';
+import { useTicketStore } from '../../../features/tickets/store/useTicketStore';
+import { useDepartmentStore } from '../../../features/departments/store/useDepartmentStore';
+import { ticketService } from '../../../features/tickets/services/ticketService';
+import { useAuth } from '../../../hooks/useAuth';
+import TicketMetricsAndFilters from './components/TicketMetricsAndFilters';
+import TicketTable from './components/TicketTable';
+import TicketDetailsModal from './components/TicketDetailsModal';
+import TicketAssignModal from './components/TicketAssignModal';
+
+export default function SuperAdminTicketsPage() {
+  const { user } = useAuth();
+  const isSuperAdmin = user?.role === 'super_admin';
+  const currentUserId = user?.platform_user_id || user?.id;
+
+  const {
+    platformTickets,
+    platformPagination,
+    isLoading,
+    activeTicket,
+    isLoadingTicket,
+    error,
+    fetchPlatformTickets,
+    fetchPlatformTicketDetail,
+    classifyTicket,
+    clearActiveTicket,
+    assignableMembers,
+    isLoadingMembers,
+    fetchAssignableMembers,
+    assignTicket,
+    autoAssignTicket,
+    updatePlatformTicketStatus,
+    postPlatformMessage,
+    isSubmitting,
+  } = useTicketStore();
+
+  const { departments, fetchDepartments } = useDepartmentStore();
+
+  // Role-appropriate default tab: 'ALL' for Super Admin, 'MY_TICKETS' for department agents
+  const [activeTab, setActiveTab] = useState(() => (isSuperAdmin ? 'ALL' : 'MY_TICKETS'));
+
+  useEffect(() => {
+    if (isSuperAdmin && activeTab === 'MY_TICKETS') {
+      setActiveTab('ALL');
+    } else if (!isSuperAdmin && (activeTab === 'NEEDS_REVIEW' || activeTab === 'ASSIGNED')) {
+      setActiveTab('MY_TICKETS');
+    }
+  }, [isSuperAdmin, activeTab]);
+  const [availableCategories, setAvailableCategories] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedDeptId, setSelectedDeptId] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [priorityFilter, setPriorityFilter] = useState('ALL');
+  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+
+  // Classification Form state inside Review Modal
+  const [classifyCategoryId, setClassifyCategoryId] = useState('');
+  const [classifySubCategoryId, setClassifySubCategoryId] = useState('');
+  const [isClassifying, setIsClassifying] = useState(false);
+  const [isEditingClassification, setIsEditingClassification] = useState(false);
+
+  // Manual & Auto Assignment State
+  const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [selectedAssigneeId, setSelectedAssigneeId] = useState('');
+  const [overrideCapacity, setOverrideCapacity] = useState(false);
+  const [overrideReason, setOverrideReason] = useState('');
+  const [isAssigning, setIsAssigning] = useState(false);
+  const [isAutoAssigning, setIsAutoAssigning] = useState(false);
+
+  const [searchParams] = useSearchParams();
+  const openTicketId = searchParams.get('openTicketId');
+
+  useEffect(() => {
+    fetchDepartments({ includeInactive: false });
+    ticketService.getPlatformCategories()
+      .then((data) => setAvailableCategories(Array.isArray(data) ? data : []))
+      .catch((err) => console.error('Failed to load categories for classification:', err));
+  }, [fetchDepartments]);
+
+  const handleOpenReview = useCallback(async (ticketId) => {
+    setIsDetailModalOpen(true);
+    setClassifyCategoryId('');
+    setClassifySubCategoryId('');
+    setIsEditingClassification(false);
+
+    if (availableCategories.length === 0) {
+      ticketService.getPlatformCategories()
+        .then((data) => setAvailableCategories(Array.isArray(data) ? data : []))
+        .catch((err) => console.error('Failed to load categories on modal open:', err));
+    }
+
+    try {
+      await fetchPlatformTicketDetail(ticketId);
+    } catch (err) {
+      console.error('Failed to load ticket details:', err);
+      toast.error('Failed to load ticket details.');
+    }
+  }, [availableCategories.length, fetchPlatformTicketDetail]);
+
+  // Open ticket directly when navigated from notification
+  useEffect(() => {
+    if (openTicketId) {
+      handleOpenReview(openTicketId);
+    }
+  }, [openTicketId, handleOpenReview]);
+
+  const fetchParams = useMemo(() => ({
+    department_id: selectedDeptId === 'ALL' ? undefined : selectedDeptId,
+    status: statusFilter === 'ALL' ? undefined : statusFilter,
+    priority: priorityFilter === 'ALL' ? undefined : priorityFilter.toLowerCase(),
+    tab: activeTab === 'ALL' || activeTab === 'MY_TICKETS' ? undefined : activeTab.toLowerCase(),
+    assigned_to: activeTab === 'MY_TICKETS' ? currentUserId : undefined,
+    search: searchQuery || undefined,
+  }), [selectedDeptId, statusFilter, priorityFilter, activeTab, searchQuery, currentUserId]);
+
+  useEffect(() => {
+    fetchPlatformTickets(fetchParams);
+  }, [fetchPlatformTickets, fetchParams]);
+
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    fetchPlatformTickets(fetchParams);
+  };
+
+  const handleRefresh = () => {
+    fetchPlatformTickets(fetchParams);
+  };
+
+  const handleCloseReview = () => {
+    setIsDetailModalOpen(false);
+    clearActiveTicket();
+    setClassifyCategoryId('');
+    setClassifySubCategoryId('');
+    setIsEditingClassification(false);
+  };
+
+  // Sub-categories available for the selected category in the classification modal
+  const selectedModalCategory = useMemo(() => {
+    return availableCategories.find((c) => c.category_id === classifyCategoryId) || null;
+  }, [availableCategories, classifyCategoryId]);
+
+  const modalAvailableSubCategories = useMemo(() => {
+    return selectedModalCategory?.sub_categories || [];
+  }, [selectedModalCategory]);
+
+  const selectedModalSubCategory = useMemo(() => {
+    if (!classifySubCategoryId) return null;
+    return modalAvailableSubCategories.find((s) => s.category_id === classifySubCategoryId) || null;
+  }, [modalAvailableSubCategories, classifySubCategoryId]);
+
+  // Extract latest assignment and skipped auto-assignment activities for context
+  const latestAssignmentActivity = useMemo(() => {
+    if (!activeTicket?.activities) return null;
+    return (
+      [...activeTicket.activities]
+        .reverse()
+        .find((a) => a.activity_type === 'TICKET_ASSIGNED' || a.activity_type === 'TICKET_REASSIGNED') || null
+    );
+  }, [activeTicket?.activities]);
+
+  const latestSkippedActivity = useMemo(() => {
+    if (!activeTicket?.activities) return null;
+    return (
+      [...activeTicket.activities]
+        .reverse()
+        .find((a) => a.activity_type === 'TICKET_ASSIGNMENT_SKIPPED' || a.activity_type === 'TICKET_ASSIGNED_SKIPPED') || null
+    );
+  }, [activeTicket?.activities]);
+
+  const handleSaveClassification = async () => {
+    if (!classifyCategoryId) {
+      toast.error('Please select a category to classify this ticket.');
+      return;
+    }
+
+    const wasAlreadyClassified = Boolean(activeTicket.category_id);
+    const isSameClassification =
+      activeTicket.category_id === classifyCategoryId &&
+      (activeTicket.sub_category_id || null) === (classifySubCategoryId || null);
+
+    if (wasAlreadyClassified && isSameClassification) {
+      toast.info('Classification unchanged.');
+      setIsEditingClassification(false);
+      return;
+    }
+
+    setIsClassifying(true);
+    try {
+      await classifyTicket(activeTicket.ticket_id, {
+        category_id: classifyCategoryId,
+        sub_category_id: classifySubCategoryId || null,
+      });
+
+      toast.success(
+        wasAlreadyClassified
+          ? `Ticket ${activeTicket.ticket_number} reclassified successfully!`
+          : `Ticket ${activeTicket.ticket_number} classified successfully!`
+      );
+
+      setIsEditingClassification(false);
+
+      // Refresh platform tickets queue
+      fetchPlatformTickets(fetchParams);
+
+      // Refresh active ticket details in modal
+      await fetchPlatformTicketDetail(activeTicket.ticket_id);
+    } catch (err) {
+      const message =
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Failed to classify ticket.';
+      toast.error(message);
+    } finally {
+      setIsClassifying(false);
+    }
+  };
+
+  const handleOpenAssignModal = async () => {
+    if (!activeTicket?.department_id) {
+      toast.error('Ticket must be classified into a department before it can be assigned.');
+      return;
+    }
+    setSelectedAssigneeId(activeTicket?.assigned_to || '');
+    setOverrideCapacity(false);
+    setOverrideReason('');
+    setIsAssignModalOpen(true);
+    try {
+      await fetchAssignableMembers(activeTicket.ticket_id);
+    } catch (err) {
+      console.error('Failed to load assignable department members:', err);
+      toast.error('Failed to load department members for assignment.');
+    }
+  };
+
+  const handleCloseAssignModal = () => {
+    setIsAssignModalOpen(false);
+    setSelectedAssigneeId('');
+    setOverrideCapacity(false);
+    setOverrideReason('');
+  };
+
+  const handleConfirmAssignment = async () => {
+    if (!selectedAssigneeId) {
+      toast.error('Please select an agent to assign this ticket.');
+      return;
+    }
+
+    const selectedMember = assignableMembers.find((m) => m.platform_user_id === selectedAssigneeId);
+    if (!selectedMember) {
+      toast.error('Selected agent not found in department roster.');
+      return;
+    }
+
+    if (selectedMember.current_workload >= selectedMember.max_workload && !overrideCapacity) {
+      toast.error(
+        `${selectedMember.name} has reached maximum workload (${selectedMember.current_workload}/${selectedMember.max_workload}). Check 'Admin Override' to proceed.`
+      );
+      return;
+    }
+
+    setIsAssigning(true);
+    try {
+      await assignTicket(activeTicket.ticket_id, {
+        platform_user_id: selectedAssigneeId,
+        override_capacity: overrideCapacity,
+        override_reason: overrideReason.trim() || undefined,
+      });
+
+      const isReassignment = Boolean(activeTicket?.assigned_to);
+      toast.success(
+        isReassignment
+          ? `Ticket ${activeTicket.ticket_number} reassigned to ${selectedMember.name} successfully!`
+          : `Ticket ${activeTicket.ticket_number} assigned to ${selectedMember.name} successfully!`
+      );
+
+      setIsAssignModalOpen(false);
+      fetchPlatformTickets(fetchParams);
+      await fetchPlatformTicketDetail(activeTicket.ticket_id);
+    } catch (err) {
+      const message =
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Failed to assign ticket.';
+      toast.error(message);
+    } finally {
+      setIsAssigning(false);
+    }
+  };
+
+  const handleRetryAutoAssign = async () => {
+    if (!activeTicket?.department_id || activeTicket?.needs_triage) {
+      toast.error('Ticket must be classified before auto-assignment can run.');
+      return;
+    }
+
+    setIsAutoAssigning(true);
+    try {
+      const response = await autoAssignTicket(activeTicket.ticket_id);
+      if (response?.assignment?.success) {
+        toast.success(`Ticket auto-assigned to ${response.assignment.assigned_to_name || 'department agent'}!`);
+      } else {
+        const reason = response?.assignment?.reason;
+        if (reason === 'NO_AVAILABLE_MEMBER') {
+          toast.warning('Auto-Assignment: All eligible department members are at maximum capacity.');
+        } else if (reason === 'NO_ELIGIBLE_MEMBER') {
+          toast.warning('Auto-Assignment: No active, eligible members found in this department.');
+        } else {
+          toast.info(`Auto-assignment status: ${reason || 'Unassigned'}`);
+        }
+      }
+      fetchPlatformTickets(fetchParams);
+      await fetchPlatformTicketDetail(activeTicket.ticket_id);
+    } catch (err) {
+      const message =
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Auto-assignment failed.';
+      toast.error(message);
+    } finally {
+      setIsAutoAssigning(false);
+    }
+  };
+
+  const handleUpdateStatus = async (newStatus, payload = {}) => {
+    if (!activeTicket) return;
+    try {
+      await updatePlatformTicketStatus(activeTicket.ticket_id, {
+        status: newStatus,
+        ...payload,
+      });
+      const label = newStatus === 'PENDING_CLIENT' ? 'Waiting for Client' : newStatus.replace(/_/g, ' ');
+      toast.success(`Ticket status updated to ${label}.`);
+      fetchPlatformTickets(fetchParams);
+    } catch (err) {
+      const message =
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Failed to update ticket status.';
+      toast.error(message);
+      throw err;
+    }
+  };
+
+  const handleSendMessage = async (payload) => {
+    if (!activeTicket) return;
+    try {
+      await postPlatformMessage(activeTicket.ticket_id, payload);
+      toast.success(payload.is_internal ? 'Internal note added.' : 'Reply sent to customer.');
+      fetchPlatformTickets(fetchParams);
+    } catch (err) {
+      const message =
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Failed to send message.';
+      toast.error(message);
+      throw err;
+    }
+  };
+
+  // Persistent queue counts across tab switching so badges don't zero out
+  const [queueStats, setQueueStats] = useState(null);
+
+  useEffect(() => {
+    if (selectedDeptId === 'ALL' && statusFilter === 'ALL' && priorityFilter === 'ALL' && !searchQuery) {
+      const isActive = (t) => t.status !== 'RESOLVED' && t.status !== 'CLOSED';
+      const total = platformTickets.length;
+      const activeTotal = platformTickets.filter(isActive).length;
+      const needsReview = platformTickets.filter((t) => t.needs_triage).length;
+      const unassigned = platformTickets.filter((t) => !t.assigned_to && !t.needs_triage && isActive(t)).length;
+      const assigned = platformTickets.filter((t) => Boolean(t.assigned_to)).length;
+      const activeAssigned = platformTickets.filter((t) => Boolean(t.assigned_to) && isActive(t)).length;
+      const assignedToMe = platformTickets.filter(
+        (t) => t.assigned_to === currentUserId
+      ).length;
+      const activeAssignedToMe = platformTickets.filter(
+        (t) => t.assigned_to === currentUserId && isActive(t)
+      ).length;
+      const open = platformTickets.filter((t) => t.status === 'OPEN').length;
+      const urgentOrHigh = platformTickets.filter(
+        (t) => (t.priority || '').toLowerCase() === 'urgent' || (t.priority || '').toLowerCase() === 'high'
+      ).length;
+      const activeUrgentOrHigh = platformTickets.filter(
+        (t) => ((t.priority || '').toLowerCase() === 'urgent' || (t.priority || '').toLowerCase() === 'high') && isActive(t)
+      ).length;
+      const uniqueTenants = new Set(platformTickets.map((t) => t.tenant_id)).size;
+      setQueueStats({
+        total,
+        activeTotal,
+        needsReview,
+        unassigned,
+        assigned,
+        activeAssigned,
+        assignedToMe,
+        activeAssignedToMe,
+        open,
+        urgentOrHigh,
+        activeUrgentOrHigh,
+        uniqueTenants,
+      });
+    }
+  }, [platformTickets, activeTab, selectedDeptId, statusFilter, priorityFilter, searchQuery, currentUserId]);
+
+  // Metrics
+  const stats = useMemo(() => {
+    const isActive = (t) => t.status !== 'RESOLVED' && t.status !== 'CLOSED';
+    const liveTotal = platformTickets.length;
+    const liveActiveTotal = platformTickets.filter(isActive).length;
+    const liveNeedsReview = platformTickets.filter((t) => t.needs_triage).length;
+    const liveUnassigned = platformTickets.filter((t) => !t.assigned_to && !t.needs_triage && isActive(t)).length;
+    const liveAssigned = platformTickets.filter((t) => Boolean(t.assigned_to)).length;
+    const liveActiveAssigned = platformTickets.filter((t) => Boolean(t.assigned_to) && isActive(t)).length;
+    const liveAssignedToMe = platformTickets.filter(
+      (t) => t.assigned_to === currentUserId
+    ).length;
+    const liveActiveAssignedToMe = platformTickets.filter(
+      (t) => t.assigned_to === currentUserId && isActive(t)
+    ).length;
+    const liveOpen = platformTickets.filter((t) => t.status === 'OPEN').length;
+    const liveUrgentOrHigh = platformTickets.filter(
+      (t) => (t.priority || '').toLowerCase() === 'urgent' || (t.priority || '').toLowerCase() === 'high'
+    ).length;
+    const liveActiveUrgentOrHigh = platformTickets.filter(
+      (t) => ((t.priority || '').toLowerCase() === 'urgent' || (t.priority || '').toLowerCase() === 'high') && isActive(t)
+    ).length;
+    const liveUniqueTenants = new Set(platformTickets.map((t) => t.tenant_id)).size;
+
+    if (!queueStats) {
+      return {
+        total: liveTotal,
+        activeTotal: liveActiveTotal,
+        needsReview: liveNeedsReview,
+        unassigned: liveUnassigned,
+        assigned: liveAssigned,
+        activeAssigned: liveActiveAssigned,
+        assignedToMe: liveAssignedToMe,
+        activeAssignedToMe: liveActiveAssignedToMe,
+        open: liveOpen,
+        urgentOrHigh: liveUrgentOrHigh,
+        activeUrgentOrHigh: liveActiveUrgentOrHigh,
+        uniqueTenants: liveUniqueTenants,
+      };
+    }
+
+    return {
+      total: queueStats.total,
+      activeTotal: queueStats.activeTotal,
+      needsReview: queueStats.needsReview,
+      unassigned: queueStats.unassigned,
+      assigned: queueStats.assigned,
+      activeAssigned: queueStats.activeAssigned,
+      assignedToMe: queueStats.assignedToMe,
+      activeAssignedToMe: queueStats.activeAssignedToMe,
+      open: queueStats.open,
+      urgentOrHigh: queueStats.urgentOrHigh,
+      activeUrgentOrHigh: queueStats.activeUrgentOrHigh,
+      uniqueTenants: queueStats.uniqueTenants,
+    };
+  }, [queueStats, platformTickets, currentUserId]);
+
+  return (
+    <div style={{ width: '100%', margin: '0', padding: '0 0 60px' }}>
+      {/* Header Banner, KPI Metric Cards, Tabs, and Filter Controls */}
+      <TicketMetricsAndFilters
+        stats={stats}
+        isLoading={isLoading}
+        onRefresh={handleRefresh}
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
+        onSearchSubmit={handleSearchSubmit}
+        departments={departments}
+        selectedDeptId={selectedDeptId}
+        setSelectedDeptId={setSelectedDeptId}
+        statusFilter={statusFilter}
+        setStatusFilter={setStatusFilter}
+        priorityFilter={priorityFilter}
+        setPriorityFilter={setPriorityFilter}
+        isSuperAdmin={isSuperAdmin}
+      />
+
+      {/* Tickets Table */}
+      <TicketTable
+        isLoading={isLoading}
+        platformTickets={platformTickets}
+        onOpenReview={handleOpenReview}
+      />
+
+      {/* Review Modal */}
+      <TicketDetailsModal
+        isOpen={isDetailModalOpen}
+        onClose={handleCloseReview}
+        activeTicket={activeTicket}
+        isLoadingTicket={isLoadingTicket}
+        isSuperAdmin={isSuperAdmin}
+        onUpdateStatus={handleUpdateStatus}
+        onSendMessage={handleSendMessage}
+        isUpdatingStatus={isSubmitting}
+        isSendingMessage={isSubmitting}
+        isEditingClassification={isEditingClassification}
+        setIsEditingClassification={setIsEditingClassification}
+        classifyCategoryId={classifyCategoryId}
+        setClassifyCategoryId={setClassifyCategoryId}
+        classifySubCategoryId={classifySubCategoryId}
+        setClassifySubCategoryId={setClassifySubCategoryId}
+        availableCategories={availableCategories}
+        modalAvailableSubCategories={modalAvailableSubCategories}
+        selectedModalCategory={selectedModalCategory}
+        selectedModalSubCategory={selectedModalSubCategory}
+        isClassifying={isClassifying}
+        onSaveClassification={handleSaveClassification}
+        isAutoAssigning={isAutoAssigning}
+        onRetryAutoAssign={handleRetryAutoAssign}
+        onOpenAssignModal={handleOpenAssignModal}
+        latestAssignmentActivity={latestAssignmentActivity}
+        latestSkippedActivity={latestSkippedActivity}
+      />
+
+      {/* Assign / Reassign Agent Modal */}
+      <TicketAssignModal
+        isOpen={isAssignModalOpen}
+        onClose={handleCloseAssignModal}
+        activeTicket={activeTicket}
+        isLoadingMembers={isLoadingMembers}
+        assignableMembers={assignableMembers}
+        selectedAssigneeId={selectedAssigneeId}
+        setSelectedAssigneeId={setSelectedAssigneeId}
+        overrideCapacity={overrideCapacity}
+        setOverrideCapacity={setOverrideCapacity}
+        overrideReason={overrideReason}
+        setOverrideReason={setOverrideReason}
+        isAssigning={isAssigning}
+        onConfirmAssignment={handleConfirmAssignment}
+      />
+    </div>
+  );
+}

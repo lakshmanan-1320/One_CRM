@@ -1,6 +1,10 @@
 const express = require('express');
 const platformController = require('./platform.controller');
 const platformSettingsController = require('./platformSettings.controller');
+const departmentsRoutes = require('./departments/departments.routes');
+const departmentMembersRoutes = require('./department-members/departmentMembers.routes');
+const ticketCategoriesRoutes = require('./ticket-categories/ticketCategories.routes');
+const { platformTicketsRouter } = require('../tickets');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
 const { requirePlatformRoutePermission, requirePlatformNavigationPermission } = require('../../common/middlewares/permissions');
 const {
@@ -131,6 +135,12 @@ router.delete(
   platformController.deleteUserAccess
 );
 
+// Platform departments (read allowed for platform users, mutations restricted to Super Admin)
+router.use('/departments', departmentsRoutes);
+
+// Platform tickets (read allowed with ticket_management navigation permission, admin actions restricted to Super Admin)
+router.use('/tickets', platformTicketsRouter);
+
 // All routes registered after this middleware require Super Admin.
 router.use(requirePanel('super_admin'));
 
@@ -185,5 +195,11 @@ router.put(
   '/settings/:key',
   platformSettingsController.updateSetting
 );
+
+// Platform department members (Super Admin only).
+router.use('/departments', departmentMembersRoutes);
+
+// Platform ticket categories (Super Admin only).
+router.use('/ticket-categories', ticketCategoriesRoutes);
 
 module.exports = router;

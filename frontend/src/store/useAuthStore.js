@@ -99,7 +99,7 @@ export const useAuthStore = create(
           set({
             accessToken,
             refreshToken,
-            panel: loginData.panel || 'super_admin',
+            panel: loginData.panel || (loginData.user?.role === 'super_admin' ? 'super_admin' : 'platform_user'),
             user: loginData.user || null,
             isAuthenticated: true,
           });
@@ -109,7 +109,7 @@ export const useAuthStore = create(
             const meData = await authService.getMe();
             set({
               navigation: meData.navigation || [],
-              panel: meData.panel || 'super_admin',
+              panel: meData.panel || (meData.user?.role === 'super_admin' ? 'super_admin' : 'platform_user'),
               user: meData.user || loginData.user,
               isLoading: false,
               isCheckingAuth: false,
@@ -120,7 +120,7 @@ export const useAuthStore = create(
             set({ isLoading: false, isCheckingAuth: false });
           }
 
-          return { success: true, panel: 'super_admin' };
+          return { success: true, panel: loginData.panel || (loginData.user?.role === 'super_admin' ? 'super_admin' : 'platform_user') };
         } catch (err) {
           const message =
             err.response?.data?.error?.message ||

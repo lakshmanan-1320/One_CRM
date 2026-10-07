@@ -27,6 +27,11 @@ import PaymentsBilling from '../pages/platform/subscriptions/PaymentsBilling';
 import ModuleManagementPage from '../pages/ModuleManagementPage';
 import SystemSettingsPage from '../pages/SystemSettingsPage';
 import ReportsPage from '../pages/ReportsPage';
+import DepartmentManagement from '../pages/platform/departments/DepartmentManagement';
+import TicketCategoryManagement from '../pages/platform/ticket-categories/TicketCategoryManagement';
+import SuperAdminTicketsPage from '../pages/platform/tickets/SuperAdminTicketsPage';
+import ClientTicketsPage from '../pages/support/ClientTicketsPage';
+import CreateTicketPage from '../pages/support/CreateTicketPage';
 
 function RootRedirect() {
   return <Navigate to="/dashboard" replace />;
@@ -71,6 +76,18 @@ export function AppRoutes() {
           {/* Platform — User Management */}
           <Route path="/platform/users" element={<UserManagement />} />
           <Route path="/platform/users/create" element={<CreateUser />} />
+
+          {/* Platform — Department Management */}
+          <Route path="/platform/departments" element={<DepartmentManagement />} />
+
+          {/* Platform — Ticket Management */}
+          <Route path="/platform/tickets" element={<SuperAdminTicketsPage />} />
+          <Route path="/platform/ticket-categories" element={<TicketCategoryManagement />} />
+
+          {/* Client Admin — Support Tickets */}
+          <Route path="/support/tickets" element={<ClientTicketsPage />} />
+          <Route path="/support/tickets/create" element={<CreateTicketPage />} />
+          <Route path="/module/support" element={<Navigate to="/support/tickets" replace />} />
 
           {/* Platform — Subscriptions */}
           <Route

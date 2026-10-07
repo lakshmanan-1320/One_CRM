@@ -246,11 +246,47 @@ async function findPlatformUsers() {
       r.role_name,
       u.platform_user_status,
       u.last_login_at,
+      u.created_at,
+      COALESCE(
+        json_agg(
+          json_build_object(
+            'department_id', d.department_id,
+            'department_name', d.department_name,
+            'department_code', d.department_code,
+            'max_workload', dm.max_workload,
+            'is_eligible', dm.is_eligible_for_assignment,
+            'is_active', dm.is_active
+          )
+        ) FILTER (WHERE d.department_id IS NOT NULL),
+        '[]'::json
+      ) AS departments
+    FROM platform_users u
+    LEFT JOIN platform_roles r ON r.role_code = u.role
+    LEFT JOIN platform_department_members dm ON dm.platform_user_id = u.platform_user_id
+    LEFT JOIN platform_departments d ON d.department_id = dm.department_id
+    GROUP BY u.platform_user_id, r.role_name
+    ORDER BY u.created_at DESC
+  `);
+}
+
+async function findPlatformUserById(id) {
+  return masterDb.query(
+    `
+    SELECT
+      u.platform_user_id,
+      u.platform_user_name,
+      u.platform_user_email,
+      u.role,
+      r.role_name,
+      u.platform_user_status,
+      u.last_login_at,
       u.created_at
     FROM platform_users u
     LEFT JOIN platform_roles r ON r.role_code = u.role
-    ORDER BY u.created_at DESC
-  `);
+    WHERE u.platform_user_id = $1
+    `,
+    [id]
+  );
 }
 
 
@@ -502,49 +538,113 @@ async function findPlatformRoles() {
 }
 
 async function createPlatformUser(data) {
-  return masterDb.query(
-    `
-      INSERT INTO platform_users (
-        platform_user_name,
-        platform_user_email,
-        password_hash,
-        role,
-        platform_user_status
-      )
-      VALUES ($1, $2, $3, $4, 'active')
-      RETURNING
-        platform_user_id,
-        platform_user_name,
-        platform_user_email,
-        role,
-        platform_user_status,
-        created_at
-    `,
-    [data.name, data.email, data.passwordHash, data.role]
-  );
+  return masterDb.withTransaction(async (client) => {
+    const userRes = await client.query(
+      `
+        INSERT INTO platform_users (
+          platform_user_name,
+          platform_user_email,
+          password_hash,
+          role,
+          platform_user_status
+        )
+        VALUES ($1, $2, $3, $4, 'active')
+        RETURNING
+          platform_user_id,
+          platform_user_name,
+          platform_user_email,
+          role,
+          platform_user_status,
+          created_at
+      `,
+      [data.name, data.email, data.passwordHash, data.role]
+    );
+
+    const newUser = userRes.rows[0];
+
+    if (data.department_id) {
+      await client.query(
+        `
+          INSERT INTO platform_department_members (
+            department_id,
+            platform_user_id,
+            max_workload,
+            is_eligible_for_assignment,
+            is_active
+          )
+          VALUES ($1, $2, $3, $4, true)
+          ON CONFLICT (department_id, platform_user_id)
+          DO UPDATE SET
+            max_workload = EXCLUDED.max_workload,
+            is_eligible_for_assignment = EXCLUDED.is_eligible_for_assignment,
+            is_active = true,
+            updated_at = NOW()
+        `,
+        [
+          data.department_id,
+          newUser.platform_user_id,
+          data.max_workload || 5,
+          data.is_eligible_for_assignment !== false,
+        ]
+      );
+    }
+
+    return userRes;
+  });
 }
 
 async function updatePlatformUser(id, data) {
-  return masterDb.query(
-    `
-      UPDATE platform_users
-      SET
-        platform_user_name = $2,
-        platform_user_email = $3,
-        role = $4,
-        password_hash = COALESCE($5, password_hash),
-        updated_at = NOW()
-      WHERE platform_user_id = $1
-      RETURNING
-        platform_user_id,
-        platform_user_name,
-        platform_user_email,
-        role,
-        platform_user_status,
-        updated_at
-    `,
-    [id, data.name, data.email, data.role, data.passwordHash]
-  );
+  return masterDb.withTransaction(async (client) => {
+    const userRes = await client.query(
+      `
+        UPDATE platform_users
+        SET
+          platform_user_name = $2,
+          platform_user_email = $3,
+          role = $4,
+          password_hash = COALESCE($5, password_hash),
+          updated_at = NOW()
+        WHERE platform_user_id = $1
+        RETURNING
+          platform_user_id,
+          platform_user_name,
+          platform_user_email,
+          role,
+          platform_user_status,
+          updated_at
+      `,
+      [id, data.name, data.email, data.role, data.passwordHash]
+    );
+
+    if (data.department_id) {
+      await client.query(
+        `
+          INSERT INTO platform_department_members (
+            department_id,
+            platform_user_id,
+            max_workload,
+            is_eligible_for_assignment,
+            is_active
+          )
+          VALUES ($1, $2, $3, $4, true)
+          ON CONFLICT (department_id, platform_user_id)
+          DO UPDATE SET
+            max_workload = COALESCE($3, platform_department_members.max_workload),
+            is_eligible_for_assignment = COALESCE($4, platform_department_members.is_eligible_for_assignment),
+            is_active = true,
+            updated_at = NOW()
+        `,
+        [
+          data.department_id,
+          id,
+          data.max_workload || 5,
+          data.is_eligible_for_assignment !== false,
+        ]
+      );
+    }
+
+    return userRes;
+  });
 }
 
 async function updatePlatformUserStatus(id, status) {
@@ -700,6 +800,7 @@ module.exports = {
   findModules,
   createModule,
   findPlatformUsers,
+  findPlatformUserById,
   findPlatformRoles,
   createPlatformUser,
   updatePlatformUser,

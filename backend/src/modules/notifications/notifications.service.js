@@ -1,0 +1,362 @@
+/**
+ * backend/src/modules/notifications/notifications.service.js
+ *
+ * Business logic service for Ticket In-App Notifications.
+ * Handles notification creation, recipient determination, DB persistence,
+ * and Socket.IO real-time emission after successful persistence.
+ */
+
+const masterDb = require('../../infrastructure/masterDb');
+const notificationsRepository = require('./notifications.repository');
+const socketEmitter = require('../../realtime/socket.emitter');
+const {
+  getPlatformUserRoom,
+  getSuperAdminRoom,
+  getTenantUserRoom,
+} = require('../../realtime/socket.rooms');
+const {
+  NOTIFICATION_NEW,
+  NOTIFICATION_READ,
+  NOTIFICATION_READ_ALL,
+} = require('../../realtime/socket.events');
+
+/**
+ * Extracts recipient context from req.auth.
+ */
+function resolveAuthRecipient(auth) {
+  if (auth.type === 'platform') {
+    return {
+      recipientType: 'platform_user',
+      recipientId: auth.platformUserId,
+      tenantId: null,
+    };
+  }
+  return {
+    recipientType: 'tenant_user',
+    recipientId: auth.userId,
+    tenantId: auth.tenantId,
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 1. NOTIFICATION EVENT EMITTERS (Called by ticket operations)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Event A & D: Ticket assigned or reassigned to an agent.
+ */
+async function notifyTicketAssigned({ ticket, assignedToUserId, isReassignment = false, dbClient = null }) {
+  if (!assignedToUserId) return null;
+  const db = dbClient || masterDb;
+
+  const notification = await notificationsRepository.createNotification(db, {
+    recipient_type: 'platform_user',
+    recipient_id: assignedToUserId,
+    tenant_id: null,
+    ticket_id: ticket.ticket_id,
+    ticket_number: ticket.ticket_number,
+    notification_type: isReassignment ? 'TICKET_REASSIGNED' : 'TICKET_ASSIGNED',
+    title: isReassignment ? 'Ticket reassigned to you' : 'New ticket assigned to you',
+    message: isReassignment
+      ? `Ticket ${ticket.ticket_number} has been reassigned to you.`
+      : `${ticket.ticket_number} has been assigned to you.`,
+    metadata: { priority: ticket.priority, subject: ticket.subject },
+  });
+
+  // Post-commit Socket.IO emission to the agent's multi-session room
+  const targetRoom = getPlatformUserRoom(assignedToUserId);
+  socketEmitter.emitToRoom(targetRoom, NOTIFICATION_NEW, notification);
+
+  return notification;
+}
+
+/**
+ * Event B: Unclassified 'Other / Not Listed' ticket submitted -> Notify Super Admins.
+ */
+async function notifyTicketNeedsReview({ ticket, dbClient = null }) {
+  const db = dbClient || masterDb;
+  const superAdminIds = await notificationsRepository.findActiveSuperAdminIds();
+  if (!superAdminIds || superAdminIds.length === 0) return [];
+
+  const items = superAdminIds.map((adminId) => ({
+    recipient_type: 'platform_user',
+    recipient_id: adminId,
+    tenant_id: null,
+    ticket_id: ticket.ticket_id,
+    ticket_number: ticket.ticket_number,
+    notification_type: 'TICKET_NEEDS_REVIEW',
+    title: 'Ticket needs review',
+    message: `${ticket.ticket_number} requires classification.`,
+    metadata: { subject: ticket.subject, requester_name: ticket.requester_name },
+  }));
+
+  const createdNotifications = await notificationsRepository.createBatchNotifications(db, items);
+
+  // Post-commit Socket.IO emission to the server-authorized Super Admin room
+  if (createdNotifications.length > 0) {
+    socketEmitter.emitToRoom(getSuperAdminRoom(), NOTIFICATION_NEW, createdNotifications[0]);
+  }
+
+  return createdNotifications;
+}
+
+/**
+ * Event C: Super Admin classifies ticket and auto-assigns to an agent.
+ */
+async function notifyTicketClassifiedAndAssigned({ ticket, assignedToUserId, dbClient = null }) {
+  if (!assignedToUserId) return null;
+  const db = dbClient || masterDb;
+
+  const notification = await notificationsRepository.createNotification(db, {
+    recipient_type: 'platform_user',
+    recipient_id: assignedToUserId,
+    tenant_id: null,
+    ticket_id: ticket.ticket_id,
+    ticket_number: ticket.ticket_number,
+    notification_type: 'TICKET_CLASSIFIED_AND_ASSIGNED',
+    title: 'Ticket assigned to you',
+    message: `${ticket.ticket_number} has been classified and assigned to you.`,
+    metadata: { priority: ticket.priority, subject: ticket.subject },
+  });
+
+  const targetRoom = getPlatformUserRoom(assignedToUserId);
+  socketEmitter.emitToRoom(targetRoom, NOTIFICATION_NEW, notification);
+
+  return notification;
+}
+
+/**
+ * Event E: Client replies while ticket was Waiting for Client (PENDING_CLIENT).
+ */
+async function notifyClientReplied({ ticket, clientName, preview, dbClient = null }) {
+  if (!ticket.assigned_to) return null;
+  const db = dbClient || masterDb;
+
+  const notification = await notificationsRepository.createNotification(db, {
+    recipient_type: 'platform_user',
+    recipient_id: ticket.assigned_to,
+    tenant_id: null,
+    ticket_id: ticket.ticket_id,
+    ticket_number: ticket.ticket_number,
+    notification_type: 'TICKET_CLIENT_REPLIED',
+    title: 'Client replied to ticket',
+    message: `Client ${clientName || 'user'} replied to ${ticket.ticket_number}.`,
+    metadata: { preview: preview ? preview.slice(0, 100) : null },
+  });
+
+  const targetRoom = getPlatformUserRoom(ticket.assigned_to);
+  socketEmitter.emitToRoom(targetRoom, NOTIFICATION_NEW, notification);
+
+  return notification;
+}
+
+/**
+ * Event F: Agent sends a public reply to client.
+ * (STRICT RULE: If isInternal === true, client is NEVER notified).
+ */
+async function notifyAgentReplied({ ticket, isInternal = false, preview, dbClient = null }) {
+  if (isInternal) {
+    // Internal notes are strictly staff-only -> zero client notifications
+    return null;
+  }
+  if (!ticket.requester_tenant_user_id || !ticket.tenant_id) {
+    return null;
+  }
+
+  const db = dbClient || masterDb;
+
+  const notification = await notificationsRepository.createNotification(db, {
+    recipient_type: 'tenant_user',
+    recipient_id: ticket.requester_tenant_user_id,
+    tenant_id: ticket.tenant_id,
+    ticket_id: ticket.ticket_id,
+    ticket_number: ticket.ticket_number,
+    notification_type: 'TICKET_AGENT_REPLIED',
+    title: 'Support replied to your ticket',
+    message: `Support replied to your ticket ${ticket.ticket_number}.`,
+    metadata: { preview: preview ? preview.slice(0, 100) : null },
+  });
+
+  const targetRoom = getTenantUserRoom(ticket.tenant_id, ticket.requester_tenant_user_id);
+  socketEmitter.emitToRoom(targetRoom, NOTIFICATION_NEW, notification);
+
+  return notification;
+}
+
+/**
+ * Event G: Agent marks ticket as Waiting for Client (PENDING_CLIENT).
+ */
+async function notifyWaitingForClient({ ticket, preview, dbClient = null }) {
+  if (!ticket.requester_tenant_user_id || !ticket.tenant_id) {
+    return null;
+  }
+
+  const db = dbClient || masterDb;
+
+  const notification = await notificationsRepository.createNotification(db, {
+    recipient_type: 'tenant_user',
+    recipient_id: ticket.requester_tenant_user_id,
+    tenant_id: ticket.tenant_id,
+    ticket_id: ticket.ticket_id,
+    ticket_number: ticket.ticket_number,
+    notification_type: 'TICKET_WAITING_FOR_CLIENT',
+    title: 'Action required on your ticket',
+    message: `Support is waiting for information from you on ${ticket.ticket_number}.`,
+    metadata: { preview: preview ? preview.slice(0, 100) : null },
+  });
+
+  const targetRoom = getTenantUserRoom(ticket.tenant_id, ticket.requester_tenant_user_id);
+  socketEmitter.emitToRoom(targetRoom, NOTIFICATION_NEW, notification);
+
+  return notification;
+}
+
+/**
+ * Event H: Agent resolves ticket (RESOLVED).
+ */
+async function notifyTicketResolved({ ticket, resolutionSummary, dbClient = null }) {
+  if (!ticket.requester_tenant_user_id || !ticket.tenant_id) {
+    return null;
+  }
+
+  const db = dbClient || masterDb;
+
+  const notification = await notificationsRepository.createNotification(db, {
+    recipient_type: 'tenant_user',
+    recipient_id: ticket.requester_tenant_user_id,
+    tenant_id: ticket.tenant_id,
+    ticket_id: ticket.ticket_id,
+    ticket_number: ticket.ticket_number,
+    notification_type: 'TICKET_RESOLVED',
+    title: 'Ticket resolved',
+    message: `Your ticket ${ticket.ticket_number} has been resolved.`,
+    metadata: { resolution_summary: resolutionSummary ? resolutionSummary.slice(0, 150) : null },
+  });
+
+  const targetRoom = getTenantUserRoom(ticket.tenant_id, ticket.requester_tenant_user_id);
+  socketEmitter.emitToRoom(targetRoom, NOTIFICATION_NEW, notification);
+
+  return notification;
+}
+
+/**
+ * Event I: Client reopens resolved ticket.
+ */
+async function notifyTicketReopened({ ticket, clientName, reopenReason, dbClient = null }) {
+  if (!ticket.assigned_to) return null;
+  const db = dbClient || masterDb;
+
+  const notification = await notificationsRepository.createNotification(db, {
+    recipient_type: 'platform_user',
+    recipient_id: ticket.assigned_to,
+    tenant_id: null,
+    ticket_id: ticket.ticket_id,
+    ticket_number: ticket.ticket_number,
+    notification_type: 'TICKET_REOPENED',
+    title: 'Ticket reopened by client',
+    message: `${ticket.ticket_number} was reopened by the client.`,
+    metadata: { reopen_reason: reopenReason ? reopenReason.slice(0, 150) : null },
+  });
+
+  const targetRoom = getPlatformUserRoom(ticket.assigned_to);
+  socketEmitter.emitToRoom(targetRoom, NOTIFICATION_NEW, notification);
+
+  return notification;
+}
+
+/**
+ * Event J: Client accepts & closes ticket (CLOSED).
+ */
+async function notifyTicketClosed({ ticket, clientName, dbClient = null }) {
+  if (!ticket.assigned_to) return null;
+  const db = dbClient || masterDb;
+
+  const notification = await notificationsRepository.createNotification(db, {
+    recipient_type: 'platform_user',
+    recipient_id: ticket.assigned_to,
+    tenant_id: null,
+    ticket_id: ticket.ticket_id,
+    ticket_number: ticket.ticket_number,
+    notification_type: 'TICKET_CLOSED',
+    title: 'Ticket closed by client',
+    message: `${ticket.ticket_number} was closed by the client.`,
+    metadata: {},
+  });
+
+  const targetRoom = getPlatformUserRoom(ticket.assigned_to);
+  socketEmitter.emitToRoom(targetRoom, NOTIFICATION_NEW, notification);
+
+  return notification;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 2. USER REST API OPERATIONS
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function listUserNotifications(auth, query = {}) {
+  const { recipientType, recipientId, tenantId } = resolveAuthRecipient(auth);
+  const limit = Math.min(Number(query.limit) || 20, 100);
+  const offset = Number(query.offset) || 0;
+  const unreadOnly = query.unread === 'true' || query.unread === true;
+
+  return notificationsRepository.findUserNotifications(recipientType, recipientId, tenantId, {
+    limit,
+    offset,
+    unread_only: unreadOnly,
+  });
+}
+
+async function getUnreadCount(auth) {
+  const { recipientType, recipientId, tenantId } = resolveAuthRecipient(auth);
+  const count = await notificationsRepository.countUnreadNotifications(recipientType, recipientId, tenantId);
+  return { unreadCount: count };
+}
+
+async function markNotificationAsRead(auth, notificationId) {
+  const { recipientType, recipientId, tenantId } = resolveAuthRecipient(auth);
+  const updated = await notificationsRepository.markAsRead(
+    recipientType,
+    recipientId,
+    tenantId,
+    notificationId
+  );
+
+  if (updated) {
+    const userRoom = recipientType === 'platform_user'
+      ? getPlatformUserRoom(recipientId)
+      : getTenantUserRoom(tenantId, recipientId);
+
+    socketEmitter.emitToRoom(userRoom, NOTIFICATION_READ, { notificationId });
+  }
+
+  return updated;
+}
+
+async function markAllNotificationsAsRead(auth) {
+  const { recipientType, recipientId, tenantId } = resolveAuthRecipient(auth);
+  const count = await notificationsRepository.markAllAsRead(recipientType, recipientId, tenantId);
+
+  const userRoom = recipientType === 'platform_user'
+    ? getPlatformUserRoom(recipientId)
+    : getTenantUserRoom(tenantId, recipientId);
+
+  socketEmitter.emitToRoom(userRoom, NOTIFICATION_READ_ALL, { count });
+
+  return { markedCount: count };
+}
+
+module.exports = {
+  notifyTicketAssigned,
+  notifyTicketNeedsReview,
+  notifyTicketClassifiedAndAssigned,
+  notifyClientReplied,
+  notifyAgentReplied,
+  notifyWaitingForClient,
+  notifyTicketResolved,
+  notifyTicketReopened,
+  notifyTicketClosed,
+  listUserNotifications,
+  getUnreadCount,
+  markNotificationAsRead,
+  markAllNotificationsAsRead,
+};

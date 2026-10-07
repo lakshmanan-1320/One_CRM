@@ -1,4 +1,4 @@
-﻿ALTER TABLE public.platform_users
+ALTER TABLE public.platform_users
 ADD COLUMN IF NOT EXISTS role varchar(50);
 
 UPDATE public.platform_users

@@ -35,6 +35,29 @@ const PLATFORM_NAVIGATION = [
     ],
   },
   {
+    key: 'departments',
+    module: 'departments',
+    label: 'Departments',
+    path: '/platform/departments',
+    icon: 'departments',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'All Departments', path: '/platform/departments' },
+    ],
+  },
+  {
+    key: 'ticket_management',
+    module: 'ticket_management',
+    label: 'Ticket Management',
+    path: '/platform/tickets',
+    icon: 'ticket_management',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'All Tickets', path: '/platform/tickets' },
+      { label: 'Ticket Categories', path: '/platform/ticket-categories' },
+    ],
+  },
+  {
     key: 'subscription',
     module: 'subscription',
     label: 'Subscription',
@@ -309,10 +332,14 @@ const MODULE_META = {
   },
 
   support: {
-    label: 'Support',
+    label: 'Support Tickets',
     icon: 'support',
-    path: '/module/support',
-    getSubItems: () => ['Tickets', 'Knowledge Base'],
+    path: '/support/tickets',
+    isAlwaysAllowed: true,
+    getSubItems: () => [
+      { label: 'All Tickets', path: '/support/tickets' },
+      { label: 'Create Ticket', path: '/support/tickets/create' },
+    ],
   },
 
   field_sales: {
@@ -470,14 +497,6 @@ async function getRoleNavigation(auth) {
       continue;
     }
 
-    if (!allowedModuleScopes.has(modKey)) {
-      continue;
-    }
-
-    processed.add(modKey);
-
-    const scope = allowedModuleScopes.get(modKey);
-
     const meta = MODULE_META[modKey] || {
       label:
         modKey[0].toUpperCase() +
@@ -487,12 +506,21 @@ async function getRoleNavigation(auth) {
       getSubItems: () => [],
     };
 
+    if (!allowedModuleScopes.has(modKey) && !meta.isAlwaysAllowed) {
+      continue;
+    }
+
+    processed.add(modKey);
+
+    const scope = allowedModuleScopes.get(modKey) || 'all';
+
     navigation.push({
       key: modKey,
       module: modKey,
       label: meta.label,
       path: meta.path,
       icon: meta.icon,
+      isAlwaysAllowed: Boolean(meta.isAlwaysAllowed),
       subItems: meta.getSubItems(scope),
     });
   }
@@ -505,7 +533,7 @@ async function getMe(auth) {
 
   if (auth.type === 'platform') {
     return {
-      panel: 'super_admin',
+      panel: auth.panel || (auth.user?.role === 'super_admin' ? 'super_admin' : 'platform_user'),
       navigation,
       user: auth.user,
     };
@@ -535,8 +563,8 @@ async function getMe(auth) {
   );
 
   const filteredNavigation = navigation.filter((item) => {
-    // Keep Dashboard visible.
-    if (item.key === 'dashboard' || item.isAlwaysAllowed) {
+    // Keep Dashboard and Support visible.
+    if (item.key === 'dashboard' || item.key === 'support' || item.isAlwaysAllowed) {
       return true;
     }
 
