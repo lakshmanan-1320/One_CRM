@@ -30,6 +30,14 @@ const refreshSchema = z.object({
   refreshToken: z.string().min(1)
 });
 
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(8),
+  newPassword: z.string().min(8),
+}).refine((data) => data.currentPassword !== data.newPassword, {
+  message: 'New password must be different from the current password',
+  path: ['newPassword'],
+});
+
 function validate(schema) {
   return (req, res, next) => {
     try {
@@ -45,5 +53,6 @@ module.exports = {
   loginSchema,
   registerSchema,
   refreshSchema,
+  changePasswordSchema,
   validate
 };

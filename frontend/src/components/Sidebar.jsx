@@ -105,7 +105,7 @@ const PLATFORM_MENU = [
     icon: 'users',
     isAlwaysAllowed: true,
     subItems: [
-      { label: 'Users and Permissions', path: '/platform/users' },
+      { label: 'Add Users', path: '/platform/users' },
     ],
   },
   {
@@ -286,6 +286,10 @@ export function Sidebar({
     String(panelTitle).toLowerCase().includes('super admin') ||
     String(panelTitle).toLowerCase().includes('platform');
 
+  const isDelegatedPlatformUser =
+    userRole === 'platform_user' ||
+    String(panelTitle).toLowerCase().includes('platform portal');
+
   const isClientAdmin =
     userRole === 'client_admin' ||
     String(panelTitle).toLowerCase().includes('client admin');
@@ -323,7 +327,7 @@ export function Sidebar({
     : Array.isArray(navigation) && navigation.length > 0
       ? navigation
       : isPlatformAdmin
-        ? PLATFORM_MENU
+        ? isDelegatedPlatformUser ? [] : PLATFORM_MENU
         : [CLIENT_ADMIN_MENU[0]];
 
   const getInitial = (name) =>

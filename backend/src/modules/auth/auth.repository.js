@@ -52,9 +52,43 @@ async function updateTenantUserLastLogin(tenantPool, userId) {
   );
 }
 
+async function findPlatformPassword(platformUserId) {
+  return masterDb.query(
+    'SELECT password_hash, token_version FROM platform_users WHERE platform_user_id = $1',
+    [platformUserId]
+  );
+}
+
+async function changePlatformPassword(platformUserId, passwordHash, tokenVersion) {
+  return masterDb.query(
+    `UPDATE platform_users SET password_hash = $2, token_version = token_version + 1, updated_at = NOW()
+     WHERE platform_user_id = $1 AND token_version = $3 RETURNING platform_user_id`,
+    [platformUserId, passwordHash, tokenVersion]
+  );
+}
+
+async function findTenantPassword(tenantPool, userId) {
+  return tenantPool.query(
+    'SELECT password_hash, token_version FROM users WHERE user_id = $1',
+    [userId]
+  );
+}
+
+async function changeTenantPassword(tenantPool, userId, passwordHash, tokenVersion) {
+  return tenantPool.query(
+    `UPDATE users SET password_hash = $2, token_version = token_version + 1, updated_at = NOW()
+     WHERE user_id = $1 AND token_version = $3 RETURNING user_id`,
+    [userId, passwordHash, tokenVersion]
+  );
+}
+
 module.exports = {
   findPlatformUserByEmail,
   updatePlatformUserLastLogin,
   findTenantUserByEmail,
   updateTenantUserLastLogin,
+  findPlatformPassword,
+  changePlatformPassword,
+  findTenantPassword,
+  changeTenantPassword,
 };

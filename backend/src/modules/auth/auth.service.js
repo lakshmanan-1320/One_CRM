@@ -150,4 +150,27 @@ async function refreshToken(token) {
   };
 }
 
-module.exports = { platformLogin, tenantLogin, refreshToken };
+async function changePassword(auth, { currentPassword, newPassword }) {
+  const isPlatform = auth.type === 'platform';
+  const userId = isPlatform ? auth.platformUserId : auth.userId;
+  const current = isPlatform
+    ? await authRepository.findPlatformPassword(userId)
+    : await authRepository.findTenantPassword(auth.tenantPool, userId);
+  if (!current.rowCount || !current.rows[0].password_hash) {
+    throw ApiError.notFound('User account not found', 'USER_NOT_FOUND');
+  }
+  if (!(await bcrypt.compare(currentPassword, current.rows[0].password_hash))) {
+    throw ApiError.unauthorized('Current password is incorrect', 'CURRENT_PASSWORD_INCORRECT');
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  const result = isPlatform
+    ? await authRepository.changePlatformPassword(userId, passwordHash, current.rows[0].token_version)
+    : await authRepository.changeTenantPassword(auth.tenantPool, userId, passwordHash, current.rows[0].token_version);
+  if (!result.rowCount) {
+    throw ApiError.conflict('Password was changed in another session. Please sign in again.', 'PASSWORD_CHANGE_CONFLICT');
+  }
+  return { message: 'Password changed successfully. Please sign in again.' };
+}
+
+module.exports = { platformLogin, tenantLogin, refreshToken, changePassword };

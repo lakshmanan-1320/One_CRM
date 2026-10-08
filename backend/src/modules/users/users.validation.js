@@ -19,7 +19,7 @@ const saveNavigationGrantsSchema = z.object({
   userId: z.string().uuid(),
   grants: z.array(z.object({
     menuKey: z.string().min(1).max(100),
-    submenuKey: z.string().min(1).max(100),
+    submenuKey: z.string().max(100),
     action: z.enum(['view', 'create', 'edit', 'delete']),
   })).max(1000),
 });

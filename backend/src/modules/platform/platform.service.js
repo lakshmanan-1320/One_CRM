@@ -199,13 +199,34 @@ async function listPlatformRoles() {
   return (await platformRepository.findPlatformRoles()).rows;
 }
 
+async function requireDepartmentEditAccess(auth) {
+  const isSuperAdmin = auth?.panel === 'super_admin' || auth?.user?.role === 'super_admin' || auth?.roleCode === 'super_admin';
+  if (isSuperAdmin) return;
+  const grant = await masterDb.query(
+    `SELECT 1 FROM platform_user_navigation_permissions
+     WHERE platform_user_id = $1 AND menu_key = 'departments'
+       AND submenu_key = 'all_departments' AND action_code = 'edit' LIMIT 1`,
+    [auth.platformUserId]
+  );
+  if (!grant.rowCount) {
+    throw ApiError.forbidden("You don't have edit access for All Departments.", 'PERMISSION_DENIED');
+  }
+}
+
 async function createPlatformUser(auth, data) {
+  const isSuperAdmin = auth?.panel === 'super_admin' || auth?.user?.role === 'super_admin' || auth?.roleCode === 'super_admin';
+  if (!isSuperAdmin && data.role === 'super_admin') {
+    throw ApiError.forbidden('Only a Super Admin can create another Super Admin', 'ROLE_FORBIDDEN');
+  }
+
   try {
+    if (data.department_id) await requireDepartmentEditAccess(auth);
     const passwordHash = await require('bcryptjs').hash(data.password, 12);
 
     return (
       await platformRepository.createPlatformUser({
         ...data,
+        reports_to_platform_user_id: data.reports_to_platform_user_id || auth.platformUserId,
         passwordHash,
       })
     ).rows[0];
@@ -218,8 +239,12 @@ async function createPlatformUser(auth, data) {
     }
     if (err.code === '23503') {
       throw ApiError.badRequest(
-        'Selected department does not exist',
-        'DEPARTMENT_NOT_FOUND'
+        err.constraint?.includes('reports_to')
+          ? 'Selected reporting manager does not exist'
+          : 'Selected department does not exist',
+        err.constraint?.includes('reports_to')
+          ? 'REPORTING_MANAGER_NOT_FOUND'
+          : 'DEPARTMENT_NOT_FOUND'
       );
     }
 
@@ -228,13 +253,20 @@ async function createPlatformUser(auth, data) {
 }
 
 async function updatePlatformUser(auth, id, data) {
+  const isSuperAdmin = auth?.panel === 'super_admin' || auth?.user?.role === 'super_admin' || auth?.roleCode === 'super_admin';
+  if (!isSuperAdmin && data.role === 'super_admin') {
+    throw ApiError.forbidden('Only a Super Admin can assign the Super Admin role', 'ROLE_FORBIDDEN');
+  }
+
   try {
+    if (data.department_id) await requireDepartmentEditAccess(auth);
     const passwordHash = data.password
       ? await require('bcryptjs').hash(data.password, 12)
       : null;
 
     const result = await platformRepository.updatePlatformUser(id, {
       ...data,
+      reports_to_platform_user_id: data.reports_to_platform_user_id || (isSuperAdmin ? null : auth.platformUserId),
       passwordHash,
     });
 
@@ -255,8 +287,12 @@ async function updatePlatformUser(auth, id, data) {
     }
     if (err.code === '23503') {
       throw ApiError.badRequest(
-        'Selected department does not exist',
-        'DEPARTMENT_NOT_FOUND'
+        err.constraint?.includes('reports_to')
+          ? 'Selected reporting manager does not exist'
+          : 'Selected department does not exist',
+        err.constraint?.includes('reports_to')
+          ? 'REPORTING_MANAGER_NOT_FOUND'
+          : 'DEPARTMENT_NOT_FOUND'
       );
     }
 
@@ -327,13 +363,12 @@ async function saveUserAccess(data) {
   const hierarchy = await platformRepository.findAccessCatalog();
 
   const allowed = new Set(
-    hierarchy.flatMap((menu) =>
-      menu.subItems.flatMap((subItem) =>
-        subItem.actions.map(
-          (action) => `${menu.key}.${subItem.key}.${action}`
-        )
-      )
-    )
+    hierarchy.flatMap((menu) => [
+      ...(menu.actions || []).map((action) => `${menu.key}..${action}`),
+      ...menu.subItems.flatMap((subItem) =>
+        subItem.actions.map((action) => `${menu.key}.${subItem.key}.${action}`)
+      ),
+    ])
   );
 
   const seen = new Set();

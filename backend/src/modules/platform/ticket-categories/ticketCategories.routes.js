@@ -5,6 +5,7 @@
  */
 
 const express = require('express');
+const { requirePlatformNavigationPermission } = require('../../../common/middlewares/permissions');
 const ticketCategoriesController = require('./ticketCategories.controller');
 const {
   createCategorySchema,
@@ -15,28 +16,31 @@ const {
 
 const router = express.Router();
 
-router.get('/', ticketCategoriesController.listCategories);
-router.get('/parents/:departmentId', ticketCategoriesController.getParentCategories);
-router.get('/:id', ticketCategoriesController.getCategory);
+router.get('/', requirePlatformNavigationPermission('ticket_management', 'ticket_categories', 'view'), ticketCategoriesController.listCategories);
+router.get('/parents/:departmentId', requirePlatformNavigationPermission('ticket_management', 'ticket_categories', 'view'), ticketCategoriesController.getParentCategories);
+router.get('/:id', requirePlatformNavigationPermission('ticket_management', 'ticket_categories', 'view'), ticketCategoriesController.getCategory);
 
 router.post(
   '/',
+  requirePlatformNavigationPermission('ticket_management', 'ticket_categories', 'create'),
   validate(createCategorySchema),
   ticketCategoriesController.createCategory
 );
 
 router.put(
   '/:id',
+  requirePlatformNavigationPermission('ticket_management', 'ticket_categories', 'edit'),
   validate(updateCategorySchema),
   ticketCategoriesController.updateCategory
 );
 
 router.patch(
   '/:id/status',
+  requirePlatformNavigationPermission('ticket_management', 'ticket_categories', 'edit'),
   validate(updateCategoryStatusSchema),
   ticketCategoriesController.updateCategoryStatus
 );
 
-router.delete('/:id', ticketCategoriesController.deleteCategory);
+router.delete('/:id', requirePlatformNavigationPermission('ticket_management', 'ticket_categories', 'delete'), ticketCategoriesController.deleteCategory);
 
 module.exports = router;

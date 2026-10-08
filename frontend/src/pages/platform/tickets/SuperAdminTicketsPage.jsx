@@ -238,7 +238,11 @@ export default function SuperAdminTicketsPage() {
       await fetchAssignableMembers(activeTicket.ticket_id);
     } catch (err) {
       console.error('Failed to load assignable department members:', err);
-      toast.error('Failed to load department members for assignment.');
+      toast.error(
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        'Failed to load department members for assignment.'
+      );
     }
   };
 
@@ -503,6 +507,7 @@ export default function SuperAdminTicketsPage() {
         activeTicket={activeTicket}
         isLoadingTicket={isLoadingTicket}
         isSuperAdmin={isSuperAdmin}
+        showAdminActions
         onUpdateStatus={handleUpdateStatus}
         onSendMessage={handleSendMessage}
         isUpdatingStatus={isSubmitting}

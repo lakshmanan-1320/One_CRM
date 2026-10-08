@@ -12,27 +12,27 @@ const {
   updateDepartmentStatusSchema,
   validate,
 } = require('./departments.validation');
-const { requirePanel } = require('../../../common/middlewares/auth');
+const { requirePlatformNavigationPermission } = require('../../../common/middlewares/permissions');
 
 const router = express.Router();
 
-router.get('/', departmentsController.listDepartments);
-router.get('/:departmentId', departmentsController.getDepartment);
+router.get('/', requirePlatformNavigationPermission('departments', 'all_departments', 'view'), departmentsController.listDepartments);
+router.get('/:departmentId', requirePlatformNavigationPermission('departments', 'all_departments', 'view'), departmentsController.getDepartment);
 router.post(
   '/',
-  requirePanel('super_admin'),
+  requirePlatformNavigationPermission('departments', 'all_departments', 'create'),
   validate(createDepartmentSchema),
   departmentsController.createDepartment
 );
 router.put(
   '/:departmentId',
-  requirePanel('super_admin'),
+  requirePlatformNavigationPermission('departments', 'all_departments', 'edit'),
   validate(updateDepartmentSchema),
   departmentsController.updateDepartment
 );
 router.patch(
   '/:departmentId/status',
-  requirePanel('super_admin'),
+  requirePlatformNavigationPermission('departments', 'all_departments', 'edit'),
   validate(updateDepartmentStatusSchema),
   departmentsController.updateDepartmentStatus
 );

@@ -93,27 +93,27 @@ platformTicketsRouter.post(
   ticketsController.addPlatformTicketMessage
 );
 
-// Administrative operations: strictly reserved for Super Admin
+// Administrative ticket actions use the same per-user action grants as the UI.
 platformTicketsRouter.patch(
   '/:id/classify',
-  requirePanel('super_admin'),
+  requirePlatformNavigationPermission('ticket_management', 'all_tickets', 'edit'),
   validate(classifyTicketSchema),
   ticketsController.classifyTicket
 );
 platformTicketsRouter.get(
   '/:id/assignable-members',
-  requirePanel('super_admin'),
+  requirePlatformNavigationPermission('ticket_management', 'all_tickets', 'edit'),
   ticketsController.getAssignableMembers
 );
 platformTicketsRouter.patch(
   '/:id/assign',
-  requirePanel('super_admin'),
+  requirePlatformNavigationPermission('ticket_management', 'all_tickets', 'edit'),
   validate(manualAssignTicketSchema),
   ticketsController.manualAssignTicket
 );
 platformTicketsRouter.post(
   '/:id/auto-assign',
-  requirePanel('super_admin'),
+  requirePlatformNavigationPermission('ticket_management', 'all_tickets', 'edit'),
   ticketsController.autoAssignTicket
 );
 

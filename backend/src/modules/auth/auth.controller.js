@@ -44,4 +44,13 @@ async function refresh(req, res, next) {
   }
 }
 
-module.exports = { platformLogin, tenantLogin, refresh };
+async function changePassword(req, res, next) {
+  try {
+    const result = await authService.changePassword(req.auth, req.body);
+    return ok(res, result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { platformLogin, tenantLogin, refresh, changePassword };

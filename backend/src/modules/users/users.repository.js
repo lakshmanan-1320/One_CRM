@@ -205,18 +205,18 @@ async function findNavigationCatalog(auth) {
 
 async function findNavigationGrants(auth) {
   return auth.tenantPool.query(
-    `SELECT p.user_id, p.menu_key, p.submenu_key, p.action_code,
+    `SELECT p.user_id, p.menu_key, COALESCE(p.submenu_key, '') AS submenu_key, p.action_code,
             m.menu_label, s.submenu_label
      FROM client_user_navigation_permissions p
      JOIN client_navigation_menus m ON m.menu_key = p.menu_key
-     JOIN client_navigation_submenus s ON s.menu_key = p.menu_key AND s.submenu_key = p.submenu_key
+     LEFT JOIN client_navigation_submenus s ON s.menu_key = p.menu_key AND s.submenu_key = p.submenu_key
      ORDER BY m.sort_order, s.sort_order, p.action_code`
   );
 }
 
 async function findUserNavigationGrants(auth, userIds) {
   return auth.tenantPool.query(
-    `SELECT user_id, menu_key, submenu_key, action_code
+    `SELECT user_id, menu_key, COALESCE(submenu_key, '') AS submenu_key, action_code
      FROM client_user_navigation_permissions WHERE user_id = ANY($1::uuid[])`, [userIds]
   );
 }
@@ -230,7 +230,7 @@ async function saveNavigationGrants(auth, userId, grants) {
       await client.query(
         `INSERT INTO client_user_navigation_permissions(user_id, menu_key, submenu_key, action_code)
          VALUES($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
-        [userId, grant.menuKey, grant.submenuKey, grant.action]
+        [userId, grant.menuKey, grant.submenuKey || null, grant.action]
       );
     }
     await client.query('COMMIT');

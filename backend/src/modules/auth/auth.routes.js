@@ -11,7 +11,8 @@
 
 const express = require('express');
 const authController = require('./auth.controller');
-const { loginSchema, refreshSchema, validate } = require('./auth.validation');
+const { loginSchema, refreshSchema, changePasswordSchema, validate } = require('./auth.validation');
+const { auth } = require('../../common/middlewares/auth');
 const { tenantResolverMiddleware } = require('../../common/middlewares/tenantResolver.middleware');
 const { tenantPoolMiddleware } = require('../../common/middlewares/tenantPool.middleware');
 
@@ -31,5 +32,7 @@ router.post(
 
 // ── Refresh token ─────────────────────────────────────────────────────────────
 router.post('/refresh', validate(refreshSchema), authController.refresh);
+
+router.put('/change-password', auth, validate(changePasswordSchema), authController.changePassword);
 
 module.exports = router;

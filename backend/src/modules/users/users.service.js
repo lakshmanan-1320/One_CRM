@@ -27,21 +27,27 @@ async function getNavigationCatalog(auth) {
     });
   }
   const catalog = [...menus.values()];
+  catalog.forEach((menu) => {
+    if (!menu.subItems.length) menu.actions = ['view', 'create', 'edit', 'delete'];
+  });
   if (auth.panel !== 'manager') return catalog;
   const ownGrants = await usersRepository.findUserNavigationGrants(auth, [auth.userId]);
   const actionsBySubmenu = new Map();
   ownGrants.rows.forEach((grant) => {
-    const key = `${grant.menu_key}.${grant.submenu_key}`;
+    const key = `${grant.menu_key}.${grant.submenu_key || ''}`;
     if (!actionsBySubmenu.has(key)) actionsBySubmenu.set(key, []);
     actionsBySubmenu.get(key).push(grant.action_code);
   });
   return catalog.map((menu) => ({
     ...menu,
+    ...(menu.subItems.length === 0
+      ? { actions: actionsBySubmenu.get(`${menu.key}.`) || [] }
+      : {}),
     subItems: menu.subItems.map((subItem) => ({
       ...subItem,
       actions: actionsBySubmenu.get(`${menu.key}.${subItem.key}`) || [],
     })).filter((subItem) => subItem.actions.length > 0),
-  })).filter((menu) => menu.subItems.length > 0);
+  })).filter((menu) => menu.subItems.length > 0 || menu.actions?.length > 0);
 }
 
 async function listNavigationGrants(auth) {
@@ -71,7 +77,7 @@ async function saveNavigationGrants(auth, userId, grants) {
   }
   if (unique.size !== grants.length) throw ApiError.badRequest('Duplicate access grants are not allowed', 'DUPLICATE_ACCESS_GRANT');
   const catalog = await usersRepository.findNavigationCatalog(auth);
-  const allowed = new Set(catalog.rows.filter((row) => row.submenu_key).map((row) => `${row.menu_key}.${row.submenu_key}`));
+  const allowed = new Set(catalog.rows.map((row) => `${row.menu_key}.${row.submenu_key || ''}`));
   if (keys.some(([menuKey, submenuKey]) => !allowed.has(`${menuKey}.${submenuKey}`))) {
     throw ApiError.badRequest('One or more selected menu items are unavailable', 'INVALID_ACCESS_MENU');
   }

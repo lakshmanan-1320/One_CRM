@@ -423,14 +423,21 @@ async function getRoleNavigation(auth) {
 
     const allowedMenus = menus
       .map((menu) => {
+        if (menu.key === 'dashboard') {
+          return grants.has('dashboard..view')
+            ? {
+                key: menu.key,
+                module: menu.key,
+                label: menu.label,
+                path: menu.path,
+                icon: menu.icon,
+                subItems: [],
+              }
+            : null;
+        }
+
         const subItems = (menu.subItems || [])
-          .filter((subItem) =>
-            (subItem.actions || []).some((action) =>
-              grants.has(
-                `${menu.key}.${subItem.key}.${action}`
-              )
-            )
-          )
+          .filter((subItem) => grants.has(`${menu.key}.${subItem.key}.view`))
           .map(({ label, path }) => ({ label, path }));
 
         return subItems.length
@@ -446,11 +453,7 @@ async function getRoleNavigation(auth) {
       })
       .filter(Boolean);
 
-    const dashboard = PLATFORM_NAVIGATION.find(
-      (item) => item.module === 'dashboard'
-    );
-
-    return [dashboard, ...allowedMenus].filter(Boolean);
+    return allowedMenus;
   }
 
   // Keep existing tenant navigation logic unchanged.

@@ -113,7 +113,24 @@ function requirePlatformNavigationPermission(menuKey, submenuKey, action) {
         [req.auth.platformUserId, menuKey, submenuKey, action]
       );
       if (result.rowCount) return next();
-      return res.status(403).json({ success: false, error: { code: 'PERMISSION_DENIED', message: `Missing ${action} access for ${submenuKey}` } });
+      const permissionLabels = {
+        create_user: 'Add Users',
+        all_departments: 'All Departments',
+        all_tickets: 'All Tickets',
+        ticket_categories: 'Ticket Categories',
+      };
+      const label = permissionLabels[submenuKey] || String(submenuKey || menuKey)
+        .split('_')
+        .filter(Boolean)
+        .map((part) => part[0].toUpperCase() + part.slice(1))
+        .join(' ');
+      return res.status(403).json({
+        success: false,
+        error: {
+          code: 'PERMISSION_DENIED',
+          message: `You don't have ${action} access for ${label}.`,
+        },
+      });
     } catch (error) { next(error); }
   };
 }
