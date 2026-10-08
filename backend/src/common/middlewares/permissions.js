@@ -102,15 +102,37 @@ function visibleOwnerSql(req, column = 'owner_user_id', params = [], startIndex 
   };
 }
 
-function requirePlatformNavigationPermission(menuKey, submenuKey, action) {
+function requirePlatformNavigationPermission(menuKeyOrArray, submenuKey, action) {
   return async (req, res, next) => {
-    if (req.auth?.type !== 'platform') return res.status(403).json({ success: false, error: { code: 'PLATFORM_ACCESS_REQUIRED', message: 'Platform access is required' } });
+    if (req.auth?.type !== 'platform') {
+      return res.status(403).json({
+        success: false,
+        error: { code: 'PLATFORM_ACCESS_REQUIRED', message: 'Platform access is required' },
+      });
+    }
     if (req.auth.user?.role === 'super_admin') return next();
+
+    const db = require('../../infrastructure/masterDb');
     try {
-      const result = await require('../../infrastructure/masterDb').query(
+      if (Array.isArray(menuKeyOrArray)) {
+        for (const [mKey, sKey, act] of menuKeyOrArray) {
+          const result = await db.query(
+            `SELECT 1 FROM platform_user_navigation_permissions
+             WHERE platform_user_id = $1 AND menu_key = $2 AND submenu_key = $3 AND action_code = $4 LIMIT 1`,
+            [req.auth.platformUserId, mKey, sKey, act]
+          );
+          if (result.rowCount) return next();
+        }
+        return res.status(403).json({
+          success: false,
+          error: { code: 'PERMISSION_DENIED', message: 'Permission denied for requested resource' },
+        });
+      }
+
+      const result = await db.query(
         `SELECT 1 FROM platform_user_navigation_permissions
          WHERE platform_user_id = $1 AND menu_key = $2 AND submenu_key = $3 AND action_code = $4 LIMIT 1`,
-        [req.auth.platformUserId, menuKey, submenuKey, action]
+        [req.auth.platformUserId, menuKeyOrArray, submenuKey, action]
       );
       if (result.rowCount) return next();
       const permissionLabels = {
@@ -131,7 +153,9 @@ function requirePlatformNavigationPermission(menuKey, submenuKey, action) {
           message: `You don't have ${action} access for ${label}.`,
         },
       });
-    } catch (error) { next(error); }
+    } catch (error) {
+      next(error);
+    }
   };
 }
 function requireTenantNavigationPermission(menuKey, submenuKey, action) {

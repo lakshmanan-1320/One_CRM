@@ -21,6 +21,7 @@ import {
   Users,
   Layers,
   Loader2,
+  Lock,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useDepartmentStore } from '../../../features/departments/store/useDepartmentStore';
@@ -158,12 +159,14 @@ export default function DepartmentManagement() {
       errors.department_name = 'Department name must be at least 2 characters.';
     }
 
-    if (!formData.department_code || !formData.department_code.trim()) {
-      errors.department_code = 'Department code is required.';
-    } else if (formData.department_code.trim().length < 2) {
-      errors.department_code = 'Department code must be at least 2 characters.';
-    } else if (!/^[a-z0-9_-]+$/.test(formData.department_code.trim())) {
-      errors.department_code = 'Code may only contain lowercase letters, numbers, hyphens, and underscores.';
+    if (!editingDepartment) {
+      if (!formData.department_code || !formData.department_code.trim()) {
+        errors.department_code = 'Department code is required.';
+      } else if (formData.department_code.trim().length < 2) {
+        errors.department_code = 'Department code must be at least 2 characters.';
+      } else if (!/^[a-z0-9_-]+$/.test(formData.department_code.trim())) {
+        errors.department_code = 'Code may only contain lowercase letters, numbers, hyphens, and underscores.';
+      }
     }
 
     if (formData.description && formData.description.length > 500) {
@@ -178,15 +181,13 @@ export default function DepartmentManagement() {
     e.preventDefault();
     if (!validateLocalForm()) return;
 
-    const payload = {
-      department_name: formData.department_name.trim(),
-      department_code: formData.department_code.trim(),
-      description: formData.description.trim() || null,
-      is_active: formData.is_active,
-    };
-
     if (editingDepartment) {
-      const res = await updateDepartment(editingDepartment.department_id, payload);
+      const updatePayload = {
+        department_name: formData.department_name.trim(),
+        description: formData.description.trim() || null,
+        is_active: formData.is_active,
+      };
+      const res = await updateDepartment(editingDepartment.department_id, updatePayload);
       if (res.success) {
         toast.success(`Department "${res.data.department_name}" updated successfully.`);
         handleCloseModal();
@@ -194,7 +195,13 @@ export default function DepartmentManagement() {
         toast.error(res.error || 'Failed to update department.');
       }
     } else {
-      const res = await createDepartment(payload);
+      const createPayload = {
+        department_name: formData.department_name.trim(),
+        department_code: formData.department_code.trim(),
+        description: formData.description.trim() || null,
+        is_active: formData.is_active,
+      };
+      const res = await createDepartment(createPayload);
       if (res.success) {
         toast.success(`Department "${res.data.department_name}" created successfully.`);
         handleCloseModal();
@@ -932,15 +939,20 @@ export default function DepartmentManagement() {
                     >
                       Department Code <span style={{ color: '#ef4444' }}>*</span>
                     </label>
-                    {!editingDepartment && isAutoCode && (
+                    {editingDepartment ? (
+                      <span style={{ fontSize: '11.5px', color: '#64748b', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: 4, background: '#f1f5f9', padding: '2px 8px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
+                        <Lock size={11} color="#64748b" /> Permanent Code
+                      </span>
+                    ) : isAutoCode ? (
                       <span style={{ fontSize: '11.5px', color: '#2563eb', fontWeight: '600' }}>
                         Auto-generated
                       </span>
-                    )}
+                    ) : null}
                   </div>
                   <input
                     type="text"
                     required
+                    disabled={Boolean(editingDepartment)}
                     value={formData.department_code}
                     onChange={handleCodeChange}
                     placeholder="e.g. support, technical, billing"
@@ -948,16 +960,20 @@ export default function DepartmentManagement() {
                       width: '100%',
                       height: '42px',
                       borderRadius: '8px',
-                      border: `1px solid ${formValidation.department_code || fieldErrors.department_code ? '#ef4444' : '#cbd5e1'
-                        }`,
+                      border: `1px solid ${formValidation.department_code || fieldErrors.department_code ? '#ef4444' : '#cbd5e1'}`,
                       padding: '0 14px',
                       fontSize: '14px',
                       fontFamily: 'monospace',
                       outline: 'none',
+                      backgroundColor: editingDepartment ? '#f8fafc' : '#ffffff',
+                      color: editingDepartment ? '#64748b' : '#0f172a',
+                      cursor: editingDepartment ? 'not-allowed' : 'text',
                     }}
                   />
-                  <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>
-                    Unique code using lowercase letters, numbers, hyphens, and underscores.
+                  <div style={{ fontSize: '12px', color: editingDepartment ? '#64748b' : '#94a3b8', marginTop: '4px' }}>
+                    {editingDepartment
+                      ? 'Department code is an immutable system identifier and cannot be modified after creation.'
+                      : 'Unique code using lowercase letters, numbers, hyphens, and underscores.'}
                   </div>
                   {(formValidation.department_code || fieldErrors.department_code) && (
                     <div style={{ color: '#ef4444', fontSize: '12px', marginTop: '4px', fontWeight: '500' }}>

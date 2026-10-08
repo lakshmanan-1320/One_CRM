@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS platform_users (
         CHECK (platform_user_status IN ('active', 'inactive', 'suspended')),
     token_version       INTEGER NOT NULL DEFAULT 1,
     two_factor_enabled  BOOLEAN NOT NULL DEFAULT false,
+    reports_to_id       UUID REFERENCES platform_users(platform_user_id) ON DELETE SET NULL,
     last_login_at       TIMESTAMPTZ,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -34,6 +35,9 @@ CREATE TABLE IF NOT EXISTS platform_users (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_platform_users_email_lower
     ON platform_users (LOWER(platform_user_email));
+
+CREATE INDEX IF NOT EXISTS idx_platform_users_reports_to
+    ON platform_users (reports_to_id);
 
 CREATE TRIGGER trg_platform_users_updated_at
     BEFORE UPDATE ON platform_users

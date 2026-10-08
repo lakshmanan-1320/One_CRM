@@ -21,6 +21,7 @@ INSERT INTO platform_navigation_menus(menu_key, menu_label, menu_path, icon, sor
   ('clients', 'Client Management', '/platform/clients', 'building', 10),
   ('users', 'User Management', '/platform/users', 'users', 20),
   ('departments', 'Departments', '/platform/departments', 'departments', 25),
+  ('hierarchy', 'Organization Hierarchy', '/platform/hierarchy', 'hierarchy', 26),
   ('ticket_management', 'Ticket Management', '/platform/tickets', 'ticket_management', 28),
   ('subscription', 'Subscription', '/platform/subscriptions', 'billing', 30),
   ('settings', 'Settings', '/platform/settings/modules', 'settings', 40)
@@ -32,6 +33,7 @@ INSERT INTO platform_navigation_submenus(menu_key, submenu_key, submenu_label, s
   ('users', 'create_user', 'Create User', '/platform/users/create', 10),
   ('users', 'roles_permissions', 'Roles and Permissions', '/platform/users', 20),
   ('departments', 'all_departments', 'All Departments', '/platform/departments', 10),
+  ('hierarchy', 'hierarchy_tree', 'Hierarchy Tree', '/platform/hierarchy', 10),
   ('ticket_management', 'all_tickets', 'All Tickets', '/platform/tickets', 10),
   ('ticket_management', 'ticket_categories', 'Ticket Categories', '/platform/ticket-categories', 20),
   ('subscription', 'all_subscriptions', 'All Subscriptions', '/platform/subscriptions', 10),

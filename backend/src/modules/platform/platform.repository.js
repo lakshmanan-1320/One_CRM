@@ -244,8 +244,11 @@ async function findPlatformUsers() {
       u.platform_user_email,
       u.role,
       r.role_name,
-      u.reports_to_platform_user_id,
-      reports_to.platform_user_name AS reports_to_name,
+      u.reports_to_id,
+      u.reports_to_id AS reports_to_platform_user_id,
+      mgr.platform_user_name AS reports_to_name,
+      mgr.platform_user_email AS reports_to_email,
+      mgr.role AS reports_to_role,
       u.platform_user_status,
       u.last_login_at,
       u.created_at,
@@ -262,8 +265,8 @@ async function findPlatformUsers() {
           )
         ) FILTER (WHERE d.department_id IS NOT NULL),
         '[]'::json
-      ) AS departments
-      , COALESCE((
+      ) AS departments,
+      COALESCE((
         SELECT json_agg(json_build_object(
           'menu_key', p.menu_key,
           'menu_label', m.menu_label,
@@ -279,13 +282,10 @@ async function findPlatformUsers() {
       ), '[]'::json) AS menu_access
     FROM platform_users u
     LEFT JOIN platform_roles r ON r.role_code = u.role
-    LEFT JOIN platform_users reports_to
-      ON reports_to.platform_user_id = u.reports_to_platform_user_id
-    LEFT JOIN platform_department_members dm
-      ON dm.platform_user_id = u.platform_user_id
-     AND dm.is_active = true
+    LEFT JOIN platform_users mgr ON mgr.platform_user_id = u.reports_to_id
+    LEFT JOIN platform_department_members dm ON dm.platform_user_id = u.platform_user_id
     LEFT JOIN platform_departments d ON d.department_id = dm.department_id
-    GROUP BY u.platform_user_id, r.role_name, reports_to.platform_user_name
+    GROUP BY u.platform_user_id, r.role_name, mgr.platform_user_name, mgr.platform_user_email, mgr.role
     ORDER BY u.created_at DESC
   `);
 }
@@ -300,10 +300,15 @@ async function findPlatformUserById(id) {
       u.role,
       r.role_name,
       u.platform_user_status,
+      u.reports_to_id,
+      mgr.platform_user_name AS reports_to_name,
+      mgr.platform_user_email AS reports_to_email,
+      mgr.role AS reports_to_role,
       u.last_login_at,
       u.created_at
     FROM platform_users u
     LEFT JOIN platform_roles r ON r.role_code = u.role
+    LEFT JOIN platform_users mgr ON mgr.platform_user_id = u.reports_to_id
     WHERE u.platform_user_id = $1
     `,
     [id]
@@ -567,7 +572,7 @@ async function createPlatformUser(data) {
           platform_user_email,
           password_hash,
           role,
-          reports_to_platform_user_id,
+          reports_to_id,
           platform_user_status
         )
         VALUES ($1, $2, $3, $4, $5, 'active')
@@ -576,11 +581,18 @@ async function createPlatformUser(data) {
           platform_user_name,
           platform_user_email,
           role,
-          reports_to_platform_user_id,
+          reports_to_id,
+          reports_to_id AS reports_to_platform_user_id,
           platform_user_status,
           created_at
       `,
-      [data.name, data.email, data.passwordHash, data.role, data.reports_to_platform_user_id || null]
+      [
+        data.name,
+        data.email,
+        data.passwordHash,
+        data.role,
+        data.reports_to_id || data.reports_to_platform_user_id || null,
+      ]
     );
 
     const newUser = userRes.rows[0];
@@ -625,11 +637,8 @@ async function updatePlatformUser(id, data) {
           platform_user_name = $2,
           platform_user_email = $3,
           role = $4,
-          reports_to_platform_user_id = CASE
-            WHEN $6::boolean THEN $7::uuid
-            ELSE reports_to_platform_user_id
-          END,
           password_hash = COALESCE($5, password_hash),
+          reports_to_id = CASE WHEN $6::boolean THEN $7::uuid ELSE reports_to_id END,
           updated_at = NOW()
         WHERE platform_user_id = $1
         RETURNING
@@ -637,7 +646,8 @@ async function updatePlatformUser(id, data) {
           platform_user_name,
           platform_user_email,
           role,
-          reports_to_platform_user_id,
+          reports_to_id,
+          reports_to_id AS reports_to_platform_user_id,
           platform_user_status,
           updated_at
       `,
@@ -647,8 +657,8 @@ async function updatePlatformUser(id, data) {
         data.email,
         data.role,
         data.passwordHash,
-        Object.hasOwn(data, 'reports_to_platform_user_id'),
-        data.reports_to_platform_user_id || null,
+        data.reports_to_id !== undefined || data.reports_to_platform_user_id !== undefined,
+        data.reports_to_id || data.reports_to_platform_user_id || null,
       ]
     );
 

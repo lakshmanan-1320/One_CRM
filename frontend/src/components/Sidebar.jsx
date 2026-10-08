@@ -29,6 +29,8 @@ import {
   Layers,
   LifeBuoy,
   Ticket,
+  GitFork,
+  Clock,
 } from 'lucide-react';
 
 const ICON_MAP = {
@@ -52,6 +54,9 @@ const ICON_MAP = {
   support: HelpCircle,
   users: Users,
   departments: Layers,
+  hierarchy: GitFork,
+  shifts: Clock,
+  shift_management: Clock,
   ticket_management: LifeBuoy,
   tickets: LifeBuoy,
   ticket: Ticket,
@@ -117,6 +122,28 @@ const PLATFORM_MENU = [
     isAlwaysAllowed: true,
     subItems: [
       { label: 'All Departments', path: '/platform/departments' },
+    ],
+  },
+  {
+    key: 'hierarchy',
+    module: 'hierarchy',
+    label: 'Organization Hierarchy',
+    path: '/platform/hierarchy',
+    icon: 'hierarchy',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'Hierarchy Tree', path: '/platform/hierarchy' },
+    ],
+  },
+  {
+    key: 'shifts',
+    module: 'shifts',
+    label: 'Shift Management',
+    path: '/platform/shifts',
+    icon: 'shifts',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'All Shifts', path: '/platform/shifts' },
     ],
   },
   {
