@@ -106,7 +106,6 @@ const PLATFORM_MENU = [
     isAlwaysAllowed: true,
     subItems: [
       { label: 'Users and Permissions', path: '/platform/users' },
-<<<<<<< Updated upstream
     ],
   },
   {
@@ -130,8 +129,6 @@ const PLATFORM_MENU = [
     subItems: [
       { label: 'All Tickets', path: '/platform/tickets' },
       { label: 'Ticket Categories', path: '/platform/ticket-categories' },
-=======
->>>>>>> Stashed changes
     ],
   },
   {
