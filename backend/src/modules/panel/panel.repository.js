@@ -58,10 +58,29 @@ async function getPlatformNavigation() {
      ORDER BY m.sort_order, m.menu_label, s.sort_order, s.submenu_label`
   );
   return require('../platform/platformAccess').buildPlatformAccessHierarchy(rows);
-}module.exports = {
+}
+async function getTenantNavigationPermissions(auth) {
+  return auth.tenantPool.query(
+    `SELECT menu_key, submenu_key, action_code
+     FROM client_user_navigation_permissions WHERE user_id = $1`,
+    [auth.userId]
+  );
+}
+async function getTenantNavigationCatalog(auth) {
+  return auth.tenantPool.query(
+    `SELECT m.menu_key, m.menu_label, m.menu_path, m.icon, m.sort_order AS menu_sort_order,
+            s.submenu_key, s.submenu_label, s.submenu_path, s.sort_order AS submenu_sort_order
+     FROM client_navigation_menus m
+     LEFT JOIN client_navigation_submenus s ON s.menu_key = m.menu_key AND s.is_active
+     WHERE m.is_active ORDER BY m.sort_order, s.sort_order`
+  );
+}
+module.exports = {
   getTenantEnabledFeatures,
   getRolePermissions,
   getAllSystemPermissions,
   getPlatformNavigationPermissions,
   getPlatformNavigation,
+  getTenantNavigationPermissions,
+  getTenantNavigationCatalog,
 };

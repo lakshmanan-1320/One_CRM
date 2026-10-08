@@ -263,21 +263,6 @@ const updatePlatformUserStatusSchema = z.object({
   status: z.enum(['active', 'inactive']),
 });
 
-const createPlatformUserSchema = z.object({
-  name: z.string().trim().min(2).max(160),
-  email: z.string().trim().toLowerCase().email(),
-  password: z.string().min(8).max(200),
-  role: z.enum(['super_admin', 'admin', 'manager', 'employee']),
-});
-const updatePlatformUserSchema = z.object({
-  name: z.string().trim().min(2).max(160),
-  email: z.string().trim().toLowerCase().email(),
-  password: z.string().min(8).max(200).optional(),
-  role: z.enum(['super_admin', 'admin', 'manager', 'employee']),
-});
-const updatePlatformUserStatusSchema = z.object({
-  status: z.enum(['active', 'inactive']),
-});
 function validate(schema) {
   return (req, res, next) => {
     try {

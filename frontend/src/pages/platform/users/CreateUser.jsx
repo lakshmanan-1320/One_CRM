@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Pencil, Plus, X, Building2, Sliders, Shield } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pencil, Plus, X, Building2 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../../../api/axiosClient';
 
@@ -22,6 +22,7 @@ export default function CreateUser() {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [page, setPage] = useState(1);
 
   const load = async () => {
     setLoading(true);
@@ -35,7 +36,7 @@ export default function CreateUser() {
       setRoles(rolesRes.data?.data || []);
       setDepartments(deptsRes.data?.data || []);
     } catch (error) {
-      toast.error(error.response?.data?.error?.message || 'Unable to load platform users.');
+      toast.error(error.response?.data?.error?.message || 'Unable to load platform users and access.');
     } finally {
       setLoading(false);
     }
@@ -43,12 +44,20 @@ export default function CreateUser() {
 
   useEffect(() => { load(); }, []);
 
+  const visibleUsers = useMemo(() => users.filter((item) => {
+    const roles = [item.role_code, item.role, item.role_name]
+      .map((role) => String(role || '').toLowerCase().replace(/[^a-z]/g, ''));
+    return !roles.includes('superadmin');
+  }), [users]);
+  const pageCount = Math.max(1, Math.ceil(visibleUsers.length / 10));
+  const pageUsers = visibleUsers.slice((page - 1) * 10, page * 10);
+  useEffect(() => { setPage((current) => Math.min(current, pageCount)); }, [pageCount]);
+
   const close = () => {
-    if (!saving) {
-      setOpen(false);
-      setEditing(null);
-      setForm(emptyForm);
-    }
+    if (saving) return;
+    setOpen(false);
+    setEditing(null);
+    setForm(emptyForm);
   };
 
   const startEdit = (user) => {
@@ -97,10 +106,12 @@ export default function CreateUser() {
       if (editing) await axiosClient.put('/platform/users/' + editing.platform_user_id, payload);
       else await axiosClient.post('/platform/users', payload);
       toast.success(editing ? 'User updated successfully.' : 'User created and configured successfully.');
-      close();
-      load();
+      setOpen(false);
+      setEditing(null);
+      setForm(emptyForm);
+      await load();
     } catch (error) {
-      toast.error(error.response?.data?.error?.message || 'Unable to save user.');
+      toast.error(error.response?.data?.error?.message || 'Unable to save user and access.');
     } finally {
       setSaving(false);
     }
@@ -111,7 +122,7 @@ export default function CreateUser() {
     try {
       await axiosClient.patch('/platform/users/' + user.platform_user_id + '/status', { status });
       toast.success('User is now ' + status + '.');
-      load();
+      await load();
     } catch (error) {
       toast.error(error.response?.data?.error?.message || 'Unable to update user status.');
     }
@@ -156,8 +167,8 @@ export default function CreateUser() {
                     Loading platform users...
                   </td>
                 </tr>
-              ) : users.length ? (
-                users.map((user) => {
+              ) : pageUsers.length ? (
+                pageUsers.map((user) => {
                   const userDepts = Array.isArray(user.departments) ? user.departments : [];
                   return (
                     <tr key={user.platform_user_id} style={{ borderTop: '1px solid #f1f5f9', fontSize: 13.5 }}>
@@ -261,7 +272,7 @@ export default function CreateUser() {
               ) : (
                 <tr>
                   <td colSpan="7" className="muted" style={{ padding: 36, textAlign: 'center' }}>
-                    No platform users found.
+                  No data available.
                   </td>
                 </tr>
               )}
@@ -269,6 +280,16 @@ export default function CreateUser() {
           </table>
         </div>
       </div>
+      {!loading && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6, padding: '12px 16px', borderTop: '1px solid #e2e8f0' }}>
+          <span className="muted" style={{ marginRight: 8 }}>Page {page} of {pageCount}</span>
+          <button type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</button>
+          {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => (
+            <button key={number} type="button" aria-current={page === number ? 'page' : undefined} onClick={() => setPage(number)} style={page === number ? { fontWeight: 700, color: '#2563eb' } : undefined}>{number}</button>
+          ))}
+          <button type="button" disabled={page >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Next</button>
+        </div>
+      )}
 
       {open && (
         <div

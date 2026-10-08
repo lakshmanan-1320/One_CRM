@@ -156,27 +156,44 @@ async function seedTenantData(tenantPool, { adminName, email, passwordHash, phon
     // ── Seed roles ───────────────────────────────────────────────────────────
     const { rows: adminRoleRows } = await client.query(
       `INSERT INTO roles (role_name, role_code, hierarchy_level, is_system, is_client_admin)
-       VALUES ('Client Admin', 'client_admin', 100, true, true)
-       ON CONFLICT (role_code) DO UPDATE SET is_client_admin = true
+       VALUES ('Admin', 'client_admin', 1, true, true)
+       ON CONFLICT (role_code) DO UPDATE SET is_client_admin = true, hierarchy_level = EXCLUDED.hierarchy_level
        RETURNING role_id`
     );
     const clientAdminRoleId = adminRoleRows[0].role_id;
 
-    const { rows: mgrRoleRows } = await client.query(
-      `INSERT INTO roles (role_name, role_code, hierarchy_level, is_system, is_client_admin)
-       VALUES ('Manager', 'manager', 50, true, false)
-       ON CONFLICT (role_code) DO UPDATE SET is_system = true
-       RETURNING role_id`
+    const { rows: managerRows } = await client.query(
+      `INSERT INTO roles (role_name, role_code, parent_role_id, hierarchy_level, is_system, is_client_admin)
+       VALUES ('Manager', 'manager', $1, 2, true, false)
+       ON CONFLICT (role_code) DO UPDATE SET parent_role_id = EXCLUDED.parent_role_id,
+         hierarchy_level = EXCLUDED.hierarchy_level, is_system = true, is_client_admin = false
+       RETURNING role_id`,
+      [clientAdminRoleId]
     );
-    const managerRoleId = mgrRoleRows[0].role_id;
+    const managerRoleId = managerRows[0].role_id;
 
-    const { rows: empRoleRows } = await client.query(
-      `INSERT INTO roles (role_name, role_code, hierarchy_level, is_system, is_client_admin)
-       VALUES ('Employee', 'employee', 10, true, false)
-       ON CONFLICT (role_code) DO UPDATE SET is_system = true
-       RETURNING role_id`
+    const { rows: employeeRows } = await client.query(
+      `INSERT INTO roles (role_name, role_code, parent_role_id, hierarchy_level, is_system, is_client_admin)
+       VALUES ('Employee', 'employee', $1, 3, true, false)
+       ON CONFLICT (role_code) DO UPDATE SET parent_role_id = EXCLUDED.parent_role_id,
+         hierarchy_level = EXCLUDED.hierarchy_level, is_system = true, is_client_admin = false
+       RETURNING role_id`,
+      [managerRoleId]
     );
-    const employeeRoleId = empRoleRows[0].role_id;
+    const employeeRoleId = employeeRows[0].role_id;
+
+    // Core migrations run before tenant data is seeded, so the hierarchy
+    // snapshot migration has no roles to copy for a newly provisioned tenant.
+    // Seed the initial saved hierarchy once these role IDs exist.
+    await client.query(
+      `INSERT INTO role_hierarchy (role_id, parent_role_id, hierarchy_level)
+       VALUES ($1, NULL, 1), ($2, $1, 2), ($3, $2, 3)
+       ON CONFLICT (role_id) DO UPDATE
+       SET parent_role_id = EXCLUDED.parent_role_id,
+           hierarchy_level = EXCLUDED.hierarchy_level,
+           updated_at = NOW()`,
+      [clientAdminRoleId, managerRoleId, employeeRoleId]
+    );
 
     // ── Assign permissions to roles ──────────────────────────────────────────
     for (const permId of permIds) {
@@ -185,12 +202,10 @@ async function seedTenantData(tenantPool, { adminName, email, passwordHash, phon
         `INSERT INTO role_permissions (role_id, permission_id, scope) VALUES ($1, $2, 'all') ON CONFLICT DO NOTHING`,
         [clientAdminRoleId, permId]
       );
-      // Manager: team scope
       await client.query(
         `INSERT INTO role_permissions (role_id, permission_id, scope) VALUES ($1, $2, 'team') ON CONFLICT DO NOTHING`,
         [managerRoleId, permId]
       );
-      // Employee: own scope
       await client.query(
         `INSERT INTO role_permissions (role_id, permission_id, scope) VALUES ($1, $2, 'own') ON CONFLICT DO NOTHING`,
         [employeeRoleId, permId]

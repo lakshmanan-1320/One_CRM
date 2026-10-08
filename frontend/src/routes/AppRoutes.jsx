@@ -8,17 +8,12 @@ import AuthLayout from '../layouts/AuthLayout';
 import LoginPage from '../features/auth/pages/LoginPage';
 import DashboardPage from '../pages/DashboardPage';
 import DataPage from '../pages/DataPage';
+import AddTenantUserPage from '../pages/users/AddTenantUserPage';
+import RolesPage from '../pages/users/RolesPage';
 import NotFoundPage from '../pages/NotFoundPage';
 import AuditLogsPage from '../pages/AuditLogsPage';
 import ClientManagementPage from '../pages/ClientManagementPage';
 import CreateClientPage from '../features/clients/pages/CreateClientPage';
-import UserManagement from '../pages/platform/users/UserManagement';
-import CreateUser from '../pages/platform/users/CreateUser';
-import SubscriptionManagement from '../pages/platform/subscriptions/SubscriptionManagement';
-import CreateSubscription from '../pages/platform/subscriptions/CreateSubscription';
-import PaymentsBilling from '../pages/platform/subscriptions/PaymentsBilling';
-
-import UserManagement from '../pages/platform/users/UserManagement';
 import CreateUser from '../pages/platform/users/CreateUser';
 import SubscriptionManagement from '../pages/platform/subscriptions/SubscriptionManagement';
 import CreateSubscription from '../pages/platform/subscriptions/CreateSubscription';
@@ -55,7 +50,7 @@ export function AppRoutes() {
           <Route path="/" element={<RootRedirect />} />
           <Route path="/dashboard" element={<DashboardPage />} />
 
-          {/* Platform — Client Management */}
+          {/* Platform â€” Client Management */}
           <Route path="/platform" element={<ClientManagementPage />} />
           <Route path="/platform/clients" element={<ClientManagementPage />} />
           <Route
@@ -67,14 +62,14 @@ export function AppRoutes() {
             element={<CreateClientPage />}
           />
 
-          {/* Platform — Module Management */}
+          {/* Platform â€” Module Management */}
           <Route
             path="/platform/modules"
             element={<ModuleManagementPage />}
           />
 
-          {/* Platform — User Management */}
-          <Route path="/platform/users" element={<UserManagement />} />
+          {/* Platform â€” User Management */}
+          <Route path="/platform/users" element={<CreateUser />} />
           <Route path="/platform/users/create" element={<CreateUser />} />
 
           {/* Platform — Department Management */}
@@ -90,6 +85,7 @@ export function AppRoutes() {
           <Route path="/module/support" element={<Navigate to="/support/tickets" replace />} />
 
           {/* Platform — Subscriptions */}
+          {/* Platform â€” Subscriptions */}
           <Route
             path="/platform/subscriptions"
             element={<SubscriptionManagement />}
@@ -103,7 +99,7 @@ export function AppRoutes() {
             element={<PaymentsBilling />}
           />
 
-          {/* Super Admin — Platform Management */}
+          {/* Super Admin â€” Platform Management */}
           <Route
             path="/platform/audit-logs"
             element={<AuditLogsPage />}
@@ -119,31 +115,35 @@ export function AppRoutes() {
 
           {/* CRM Core Modules */}
           <Route path="/crm/:type" element={<DataPage />} />
+          {/* Client Panel ï¿½ User Management */}
+          <Route path="/module/users/add" element={<AddTenantUserPage />} />
+          <Route path="/module/users/roles" element={<RolesPage />} />
+          <Route path="/module/users/all" element={<AddTenantUserPage />} />
 
-          {/* Industry Modules — Education */}
+          {/* Industry Modules â€” Education */}
           <Route path="/module/education/courses" element={<DataPage />} />
           <Route path="/module/education/applications" element={<DataPage />} />
           <Route path="/module/education/students" element={<DataPage />} />
           <Route path="/module/education/counseling" element={<DataPage />} />
 
-          {/* Industry Modules — Banking / BFSI */}
+          {/* Industry Modules â€” Banking / BFSI */}
           <Route path="/module/banking/customers" element={<DataPage />} />
           <Route path="/module/banking/kyc" element={<DataPage />} />
           <Route path="/module/banking/loans" element={<DataPage />} />
           <Route path="/module/banking/accounts" element={<DataPage />} />
 
-          {/* Industry Modules — FMCG / Field Sales */}
+          {/* Industry Modules â€” FMCG / Field Sales */}
           <Route path="/module/field-sales/visits" element={<DataPage />} />
           <Route path="/module/field-sales/orders" element={<DataPage />} />
           <Route path="/module/field-sales/targets" element={<DataPage />} />
 
-          {/* Industry Module — Helpdesk */}
+          {/* Industry Module â€” Helpdesk */}
           <Route path="/module/helpdesk/tickets" element={<DataPage />} />
 
           {/* Generic Module Route */}
           <Route path="/module/:type" element={<DataPage />} />
 
-          {/* Platform Fallback — keep after specific platform routes */}
+          {/* Platform Fallback â€” keep after specific platform routes */}
           <Route
             path="/platform/:type"
             element={<ClientManagementPage />}

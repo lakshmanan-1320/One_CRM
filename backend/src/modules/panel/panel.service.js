@@ -1,5 +1,43 @@
 const panelRepository = require('./panel.repository');
 
+function submenuKeyFor(item) {
+  return String(typeof item === 'string' ? item : item.label || '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+function mergeTenantCatalogNavigation(navigation, rows, grants = null, includeAll = false) {
+  const catalogMenus = new Map();
+  for (const row of rows) {
+    if (!catalogMenus.has(row.menu_key)) catalogMenus.set(row.menu_key, {
+      key: row.menu_key, module: row.menu_key, label: row.menu_label, path: row.menu_path,
+      icon: row.icon, isAlwaysAllowed: true, subItems: [],
+    });
+    if (row.submenu_key) catalogMenus.get(row.menu_key).subItems.push({
+      key: row.submenu_key, label: row.submenu_label, path: row.submenu_path,
+      sortOrder: row.submenu_sort_order,
+    });
+  }
+  const result = navigation.map((item) => ({ ...item, subItems: [...(item.subItems || [])] }));
+  for (const catalogMenu of catalogMenus.values()) {
+    const allowedSubItems = includeAll
+      ? catalogMenu.subItems
+      : catalogMenu.subItems.filter((subItem) => grants.has(`${catalogMenu.key}.${subItem.key}`));
+    if (!includeAll && catalogMenu.key !== 'dashboard' && !allowedSubItems.length) continue;
+    const existing = result.find((item) => item.key === catalogMenu.key);
+    if (!existing) {
+      result.push({ ...catalogMenu, subItems: allowedSubItems });
+      continue;
+    }
+    const existingKeys = new Set(existing.subItems.map(submenuKeyFor));
+    existing.subItems = [
+      ...existing.subItems,
+      ...allowedSubItems.filter((subItem) => !existingKeys.has(subItem.key)),
+    ];
+    if (includeAll) existing.isAlwaysAllowed = true;
+  }
+  return result;
+}
+
 const PLATFORM_NAVIGATION = [
   {
     key: 'dashboard',
@@ -30,8 +68,7 @@ const PLATFORM_NAVIGATION = [
     icon: 'users',
     isAlwaysAllowed: true,
     subItems: [
-      { label: 'Create User', path: '/platform/users/create' },
-      { label: 'Roles and Permissions', path: '/platform/users' },
+      { label: 'Add Users', path: '/platform/users' },
     ],
   },
   {
@@ -312,12 +349,12 @@ const MODULE_META = {
   },
 
   users: {
-    label: 'Users',
+    label: 'User Management',
     icon: 'users',
-    path: '/module/users',
+    path: '/module/users/add',
     getSubItems: () => [
-      'All Users',
-      'Roles & Permissions',
+      { label: 'Add Users', path: '/module/users/add' },
+      { label: 'Create hierarchy', path: '/module/users/roles' },
     ],
   },
 
@@ -458,6 +495,12 @@ async function getRoleNavigation(auth) {
     }
   }
 
+  // User management is a core Client Admin area, independent of add-on modules
+  // and older tenant databases that may not contain the seeded users permission.
+  const isClientAdmin = auth.panel === 'client_admin' || auth.user?.is_client_admin;
+  if (isClientAdmin && !allowedModuleScopes.has('users')) {
+    allowedModuleScopes.set('users', 'all');
+  }
   const navigation = [
     {
       key: 'dashboard',
@@ -525,7 +568,22 @@ async function getRoleNavigation(auth) {
     });
   }
 
-  return navigation;
+  const catalog = await panelRepository.getTenantNavigationCatalog(auth);
+  if (isClientAdmin) return mergeTenantCatalogNavigation(navigation, catalog.rows, null, true);
+  const access = await panelRepository.getTenantNavigationPermissions(auth);
+  const grantedSubmenus = new Set(access.rows.map((grant) => `${grant.menu_key}.${grant.submenu_key}`));
+  const filteredNavigation = navigation.map((menu) => {
+    const subItems = (menu.subItems || []).map((subItem) => {
+      const label = typeof subItem === 'string' ? subItem : subItem.label;
+      const key = String(label || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const path = typeof subItem === 'object' && subItem.path
+        ? subItem.path
+        : `${menu.path || '/'}?tab=${key}`;
+      return grantedSubmenus.has(`${menu.key}.${key}`) ? { ...(typeof subItem === 'object' ? subItem : {}), label, path } : null;
+    }).filter(Boolean);
+    return { ...menu, subItems };
+  }).filter((menu) => menu.key === 'dashboard' || menu.subItems.length > 0);
+  return mergeTenantCatalogNavigation(filteredNavigation, catalog.rows, grantedSubmenus);
 }
 
 async function getMe(auth) {
@@ -561,10 +619,15 @@ async function getMe(auth) {
   const enabledFeatureCodes = new Set(
     f.rows.map((feature) => feature.feature_code)
   );
+  const isClientAdmin = auth.panel === 'client_admin' || auth.user?.is_client_admin;
 
   const filteredNavigation = navigation.filter((item) => {
-    // Keep Dashboard and Support visible.
-    if (item.key === 'dashboard' || item.key === 'support' || item.isAlwaysAllowed) {
+    // Keep Dashboard and Client Admin user management visible.
+    if (
+      item.key === 'dashboard' ||
+      item.isAlwaysAllowed ||
+      (item.key === 'users' && (isClientAdmin || item.subItems.length > 0))
+    ) {
       return true;
     }
 

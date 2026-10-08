@@ -1,16 +1,26 @@
 const express = require('express');
 const usersController = require('./users.controller');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
-const { createRoleSchema, createUserSchema, updateStatusSchema, validate } = require('./users.validation');
+const { createUserSchema, updateUserSchema, updateStatusSchema, createRoleSchema, saveHierarchySchema, saveNavigationGrantsSchema, validate } = require('./users.validation');
+const { tenantResolverMiddleware } = require('../../common/middlewares/tenantResolver.middleware');
+const { tenantPoolMiddleware } = require('../../common/middlewares/tenantPool.middleware');
+const { requireTenantNavigationPermission } = require('../../common/middlewares/permissions');
 
 const router = express.Router();
 
-router.use(auth, requirePanel('client_admin', 'manager'));
-
-router.get('/', usersController.listUsers);
-router.get('/roles', requirePanel('client_admin'), usersController.listRoles);
-router.post('/roles', requirePanel('client_admin'), validate(createRoleSchema), usersController.createRole);
-router.post('/', requirePanel('client_admin', 'manager'), validate(createUserSchema), usersController.createUser);
-router.patch('/:id/status', validate(updateStatusSchema), usersController.updateStatus);
+router.use(tenantResolverMiddleware, tenantPoolMiddleware, auth, requirePanel('client_admin', 'manager'));
+router.get('/', requireTenantNavigationPermission('users', 'add-users', 'view'), usersController.listUsers);
+router.get('/roles', requireTenantNavigationPermission('users', ['add-users', 'create-hierarchy'], 'view'), usersController.listRoles);
+router.get('/access/catalog', requireTenantNavigationPermission('users', 'add-users', 'view'), usersController.getNavigationCatalog);
+router.get('/access', requireTenantNavigationPermission('users', 'add-users', 'view'), usersController.listNavigationGrants);
+router.put('/access', requireTenantNavigationPermission('users', 'add-users', ['create', 'edit']), validate(saveNavigationGrantsSchema), usersController.saveNavigationGrants);
+router.get('/roles/hierarchy', requirePanel('client_admin'), requireTenantNavigationPermission('users', 'create-hierarchy', 'view'), usersController.getHierarchy);
+router.put('/roles/hierarchy', requirePanel('client_admin'), requireTenantNavigationPermission('users', 'create-hierarchy', 'edit'), validate(saveHierarchySchema), usersController.saveHierarchy);
+router.post('/roles', requirePanel('client_admin'), requireTenantNavigationPermission('users', 'create-hierarchy', 'create'), validate(createRoleSchema), usersController.createRole);
+router.delete('/roles/:id', requirePanel('client_admin'), requireTenantNavigationPermission('users', 'create-hierarchy', 'delete'), usersController.deleteRole);
+router.post('/', requirePanel('client_admin', 'manager'), requireTenantNavigationPermission('users', 'add-users', 'create'), validate(createUserSchema), usersController.createUser);
+router.put('/:id', requirePanel('client_admin', 'manager'), requireTenantNavigationPermission('users', 'add-users', 'edit'), validate(updateUserSchema), usersController.updateUser);
+router.delete('/:id', requirePanel('client_admin', 'manager'), requireTenantNavigationPermission('users', 'add-users', 'delete'), usersController.deleteUser);
+router.patch('/:id/status', requireTenantNavigationPermission('users', 'add-users', 'edit'), validate(updateStatusSchema), usersController.updateStatus);
 
 module.exports = router;

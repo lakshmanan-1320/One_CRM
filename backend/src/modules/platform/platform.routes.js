@@ -7,10 +7,6 @@ const ticketCategoriesRoutes = require('./ticket-categories/ticketCategories.rou
 const { platformTicketsRouter } = require('../tickets');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
 const { requirePlatformRoutePermission, requirePlatformNavigationPermission } = require('../../common/middlewares/permissions');
-const {
-  requirePlatformRoutePermission,
-  requirePlatformNavigationPermission,
-} = require('../../common/middlewares/permissions');
 
 const {
   createClientSchema,
