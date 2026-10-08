@@ -8,7 +8,10 @@ const hierarchyRoutes = require('./hierarchy/hierarchy.routes');
 const shiftsRoutes = require('./shifts/shifts.routes');
 const { platformTicketsRouter } = require('../tickets');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
-const { requirePlatformRoutePermission, requirePlatformNavigationPermission } = require('../../common/middlewares/permissions');
+const {
+  requirePlatformRoutePermission,
+  requirePlatformNavigationPermission,
+} = require('../../common/middlewares/permissions');
 
 const {
   createClientSchema,
@@ -17,6 +20,8 @@ const {
   createPlanSchema,
   createModuleSchema,
   updateClientModulesSchema,
+  updateModuleMetadataSchema,
+  saveTenantModulesSchema,
   createPlatformUserSchema,
   updatePlatformUserSchema,
   updatePlatformUserStatusSchema,
@@ -70,10 +75,23 @@ router.patch(
   platformController.updateClientStatus
 );
 
-router.get('/plans', requirePlatformNavigationPermission('subscription', 'all_subscriptions', 'view'), platformController.listPlans);
+router.get(
+  '/plans',
+  requirePlatformNavigationPermission(
+    'subscription',
+    'all_subscriptions',
+    'view'
+  ),
+  platformController.listPlans
+);
+
 router.post(
   '/plans',
-  requirePlatformNavigationPermission('subscription', 'create_subscription', 'create'),
+  requirePlatformNavigationPermission(
+    'subscription',
+    'create_subscription',
+    'create'
+  ),
   validate(createPlanSchema),
   platformController.createPlan
 );
@@ -84,8 +102,18 @@ router.patch(
   validate(updateClientModulesSchema),
   platformController.updateClientModules
 );
-router.get('/clients/:id/modules', requirePlatformRoutePermission(), platformController.getClientModules);
-router.get('/clients/:id/module-listing', requirePlatformRoutePermission(), platformController.getClientModuleListing);
+
+router.get(
+  '/clients/:id/modules',
+  requirePlatformRoutePermission(),
+  platformController.getClientModules
+);
+
+router.get(
+  '/clients/:id/module-listing',
+  requirePlatformRoutePermission(),
+  platformController.getClientModuleListing
+);
 
 router.get(
   '/users',
@@ -98,25 +126,46 @@ router.get(
 
 router.get(
   '/roles',
-  requirePlatformNavigationPermission('users', 'create_user', 'view'),
+  requirePlatformNavigationPermission(
+    'users',
+    'create_user',
+    'view'
+  ),
   platformController.listPlatformRoles
 );
 
 router.post(
   '/users',
-  requirePlatformNavigationPermission('users', 'create_user', 'create'),
+  requirePlatformNavigationPermission(
+    'users',
+    'create_user',
+    'create'
+  ),
   validate(createPlatformUserSchema),
   platformController.createPlatformUser
 );
 
 router.put(
   '/users/:id',
-  requirePlatformNavigationPermission('users', 'create_user', 'edit'),
+  requirePlatformNavigationPermission(
+    'users',
+    'create_user',
+    'edit'
+  ),
   validate(updatePlatformUserSchema),
   platformController.updatePlatformUser
 );
 
-
+router.patch(
+  '/users/:id/status',
+  requirePlatformNavigationPermission(
+    'users',
+    'create_user',
+    'edit'
+  ),
+  validate(updatePlatformUserStatusSchema),
+  platformController.updatePlatformUserStatus
+);
 
 router.get(
   '/access/users',
@@ -126,7 +175,11 @@ router.get(
 
 router.get(
   '/access/catalog',
-  requirePlatformNavigationPermission('users', 'create_user', 'view'),
+  requirePlatformNavigationPermission(
+    'users',
+    'create_user',
+    'view'
+  ),
   platformController.listAccessCatalog
 );
 
@@ -144,20 +197,27 @@ router.put(
 
 router.delete(
   '/access/:userId',
-  requirePlatformNavigationPermission('users', 'create_user', 'delete'),
+  requirePlatformNavigationPermission(
+    'users',
+    'create_user',
+    'delete'
+  ),
   platformController.deleteUserAccess
 );
 
-// Platform departments (read allowed for platform users, mutations restricted to Super Admin)
+// Platform departments (read allowed for platform users,
+// mutations restricted to Super Admin)
 router.use('/departments', departmentsRoutes);
 
 // Platform organization hierarchy
 router.use('/hierarchy', hierarchyRoutes);
 
-// Platform tickets (read allowed with ticket_management navigation permission, admin actions restricted to Super Admin)
+// Platform tickets (read allowed with ticket_management
+// navigation permission, admin actions restricted to Super Admin)
 router.use('/tickets', platformTicketsRouter);
 
-// Ticket category access is controlled by its own platform navigation grants.
+// Ticket category access is controlled by its own
+// platform navigation grants.
 router.use('/ticket-categories', ticketCategoriesRoutes);
 
 // Platform shifts (Dynamic Shift Master and Assignments)
@@ -169,17 +229,57 @@ router.use(requirePanel('super_admin'));
 // Module catalog and tenant module assignments.
 router.get('/modules', platformController.listModules);
 
+router.get(
+  '/modules/:id',
+  platformController.getModule
+);
+
+router.post(
+  '/modules/:id/activate',
+  platformController.activateModule
+);
+
+router.post(
+  '/modules/:id/deactivate',
+  platformController.deactivateModule
+);
+
+router.patch(
+  '/modules/:id',
+  validate(updateModuleMetadataSchema),
+  platformController.updateModuleMetadata
+);
+
 router.post(
   '/modules',
   validate(createModuleSchema),
   platformController.createModule
 );
 
+// Module Assignment endpoints.
+// Standard tenant-scoped endpoints used by Module Management.
+router.get(
+  '/tenants/:tenantId/modules',
+  platformController.getTenantModuleEntitlements
+);
+
+router.put(
+  '/tenants/:tenantId/modules',
+  validate(saveTenantModulesSchema),
+  platformController.saveTenantModuleEntitlements
+);
+
 // Audit logs.
-router.get('/audit-logs', platformController.listAuditLogs);
+router.get(
+  '/audit-logs',
+  platformController.listAuditLogs
+);
 
 // Platform settings.
-router.get('/settings', platformSettingsController.getSettings);
+router.get(
+  '/settings',
+  platformSettingsController.getSettings
+);
 
 router.put(
   '/settings/general',
@@ -187,7 +287,10 @@ router.put(
   platformSettingsController.updateGeneralSettings
 );
 
-router.get('/settings/:key', platformSettingsController.getSetting);
+router.get(
+  '/settings/:key',
+  platformSettingsController.getSetting
+);
 
 router.put(
   '/settings/:key',

@@ -62,7 +62,57 @@ async function createPlan(req, res, next) {
 
 async function listModules(req, res, next) {
   try {
-    const data = await platformService.listModules(req.auth);
+    const data = await platformService.listModules(req.auth, req.query);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getModule(req, res, next) {
+  try {
+    const data = await platformService.getModuleById(req.auth, req.params.id);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function activateModule(req, res, next) {
+  try {
+    const data = await platformService.activateModule(req.auth, req.params.id, {
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+    });
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function deactivateModule(req, res, next) {
+  try {
+    const data = await platformService.deactivateModule(req.auth, req.params.id, {
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+    });
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateModuleMetadata(req, res, next) {
+  try {
+    const data = await platformService.updateModuleMetadata(
+      req.auth,
+      req.params.id,
+      req.body,
+      {
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      }
+    );
     return ok(res, data);
   } catch (err) {
     next(err);
@@ -78,12 +128,47 @@ async function createModule(req, res, next) {
   }
 }
 
+async function getTenantModuleEntitlements(req, res, next) {
+  try {
+    const tenantId = req.params.tenantId || req.params.id;
+    const data = await platformService.getTenantModuleEntitlements(req.auth, tenantId);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function saveTenantModuleEntitlements(req, res, next) {
+  try {
+    const tenantId = req.params.tenantId || req.params.id;
+    const modules = req.body.modules || req.body.features || [];
+    const data = await platformService.saveTenantModuleEntitlements(
+      req.auth,
+      tenantId,
+      modules,
+      {
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      }
+    );
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function updateClientModules(req, res, next) {
   try {
+    const tenantId = req.params.tenantId || req.params.id;
+    const features = req.body.features || req.body.modules || [];
     const data = await platformService.updateClientModules(
       req.auth,
-      req.params.id,
-      req.body.features
+      tenantId,
+      features,
+      {
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      }
     );
     return ok(res, data);
   } catch (err) {
@@ -93,10 +178,8 @@ async function updateClientModules(req, res, next) {
 
 async function getClientModules(req, res, next) {
   try {
-    const data = await platformService.getClientModules(
-      req.auth,
-      req.params.id
-    );
+    const tenantId = req.params.tenantId || req.params.id;
+    const data = await platformService.getClientModules(req.auth, tenantId);
     return ok(res, data);
   } catch (err) {
     next(err);
@@ -105,10 +188,8 @@ async function getClientModules(req, res, next) {
 
 async function getClientModuleListing(req, res, next) {
   try {
-    const data = await platformService.getClientModuleListing(
-      req.auth,
-      req.params.id
-    );
+    const tenantId = req.params.tenantId || req.params.id;
+    const data = await platformService.getClientModuleListing(req.auth, tenantId);
     return ok(res, data);
   } catch (err) {
     next(err);
@@ -257,10 +338,16 @@ module.exports = {
   listPlans,
   createPlan,
   listModules,
+  getModule,
+  activateModule,
+  deactivateModule,
+  updateModuleMetadata,
   createModule,
   updateClientModules,
   getClientModules,
   getClientModuleListing,
+  getTenantModuleEntitlements,
+  saveTenantModuleEntitlements,
   listUsers,
   listPlatformRoles,
   createPlatformUser,
