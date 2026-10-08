@@ -68,6 +68,18 @@ const ICON_MAP = {
   pricing_discounts: CreditCard,
 };
 
+const CLIENT_ADMIN_MENU = [
+  {
+    key: 'dashboard', module: 'dashboard', label: 'Dashboard', path: '/dashboard', icon: 'dashboard', isAlwaysAllowed: true, subItems: [],
+  },
+  {
+    key: 'users', module: 'users', label: 'User Management', path: '/module/users/add', icon: 'users', isAlwaysAllowed: true,
+    subItems: [
+      { label: 'Add Users', path: '/module/users/add' },
+      { label: 'Create hierarchy', path: '/module/users/roles' },
+    ],
+  },
+];
 const PLATFORM_MENU = [
   {
     key: 'dashboard',
@@ -98,8 +110,7 @@ const PLATFORM_MENU = [
     icon: 'users',
     isAlwaysAllowed: true,
     subItems: [
-      { label: 'Create User', path: '/platform/users/create' },
-      { label: 'Roles and Permissions', path: '/platform/users' },
+      { label: 'Add Users', path: '/platform/users' },
     ],
   },
   {
@@ -287,9 +298,10 @@ export function Sidebar({
   const [expandedItems, setExpandedItems] = useState({});
 
   const userRole = String(
-    safeUser.role ||
+    safeUser.role?.role_code ||
       safeUser.role_code ||
       safeUser.roleCode ||
+      safeUser.role ||
       safeUser.panel ||
       ''
   ).toLowerCase();
@@ -301,14 +313,49 @@ export function Sidebar({
     String(panelTitle).toLowerCase().includes('super admin') ||
     String(panelTitle).toLowerCase().includes('platform');
 
-  // Use the supplied navigation when available.
-  // If it is empty for Super Admin, show the predefined platform menu.
-  const visibleNavigation =
-    Array.isArray(navigation) && navigation.length > 0
+  const isDelegatedPlatformUser =
+    userRole === 'platform_user' ||
+    String(panelTitle).toLowerCase().includes('platform portal');
+
+  const isClientAdmin =
+    userRole === 'client_admin' ||
+    String(panelTitle).toLowerCase().includes('client admin');
+
+  // Preserve the core client admin links when /panel/me returns no navigation
+  // or an older tenant returns only part of the menu.
+  const visibleNavigation = isClientAdmin
+    ? (() => {
+        const supplied = Array.isArray(navigation) ? navigation : [];
+        const dashboard =
+          supplied.find((item) => item.key === 'dashboard') ||
+          CLIENT_ADMIN_MENU[0];
+        const suppliedUsers =
+          supplied.find((item) => item.key === 'users') ||
+          CLIENT_ADMIN_MENU[1];
+        const userManagement = {
+          ...suppliedUsers,
+          subItems: [
+            ...(suppliedUsers.subItems || []).filter((item) =>
+              item.path !== '/module/users/all' && String(item.label || '').toLowerCase() !== 'all users'
+            ),
+            ...CLIENT_ADMIN_MENU[1].subItems.filter((required) =>
+              !suppliedUsers.subItems?.some((item) => item.path === required.path)
+            ),
+          ],
+        };
+        return [
+          dashboard,
+          userManagement,
+          ...supplied.filter(
+            (item) => item.key !== 'dashboard' && item.key !== 'users'
+          ),
+        ];
+      })()
+    : Array.isArray(navigation) && navigation.length > 0
       ? navigation
       : isPlatformAdmin
-        ? PLATFORM_MENU
-        : [];
+        ? isDelegatedPlatformUser ? [] : PLATFORM_MENU
+        : [CLIENT_ADMIN_MENU[0]];
 
   const getInitial = (name) =>
     name ? String(name).slice(0, 1).toUpperCase() : 'U';
@@ -413,7 +460,10 @@ export function Sidebar({
                     }));
                   }
 
-                  navigateTo(item.path);
+                  const firstAllowedPath = !isClientAdmin && !isPlatformAdmin
+                    ? item.subItems?.find((sub) => typeof sub === 'object' && sub.path)?.path
+                    : null;
+                  navigateTo(firstAllowedPath || item.path);
                 }}
               >
                 <span className="nav-icon">{getNavIcon(item)}</span>

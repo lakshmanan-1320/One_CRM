@@ -8,10 +8,7 @@ const hierarchyRoutes = require('./hierarchy/hierarchy.routes');
 const shiftsRoutes = require('./shifts/shifts.routes');
 const { platformTicketsRouter } = require('../tickets');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
-const {
-  requirePlatformRoutePermission,
-  requirePlatformNavigationPermission,
-} = require('../../common/middlewares/permissions');
+const { requirePlatformRoutePermission, requirePlatformNavigationPermission } = require('../../common/middlewares/permissions');
 
 const {
   createClientSchema,
@@ -73,6 +70,23 @@ router.patch(
   platformController.updateClientStatus
 );
 
+router.get('/plans', requirePlatformNavigationPermission('subscription', 'all_subscriptions', 'view'), platformController.listPlans);
+router.post(
+  '/plans',
+  requirePlatformNavigationPermission('subscription', 'create_subscription', 'create'),
+  validate(createPlanSchema),
+  platformController.createPlan
+);
+
+router.patch(
+  '/clients/:id/modules',
+  requirePlatformRoutePermission(),
+  validate(updateClientModulesSchema),
+  platformController.updateClientModules
+);
+router.get('/clients/:id/modules', requirePlatformRoutePermission(), platformController.getClientModules);
+router.get('/clients/:id/module-listing', requirePlatformRoutePermission(), platformController.getClientModuleListing);
+
 router.get(
   '/users',
   requirePlatformNavigationPermission([
@@ -112,7 +126,7 @@ router.get(
 
 router.get(
   '/access/catalog',
-  requirePanel('super_admin'),
+  requirePlatformNavigationPermission('users', 'create_user', 'view'),
   platformController.listAccessCatalog
 );
 
@@ -130,7 +144,7 @@ router.put(
 
 router.delete(
   '/access/:userId',
-  requirePanel('super_admin'),
+  requirePlatformNavigationPermission('users', 'create_user', 'delete'),
   platformController.deleteUserAccess
 );
 
@@ -143,19 +157,14 @@ router.use('/hierarchy', hierarchyRoutes);
 // Platform tickets (read allowed with ticket_management navigation permission, admin actions restricted to Super Admin)
 router.use('/tickets', platformTicketsRouter);
 
+// Ticket category access is controlled by its own platform navigation grants.
+router.use('/ticket-categories', ticketCategoriesRoutes);
+
 // Platform shifts (Dynamic Shift Master and Assignments)
 router.use('/shifts', shiftsRoutes);
 
 // All routes registered after this middleware require Super Admin.
 router.use(requirePanel('super_admin'));
-
-router.get('/plans', platformController.listPlans);
-
-router.post(
-  '/plans',
-  validate(createPlanSchema),
-  platformController.createPlan
-);
 
 // Module catalog and tenant module assignments.
 router.get('/modules', platformController.listModules);
@@ -164,22 +173,6 @@ router.post(
   '/modules',
   validate(createModuleSchema),
   platformController.createModule
-);
-
-router.patch(
-  '/clients/:id/modules',
-  validate(updateClientModulesSchema),
-  platformController.updateClientModules
-);
-
-router.get(
-  '/clients/:id/modules',
-  platformController.getClientModules
-);
-
-router.get(
-  '/clients/:id/module-listing',
-  platformController.getClientModuleListing
 );
 
 // Audit logs.
@@ -203,8 +196,5 @@ router.put(
 
 // Platform department members (Super Admin only).
 router.use('/departments', departmentMembersRoutes);
-
-// Platform ticket categories (Super Admin only).
-router.use('/ticket-categories', ticketCategoriesRoutes);
 
 module.exports = router;

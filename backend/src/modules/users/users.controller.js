@@ -19,13 +19,24 @@ async function listRoles(req, res, next) {
   }
 }
 
-async function createRole(req, res, next) {
-  try {
-    const data = await usersService.createRole(req.auth, req.body);
-    return created(res, data);
-  } catch (err) {
-    next(err);
-  }
+async function getNavigationCatalog(req, res, next) {
+  try { return ok(res, await usersService.getNavigationCatalog(req.auth)); } catch (err) { next(err); }
+}
+
+async function listNavigationGrants(req, res, next) {
+  try { return ok(res, await usersService.listNavigationGrants(req.auth)); } catch (err) { next(err); }
+}
+
+async function saveNavigationGrants(req, res, next) {
+  try { return ok(res, await usersService.saveNavigationGrants(req.auth, req.body.userId, req.body.grants)); } catch (err) { next(err); }
+}
+
+async function getHierarchy(req, res, next) {
+  try { return ok(res, await usersService.getHierarchy(req.auth)); } catch (err) { next(err); }
+}
+
+async function saveHierarchy(req, res, next) {
+  try { return ok(res, await usersService.saveHierarchy(req.auth, req.body.roleIds)); } catch (err) { next(err); }
 }
 
 async function createUser(req, res, next) {
@@ -46,10 +57,32 @@ async function updateStatus(req, res, next) {
   }
 }
 
+async function updateUser(req, res, next) {
+  try { return ok(res, await usersService.updateUser(req.auth, req.params.id, req.body)); } catch (err) { next(err); }
+}
+
+async function deleteUser(req, res, next) {
+  try { return ok(res, await usersService.deleteUser(req.auth, req.params.id)); } catch (err) { next(err); }
+}
+
+async function createRole(req, res, next) {
+  try { return created(res, await usersService.createRole(req.auth, req.body)); } catch (err) { next(err); }
+}
+async function deleteRole(req, res, next) {
+  try { return ok(res, await usersService.removeRole(req.auth, req.params.id)); } catch (err) { next(err); }
+}
 module.exports = {
   listUsers,
   listRoles,
-  createRole,
+  getNavigationCatalog,
+  listNavigationGrants,
+  saveNavigationGrants,
+  getHierarchy,
+  saveHierarchy,
   createUser,
-  updateStatus
+  updateStatus,
+  updateUser,
+  deleteUser,
+  createRole,
+  deleteRole,
 };

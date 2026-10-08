@@ -4,7 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import Loader from '../components/ui/Loader';
 
 export function ProtectedRoute({ allowedPanel }) {
-  const { isAuthenticated, isCheckingAuth, panel } = useAuth();
+  const { isAuthenticated, isCheckingAuth, panel, navigation, user } = useAuth();
   const location = useLocation();
 
   if (isCheckingAuth) {
@@ -18,6 +18,52 @@ export function ProtectedRoute({ allowedPanel }) {
   // If a specific panel is required, redirect unauthorized panels
   if (allowedPanel && panel !== allowedPanel) {
     return <Navigate to="/dashboard" replace />;
+  }
+
+  // Platform users only receive navigation entries for pages with view access.
+  // Keep the router in sync so restricted page components never make a batch of
+  // API calls that each return a separate 403 toast.
+  const isPlatformUser = panel === 'platform_user' || user?.type === 'platform';
+  const isSuperAdmin = panel === 'super_admin' || user?.role === 'super_admin';
+  if (isPlatformUser && !isSuperAdmin) {
+    const allowedPaths = (navigation || []).flatMap((item) => [
+      item.path,
+      ...(item.subItems || []).map((subItem) =>
+        typeof subItem === 'string' ? null : subItem.path
+      ),
+    ]).filter(Boolean);
+    const currentPath = location.pathname;
+    const hasPageAccess = allowedPaths.some((path) =>
+      currentPath === path || currentPath.startsWith(`${path}/`)
+    );
+
+    if (!hasPageAccess) {
+      const firstAllowedPath = allowedPaths[0];
+      if (firstAllowedPath && currentPath !== firstAllowedPath) {
+        return <Navigate to={firstAllowedPath} replace />;
+      }
+      if (firstAllowedPath) return null;
+
+      return (
+        <div role="status" style={{ padding: 32, textAlign: 'center' }}>
+          <h2>Access not assigned</h2>
+          <p>Contact your Super Admin to request access to a platform page.</p>
+        </div>
+      );
+    }
+  }
+
+  if (panel !== 'client_admin' && panel !== 'super_admin' && location.pathname.startsWith('/module/')) {
+    const current = `${location.pathname}${location.search}`;
+    const allowedPaths = (navigation || []).flatMap((item) =>
+      (item.subItems || []).map((subItem) => typeof subItem === 'string' ? null : subItem.path),
+    ).filter(Boolean);
+    const allowed = current === '/dashboard' || allowedPaths.some((path) => {
+      const [pathName, query] = path.split('?');
+      if (pathName !== location.pathname) return false;
+      return !query || `?${query}` === location.search;
+    });
+    if (!allowed) return <Navigate to="/dashboard" replace />;
   }
 
   return <Outlet />;

@@ -1,109 +1,323 @@
-import React, { useEffect, useState } from 'react';
-import { Pencil, Plus, X, Building2, Sliders, Shield, UserCheck, GitFork, Users, Eye, EyeOff } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pencil, Plus, Trash2, X, Eye, EyeOff, GitFork } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import axiosClient from '../../../api/axiosClient';
+import useAuthStore from '../../../store/useAuthStore';
+
+const ACTIONS = ['view', 'create', 'edit', 'delete'];
 
 const emptyForm = {
   name: '',
   email: '',
   password: '',
   role: 'employee',
+  userId: '',
+  reports_to_platform_user_id: '',
   reports_to_id: '',
   department_id: '',
   max_workload: 5,
   is_eligible_for_assignment: true,
+  selections: {},
 };
 
 export default function CreateUser() {
+  const panel = useAuthStore((state) => state.panel);
+  const authUser = useAuthStore((state) => state.user);
+  const navigation = useAuthStore((state) => state.navigation);
+  const isSuperAdmin = panel === 'super_admin' || authUser?.role === 'super_admin';
+  const canViewDepartments = navigation.some(
+    (menu) => menu.key === 'departments' && (menu.subItems || []).some((item) => item.key === 'all_departments')
+  );
+
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
   const [departments, setDepartments] = useState([]);
+  const [hierarchy, setHierarchy] = useState([]);
+  const [access, setAccess] = useState([]);
   const [form, setForm] = useState(emptyForm);
-  const [editing, setEditing] = useState(null);
+  const [expandedMenus, setExpandedMenus] = useState({});
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [permissionConfigTouched, setPermissionConfigTouched] = useState(false);
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
+
+  const visibleUsers = useMemo(() => {
+    return users.filter((user) => {
+      const roleCodes = [user.role, user.role_code, user.role_name]
+        .map((role) => String(role || '').toLowerCase().replace(/[^a-z]/g, ''));
+      return !roleCodes.includes('superadmin');
+    });
+  }, [users]);
+
+  const pageCount = Math.max(1, Math.ceil(visibleUsers.length / pageSize));
+  const pageUsers = visibleUsers.slice((page - 1) * pageSize, page * pageSize);
 
   const load = async () => {
     setLoading(true);
-    try {
-      const [usersRes, rolesRes, deptsRes] = await Promise.all([
-        axiosClient.get('/platform/users'),
-        axiosClient.get('/platform/roles'),
-        axiosClient.get('/platform/departments?includeInactive=false'),
-      ]);
-      setUsers(usersRes.data?.data || []);
-      setRoles(rolesRes.data?.data || []);
-      setDepartments(deptsRes.data?.data || []);
-    } catch (error) {
-      toast.error(error.response?.data?.error?.message || 'Unable to load platform users.');
-    } finally {
-      setLoading(false);
+    const requests = [
+      axiosClient.get('/platform/users'),
+      axiosClient.get('/platform/roles'),
+      axiosClient.get('/platform/access/catalog'),
+    ];
+    if (isSuperAdmin) {
+      requests.push(axiosClient.get('/platform/access'));
+      requests.push(axiosClient.get('/platform/departments?includeInactive=false'));
+    } else if (canViewDepartments) {
+      requests.push(axiosClient.get('/platform/departments?includeInactive=false'));
     }
+
+    const results = await Promise.allSettled(requests);
+    const failures = [];
+    const applyResult = (result, setter, fallbackMessage) => {
+      if (result.status === 'fulfilled') setter(result.value.data?.data || []);
+      else failures.push(result.reason.response?.data?.error?.message || fallbackMessage);
+    };
+
+    applyResult(results[0], setUsers, 'Unable to load platform users.');
+    applyResult(results[1], setRoles, 'Unable to load platform roles.');
+    applyResult(results[2], setHierarchy, 'Unable to load the access menu.');
+    if (isSuperAdmin) {
+      applyResult(results[3], setAccess, 'Unable to load saved access settings.');
+      applyResult(results[4], setDepartments, 'Unable to load departments.');
+    } else if (canViewDepartments) {
+      applyResult(results[3], setDepartments, 'Unable to load departments.');
+    }
+
+    const uniqueFailures = [...new Set(failures)];
+    if (uniqueFailures.length) toast.error(uniqueFailures.join('; '));
+    setLoading(false);
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+  }, [isSuperAdmin, canViewDepartments]);
 
-  const close = () => {
-    if (!saving) {
-      setOpen(false);
-      setEditing(null);
-      setForm(emptyForm);
-    }
+  useEffect(() => {
+    setPage((current) => Math.min(current, pageCount));
+  }, [pageCount]);
+
+  const grantsByUser = useMemo(() => {
+    return access.reduce((groups, grant) => {
+      (groups[grant.platform_user_id] ||= []).push(grant);
+      return groups;
+    }, {});
+  }, [access]);
+
+  const close = (force = false) => {
+    if (saving && !force) return;
+    setOpen(false);
+    setEditing(false);
+    setForm(emptyForm);
+    setShowPassword(false);
+    setExpandedMenus({});
+    setPermissionConfigTouched(false);
+  };
+
+  const startNew = () => {
+    setEditing(false);
+    const managerId = isSuperAdmin ? '' : authUser?.platform_user_id || '';
+    setForm({
+      ...emptyForm,
+      reports_to_platform_user_id: managerId,
+      reports_to_id: managerId,
+    });
+    setShowPassword(false);
+    setExpandedMenus({});
+    setPermissionConfigTouched(false);
+    setOpen(true);
   };
 
   const startEdit = (user) => {
-    setEditing(user);
-    const existingDept = Array.isArray(user.departments) && user.departments.length > 0 ? user.departments[0] : null;
+    const selections = {};
+    const expanded = {};
+    const userGrants = grantsByUser[user.platform_user_id] || [];
+    (userGrants.length ? userGrants : user.menu_access || []).forEach((grant) => {
+      const key = `${grant.menu_key}.${grant.submenu_key}`;
+      (selections[key] ||= []).push(grant.action_code);
+      expanded[grant.menu_key] = true;
+    });
+
+    const department = Array.isArray(user.departments)
+      ? user.departments.find((item) => item.is_active && item.department_is_active) || user.departments[0]
+      : null;
+
+    const managerId = user.reports_to_id || user.reports_to_platform_user_id || '';
+
+    setEditing(true);
     setForm({
       name: user.platform_user_name,
       email: user.platform_user_email,
       password: '',
       role: user.role,
-      reports_to_id: user.reports_to_id || '',
-      department_id: existingDept?.department_id || '',
-      max_workload: existingDept?.max_workload || 5,
-      is_eligible_for_assignment: existingDept ? existingDept.is_eligible !== false : true,
+      userId: user.platform_user_id,
+      reports_to_platform_user_id: managerId,
+      reports_to_id: managerId,
+      department_id: department?.department_id || '',
+      max_workload: department?.max_workload || 5,
+      is_eligible_for_assignment: department ? department.is_eligible !== false : true,
+      selections,
     });
+    setShowPassword(false);
+    setExpandedMenus(expanded);
+    setPermissionConfigTouched(false);
     setOpen(true);
+  };
+
+  const toggleMenu = (menu) => {
+    const isExpanded = !!expandedMenus[menu.key];
+    if (isExpanded) {
+      setPermissionConfigTouched(true);
+      setExpandedMenus((current) => ({ ...current, [menu.key]: false }));
+      setForm((current) => {
+        const selections = { ...current.selections };
+        menu.subItems.forEach((subItem) => delete selections[`${menu.key}.${subItem.key}`]);
+        return { ...current, selections };
+      });
+    } else {
+      setExpandedMenus((current) => ({ ...current, [menu.key]: true }));
+    }
+  };
+
+  const toggleSubmenu = (menu, subItem) => {
+    setPermissionConfigTouched(true);
+    const key = `${menu.key}.${subItem.key}`;
+    setForm((current) => {
+      const selections = { ...current.selections };
+      if (Object.hasOwn(selections, key)) delete selections[key];
+      else selections[key] = [...ACTIONS];
+      return { ...current, selections };
+    });
+  };
+
+  const toggleStandaloneMenu = (menu) => {
+    setPermissionConfigTouched(true);
+    const key = `${menu.key}.`;
+    setForm((current) => {
+      const selections = { ...current.selections };
+      if (Object.hasOwn(selections, key)) delete selections[key];
+      else selections[key] = [...ACTIONS];
+      return { ...current, selections };
+    });
+  };
+
+  const toggleStandaloneAction = (menu, action) => {
+    setPermissionConfigTouched(true);
+    const key = `${menu.key}.`;
+    setForm((current) => {
+      const selected = current.selections[key] || [];
+      const actions = selected.includes(action)
+        ? selected.filter((item) => item !== action)
+        : [...selected, action];
+      return { ...current, selections: { ...current.selections, [key]: actions } };
+    });
+  };
+
+  const toggleAction = (menu, subItem, action) => {
+    setPermissionConfigTouched(true);
+    const key = `${menu.key}.${subItem.key}`;
+    setForm((current) => {
+      const selected = current.selections[key] || [];
+      const actions = selected.includes(action)
+        ? selected.filter((item) => item !== action)
+        : [...selected, action];
+      return { ...current, selections: { ...current.selections, [key]: actions } };
+    });
   };
 
   const save = async (event) => {
     event.preventDefault();
-    if (!form.name.trim() || !form.email.trim() || !form.role || (!editing && form.password.length < 8)) {
-      return toast.error(editing ? 'Enter name, email and role.' : 'Password must be at least 8 characters.');
+    if (form.name.trim().length < 2 || !form.email.trim() || !form.role) {
+      return toast.error('Enter name, email and role.');
     }
-
-    const workloadNum = parseInt(form.max_workload, 10);
-    if (form.department_id && (isNaN(workloadNum) || workloadNum < 1 || workloadNum > 100)) {
+    if (!editing && form.password.length < 8) {
+      return toast.error('Password must be at least 8 characters.');
+    }
+    const workload = Number(form.max_workload);
+    if (form.department_id && (!Number.isInteger(workload) || workload < 1 || workload > 100)) {
       return toast.error('Workload capacity must be between 1 and 100.');
     }
 
-    setSaving(true);
+    const grants = Object.entries(form.selections).flatMap(([key, actions]) => {
+      const [menuKey, submenuKey] = key.split('.');
+      return actions.map((action) => ({ menuKey, submenuKey: submenuKey || null, action }));
+    });
+
+    const chosenManager = form.reports_to_id || form.reports_to_platform_user_id || null;
+
     const payload = {
-      ...form,
       name: form.name.trim(),
       email: form.email.trim().toLowerCase(),
-      reports_to_id: form.reports_to_id || null,
-      max_workload: workloadNum || 5,
+      role: form.role,
+      reports_to_id: chosenManager,
+      reports_to_platform_user_id: chosenManager,
+      department_id: form.department_id || null,
+      max_workload: form.department_id ? workload : 5,
+      is_eligible_for_assignment: form.is_eligible_for_assignment,
     };
+    if (form.password) payload.password = form.password;
 
-    if (!payload.department_id) {
-      delete payload.department_id;
-      delete payload.max_workload;
-      delete payload.is_eligible_for_assignment;
-    }
-
-    if (editing && !payload.password) delete payload.password;
-
+    setSaving(true);
+    let savedUserId = form.userId;
     try {
-      if (editing) await axiosClient.put('/platform/users/' + editing.platform_user_id, payload);
-      else await axiosClient.post('/platform/users', payload);
-      toast.success(editing ? 'User updated successfully.' : 'User created and configured successfully.');
-      close();
-      load();
+      if (!isSuperAdmin && permissionConfigTouched) {
+        await axiosClient.put('/platform/access', {
+          userId: form.userId || '00000000-0000-0000-0000-000000000000',
+          grants,
+        });
+      }
+
+      if (editing) {
+        await axiosClient.put(`/platform/users/${form.userId}`, payload);
+      } else {
+        const response = await axiosClient.post('/platform/users', payload);
+        const createdUser = response.data?.data || response.data;
+        savedUserId = createdUser.platform_user_id;
+      }
+
+      if (isSuperAdmin) {
+        try {
+          if (form.role === 'super_admin') {
+            await axiosClient.delete(`/platform/access/${savedUserId}`);
+          } else {
+            await axiosClient.put('/platform/access', { userId: savedUserId, grants });
+          }
+        } catch (accessError) {
+          const message = accessError.response?.data?.error?.message || 'Unable to save user access.';
+          toast.error(
+            editing
+              ? `User details were saved, but access was not updated: ${message}`
+              : `User was created, but access was not saved: ${message}`
+          );
+          close(true);
+          await load();
+          return;
+        }
+      }
+
+      toast.success(
+        !isSuperAdmin
+          ? editing
+            ? 'User updated successfully.'
+            : 'User created. Ask a Super Admin to assign menu access.'
+          : form.role === 'super_admin'
+          ? editing
+            ? 'Super Admin updated successfully.'
+            : 'Super Admin created successfully.'
+          : grants.length
+          ? editing
+            ? 'User and access updated successfully.'
+            : 'User created with access successfully.'
+          : editing
+          ? 'User saved with no menu access.'
+          : 'User created with no menu access.'
+      );
+      close(true);
+      await load();
     } catch (error) {
       toast.error(error.response?.data?.error?.message || 'Unable to save user.');
     } finally {
@@ -114,26 +328,47 @@ export default function CreateUser() {
   const toggleStatus = async (user) => {
     const status = user.platform_user_status === 'active' ? 'inactive' : 'active';
     try {
-      await axiosClient.patch('/platform/users/' + user.platform_user_id + '/status', { status });
-      toast.success('User is now ' + status + '.');
-      load();
+      await axiosClient.patch(`/platform/users/${user.platform_user_id}/status`, { status });
+      toast.success(`User is now ${status}.`);
+      await load();
     } catch (error) {
       toast.error(error.response?.data?.error?.message || 'Unable to update user status.');
     }
   };
 
+  const removeAccess = async (user) => {
+    if (!window.confirm(`Remove all menu access for ${user.platform_user_name}?`)) return;
+    try {
+      await axiosClient.delete(`/platform/access/${user.platform_user_id}`);
+      toast.success('User access removed.');
+      await load();
+    } catch (error) {
+      toast.error(error.response?.data?.error?.message || 'Unable to remove user access.');
+    }
+  };
+
+  const labelFor = (menuKey, submenuKey) => {
+    if (!submenuKey) return hierarchy.find((menu) => menu.key === menuKey)?.label || menuKey;
+    return (
+      hierarchy
+        .find((menu) => menu.key === menuKey)
+        ?.subItems.find((subItem) => subItem.key === submenuKey)?.label || submenuKey
+    );
+  };
+
   return (
-    <div style={{ maxWidth: 1200, margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+    <div style={{ maxWidth: 1440, margin: '0 auto' }}>
+      {/* Top Header */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, gap: 16 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, color: '#0f172a' }}>Platform Users</h1>
           <p className="muted" style={{ margin: '4px 0 0', fontSize: 13.5, color: '#64748b' }}>
-            Manage Super Admin platform users, portal roles, and department ticket assignments.
+            Manage Super Admin platform users, portal roles, reporting hierarchy, and menu action access.
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <Link
-            to="/platform/users/hierarchy"
+            to="/platform/hierarchy"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -148,12 +383,12 @@ export default function CreateUser() {
               fontWeight: 600,
             }}
           >
-            <GitFork size={16} color="#2563eb" />
+            <GitFork size={16} color="#f26b38" />
             <span>Organization Hierarchy</span>
           </Link>
           <button
             className="primary"
-            onClick={() => { setEditing(null); setForm(emptyForm); setOpen(true); }}
+            onClick={startNew}
             style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
             <Plus size={17} /> Add User
@@ -161,110 +396,66 @@ export default function CreateUser() {
         </div>
       </div>
 
+      {/* Users Table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden', border: '1px solid #e2e8f0', borderRadius: 12 }}>
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1180 }}>
             <thead>
-              <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', fontSize: 12, textTransform: 'uppercase', color: '#64748b', letterSpacing: '0.05em' }}>
-                <th style={{ padding: '14px 18px' }}>User</th>
+              <tr style={{ textAlign: 'left', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', fontSize: 12, textTransform: 'uppercase', color: '#64748b', letterSpacing: '0.05em' }}>
+                <th style={{ padding: 14 }}>Name</th>
                 <th>Email</th>
-                <th>Portal Role</th>
-                <th>Reports To</th>
-                <th>Department Assignment</th>
+                <th>Role</th>
                 <th>Status</th>
-                <th>Created</th>
-                <th style={{ padding: '14px 18px', textAlign: 'right' }}>Actions</th>
+                <th>Department Assignment</th>
+                <th>Reports To</th>
+                <th>Menu and Submenu Access</th>
+                <th style={{ padding: 14, textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="8" className="muted" style={{ padding: 36, textAlign: 'center', color: '#94a3b8' }}>
+                  <td colSpan={8} className="muted" style={{ padding: 36, textAlign: 'center', color: '#94a3b8' }}>
                     Loading platform users...
                   </td>
                 </tr>
-              ) : users.length ? (
-                users.map((user) => {
+              ) : visibleUsers.length ? (
+                pageUsers.map((user) => {
+                  const grants = grantsByUser[user.platform_user_id] || user.menu_access || [];
+                  const group = grants.reduce((items, grant) => {
+                    const key = `${grant.menu_key}.${grant.submenu_key || ''}`;
+                    (items[key] ||= {
+                      menu: grant.menu_label || hierarchy.find((item) => item.key === grant.menu_key)?.label || grant.menu_key,
+                      submenu: grant.submenu_label || labelFor(grant.menu_key, grant.submenu_key),
+                      actions: [],
+                    }).actions.push(grant.action_code);
+                    return items;
+                  }, {});
+
                   const userDepts = Array.isArray(user.departments) ? user.departments : [];
+                  const activeDept = userDepts.find((d) => d.is_active !== false);
+
                   return (
                     <tr key={user.platform_user_id} style={{ borderTop: '1px solid #f1f5f9', fontSize: 13.5 }}>
-                      <td style={{ padding: '14px 18px', fontWeight: 600, color: '#0f172a' }}>
-                        {user.platform_user_name}
-                      </td>
+                      <td style={{ padding: 14, fontWeight: 600, color: '#0f172a' }}>{user.platform_user_name}</td>
                       <td style={{ color: '#475569' }}>{user.platform_user_email}</td>
                       <td>
-                        <span style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          padding: '3px 8px',
-                          borderRadius: 6,
-                          fontSize: 12,
-                          fontWeight: 600,
-                          background: user.role === 'super_admin' ? '#fdf2f8' : '#f1f5f9',
-                          color: user.role === 'super_admin' ? '#be185d' : '#334155',
-                          border: user.role === 'super_admin' ? '1px solid #fbcfe8' : '1px solid #e2e8f0',
-                        }}>
-                          {user.role_name || user.role}
-                        </span>
-                      </td>
-                      <td>
-                        {user.reports_to_name ? (
-                          <span style={{
+                        <span
+                          style={{
                             display: 'inline-flex',
                             alignItems: 'center',
-                            gap: 5,
+                            gap: 4,
                             padding: '3px 8px',
                             borderRadius: 6,
                             fontSize: 12,
                             fontWeight: 600,
-                            background: '#f8fafc',
-                            color: '#334155',
-                            border: '1px solid #e2e8f0',
-                          }}>
-                            <UserCheck size={12} color="#2563eb" />
-                            <span>{user.reports_to_name}</span>
-                          </span>
-                        ) : (
-                          <span style={{ color: '#94a3b8', fontSize: 12, fontStyle: 'italic' }}>
-                            Top Level
-                          </span>
-                        )}
-                      </td>
-                      <td>
-                        {userDepts.length > 0 ? (
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                            {userDepts.map((d) => (
-                              <span
-                                key={d.department_id}
-                                title={`Max Workload: ${d.max_workload} tickets | Automatic Assignment: ${d.is_eligible ? 'Enabled' : 'Disabled'}`}
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: 5,
-                                  fontSize: 12,
-                                  fontWeight: 600,
-                                  padding: '3px 9px',
-                                  borderRadius: 6,
-                                  background: '#eff6ff',
-                                  color: '#1d4ed8',
-                                  border: '1px solid #bfdbfe',
-                                }}
-                              >
-                                <Building2 size={11} />
-                                <span>{d.department_name}</span>
-                                <span style={{ color: '#60a5fa', fontWeight: 500, fontSize: 11 }}>
-                                  ({d.max_workload} cap)
-                                </span>
-                                {d.is_eligible && (
-                                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#22c55e' }} title="Eligible for automatic ticket assignment" />
-                                )}
-                              </span>
-                            ))}
-                          </div>
-                        ) : (
-                          <span style={{ color: '#94a3b8', fontSize: 12.5 }}>Unassigned</span>
-                        )}
+                            background: user.role === 'super_admin' ? '#fdf2f8' : '#f1f5f9',
+                            color: user.role === 'super_admin' ? '#be185d' : '#334155',
+                            border: user.role === 'super_admin' ? '1px solid #fbcfe8' : '1px solid #e2e8f0',
+                          }}
+                        >
+                          {user.role_name || user.role}
+                        </span>
                       </td>
                       <td>
                         <button
@@ -272,37 +463,78 @@ export default function CreateUser() {
                           onClick={() => toggleStatus(user)}
                           style={{
                             border: 'none',
-                            background: user.platform_user_status === 'active' ? '#dcfce7' : '#f1f5f9',
-                            color: user.platform_user_status === 'active' ? '#15803d' : '#64748b',
-                            padding: '3px 9px',
-                            borderRadius: 12,
-                            fontWeight: 700,
-                            fontSize: 12,
+                            background: 'transparent',
                             cursor: 'pointer',
+                            color: user.platform_user_status === 'active' ? '#15803d' : '#6b7280',
+                            fontWeight: 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
                           }}
                         >
+                          <span
+                            style={{
+                              width: 7,
+                              height: 7,
+                              borderRadius: '50%',
+                              background: user.platform_user_status === 'active' ? '#16a34a' : '#9ca3af',
+                            }}
+                          />
                           {user.platform_user_status === 'active' ? 'Active' : 'Inactive'}
                         </button>
                       </td>
-                      <td style={{ color: '#64748b', fontSize: 12.5 }}>
-                        {user.created_at ? new Date(user.created_at).toLocaleDateString() : '—'}
+                      <td>
+                        {activeDept ? (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span style={{ fontWeight: 600, color: '#0f172a' }}>{activeDept.department_name}</span>
+                            <span style={{ fontSize: 11, padding: '2px 6px', borderRadius: 4, background: '#f1f5f9', color: '#64748b' }}>
+                              Cap: {activeDept.max_workload || 5}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="muted" style={{ fontSize: 12 }}>Unassigned</span>
+                        )}
                       </td>
-                      <td style={{ padding: '14px 18px', textAlign: 'right' }}>
+                      <td>
+                        {user.reports_to_name ? (
+                          <span style={{ color: '#0f172a', fontWeight: 500 }}>{user.reports_to_name}</span>
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
+                      </td>
+                      <td style={{ padding: 10, maxWidth: 300 }}>
+                        {Object.values(group).length ? (
+                          Object.values(group).map((item, index) => (
+                            <div key={index} style={{ marginBottom: 4, fontSize: 12 }}>
+                              <strong>
+                                {item.menu}
+                                {item.submenu ? ` / ${item.submenu}` : ''}
+                              </strong>
+                              : {item.actions.map((action) => action[0].toUpperCase() + action.slice(1)).join(', ')}
+                            </div>
+                          ))
+                        ) : (
+                          <span className="muted" style={{ fontSize: 12 }}>No access assigned</span>
+                        )}
+                      </td>
+                      <td style={{ padding: 14, whiteSpace: 'nowrap', textAlign: 'right' }}>
                         <button
                           type="button"
                           title="Edit user"
-                          aria-label={'Edit ' + user.platform_user_name}
+                          aria-label={`Edit ${user.platform_user_name}`}
                           onClick={() => startEdit(user)}
-                          style={{
-                            padding: '6px 8px',
-                            borderRadius: 6,
-                            border: '1px solid #cbd5e1',
-                            background: '#ffffff',
-                            color: '#475569',
-                            cursor: 'pointer',
-                          }}
+                          style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#334155' }}
                         >
-                          <Pencil size={15} />
+                          <Pencil size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          title="Remove all menu access"
+                          aria-label={`Remove access for ${user.platform_user_name}`}
+                          onClick={() => removeAccess(user)}
+                          style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#dc2626', marginLeft: 10 }}
+                        >
+                          <Trash2 size={16} />
                         </button>
                       </td>
                     </tr>
@@ -310,122 +542,186 @@ export default function CreateUser() {
                 })
               ) : (
                 <tr>
-                  <td colSpan="7" className="muted" style={{ padding: 36, textAlign: 'center' }}>
-                    No platform users found.
+                  <td colSpan={8} className="muted" style={{ padding: 28, textAlign: 'center' }}>
+                    No platform users yet.
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
+
+        {/* Pagination Bar */}
+        {!loading && (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'flex-end',
+              alignItems: 'center',
+              gap: 6,
+              padding: '12px 16px',
+              borderTop: '1px solid #e2e8f0',
+              background: '#f8fafc',
+            }}
+          >
+            <span className="muted" style={{ marginRight: 8, fontSize: 13 }}>
+              Page {page} of {pageCount} ({visibleUsers.length} total)
+            </span>
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              style={{
+                padding: '5px 12px',
+                borderRadius: 6,
+                border: '1px solid #cbd5e1',
+                background: '#ffffff',
+                cursor: page <= 1 ? 'not-allowed' : 'pointer',
+                opacity: page <= 1 ? 0.5 : 1,
+                fontSize: 13,
+              }}
+            >
+              Previous
+            </button>
+            {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => (
+              <button
+                key={number}
+                type="button"
+                aria-current={page === number ? 'page' : undefined}
+                onClick={() => setPage(number)}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: 6,
+                  border: page === number ? '1px solid #f26b38' : '1px solid #cbd5e1',
+                  background: page === number ? '#fff7ed' : '#ffffff',
+                  fontWeight: page === number ? 700 : 500,
+                  color: page === number ? '#f26b38' : '#334155',
+                  cursor: 'pointer',
+                  fontSize: 13,
+                }}
+              >
+                {number}
+              </button>
+            ))}
+            <button
+              type="button"
+              disabled={page >= pageCount}
+              onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
+              style={{
+                padding: '5px 12px',
+                borderRadius: 6,
+                border: '1px solid #cbd5e1',
+                background: '#ffffff',
+                cursor: page >= pageCount ? 'not-allowed' : 'pointer',
+                opacity: page >= pageCount ? 0.5 : 1,
+                fontSize: 13,
+              }}
+            >
+              Next
+            </button>
+          </div>
+        )}
       </div>
 
+      {/* Modal Dialog */}
       {open && (
         <div
           role="presentation"
-          onMouseDown={(e) => e.target === e.currentTarget && close()}
+          onMouseDown={(event) => event.target === event.currentTarget && close()}
           style={{
             position: 'fixed',
             inset: 0,
-            zIndex: 40,
+            zIndex: 50,
             display: 'grid',
             placeItems: 'center',
             padding: 20,
-            background: 'rgba(13,18,28,.6)',
-            backdropFilter: 'blur(3px)',
+            background: 'rgba(13, 18, 28, 0.55)',
+            backdropFilter: 'blur(2px)',
           }}
         >
           <form
             onSubmit={save}
             className="card"
             style={{
-              width: 'min(100%, 560px)',
+              width: 'min(100%, 900px)',
+              maxHeight: '92vh',
+              overflowY: 'auto',
               padding: 28,
-              borderRadius: 14,
               background: '#ffffff',
-              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1)',
+              borderRadius: 14,
+              boxShadow: '0 20px 40px rgba(0, 0, 0, 0.15)',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #f1f5f9', paddingBottom: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: 16 }}>
               <div>
                 <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#0f172a' }}>
-                  {editing ? 'Edit Platform User' : 'Add Platform User'}
+                  {editing ? 'Edit User and Access' : 'Add Platform User'}
                 </h2>
-                <p style={{ margin: '3px 0 0', fontSize: 13, color: '#64748b' }}>
-                  Configure user credentials, portal role, and department assignment settings.
+                <p className="muted" style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
+                  Set account details, reporting structure, department ticket routing, and module permissions.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={close}
+                onClick={() => close()}
+                aria-label="Close"
                 style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748b' }}
               >
                 <X size={20} />
               </button>
             </div>
 
-            <div style={{ display: 'grid', gap: 14, marginTop: 18 }}>
-              <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600, color: '#334155' }}>
+            {/* Account Details */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14, marginTop: 20 }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
                 Full Name
                 <input
                   required
-                  placeholder="e.g. Alex Morgan"
+                  minLength={2}
                   value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  style={{ height: 38, borderRadius: 8, border: '1px solid #cbd5e1', padding: '0 12px', fontSize: 13.5 }}
+                  onChange={(event) => setForm({ ...form, name: event.target.value })}
+                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5 }}
                 />
               </label>
 
-              <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600, color: '#334155' }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
                 Email Address
                 <input
                   required
                   type="email"
-                  placeholder="name@crmplatform.com"
                   value={form.email}
-                  onChange={(e) => setForm({ ...form, email: e.target.value })}
-                  style={{ height: 38, borderRadius: 8, border: '1px solid #cbd5e1', padding: '0 12px', fontSize: 13.5 }}
+                  onChange={(event) => setForm({ ...form, email: event.target.value })}
+                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5 }}
                 />
               </label>
 
-              <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600, color: '#334155' }}>
-                {editing ? 'New Password (leave blank to keep current)' : 'Password (min. 8 characters)'}
-                <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                {editing ? 'New Password (leave blank to keep current)' : 'Password'}
+                <div style={{ position: 'relative' }}>
                   <input
                     required={!editing}
-                    minLength="8"
+                    minLength={8}
                     type={showPassword ? 'text' : 'password'}
-                    placeholder={editing ? '••••••••' : 'Enter strong password'}
                     value={form.password}
-                    onChange={(e) => setForm({ ...form, password: e.target.value })}
-                    style={{ height: 38, width: '100%', borderRadius: 8, border: '1px solid #cbd5e1', padding: '0 38px 0 12px', fontSize: 13.5 }}
+                    onChange={(event) => setForm({ ...form, password: event.target.value })}
+                    style={{ width: '100%', padding: '8px 36px 8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, boxSizing: 'border-box' }}
                   />
                   <button
                     type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    style={{
-                      position: 'absolute',
-                      right: 10,
-                      border: 'none',
-                      background: 'transparent',
-                      color: '#64748b',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                    }}
-                    title={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword((p) => !p)}
+                    style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'transparent', cursor: 'pointer', color: '#94a3b8' }}
                   >
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </label>
 
-              <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600, color: '#334155' }}>
-                Platform Portal Role
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                Platform Role
                 <select
                   value={form.role}
-                  onChange={(e) => setForm({ ...form, role: e.target.value })}
-                  style={{ height: 38, borderRadius: 8, border: '1px solid #cbd5e1', padding: '0 12px', fontSize: 13.5, background: '#ffffff' }}
+                  onChange={(event) => setForm({ ...form, role: event.target.value })}
+                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, background: '#ffffff' }}
                 >
                   {roles.map((role) => (
                     <option key={role.role_code} value={role.role_code}>
@@ -435,111 +731,181 @@ export default function CreateUser() {
                 </select>
               </label>
 
-              <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600, color: '#334155' }}>
-                Reports To (Reporting Manager)
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                Reports To (Direct Manager)
                 <select
-                  value={form.reports_to_id || ''}
-                  onChange={(e) => setForm({ ...form, reports_to_id: e.target.value })}
-                  style={{ height: 38, borderRadius: 8, border: '1px solid #cbd5e1', padding: '0 12px', fontSize: 13.5, background: '#ffffff' }}
+                  value={form.reports_to_id || form.reports_to_platform_user_id}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      reports_to_id: event.target.value,
+                      reports_to_platform_user_id: event.target.value,
+                    })
+                  }
+                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, background: '#ffffff' }}
                 >
-                  <option value="">— None (Top-Level Executive / No Direct Manager) —</option>
+                  <option value="">— Super Admin (Platform Root Executive) —</option>
                   {users
-                    .filter((u) => !editing || u.platform_user_id !== editing.platform_user_id)
-                    .map((u) => (
-                      <option key={u.platform_user_id} value={u.platform_user_id}>
-                        {u.platform_user_name} ({u.role_name || u.role})
+                    .filter((user) => user.platform_user_id !== form.userId && user.role !== 'super_admin')
+                    .map((user) => (
+                      <option key={user.platform_user_id} value={user.platform_user_id}>
+                        {user.platform_user_name} ({user.role_name || user.role})
                       </option>
                     ))}
                 </select>
-                <span style={{ fontSize: 11.5, color: '#94a3b8', fontWeight: 400 }}>
-                  Defines the company hierarchy tree and reporting line.
-                </span>
               </label>
-
-              {/* Department Assignment Section */}
-              <div style={{
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                borderRadius: 10,
-                padding: '14px 16px',
-                marginTop: 4,
-                display: 'grid',
-                gap: 12,
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#1e293b', fontWeight: 700, fontSize: 13.5 }}>
-                  <Building2 size={16} color="#f26b38" />
-                  <span>Department Assignment</span>
-                </div>
-
-                {form.role === 'super_admin' ? (
-                  <div style={{ fontSize: '13px', color: '#64748b', fontStyle: 'italic', padding: '4px 0' }}>
-                    Super Admins possess root platform privileges and are not assigned to operational ticket queues.
-                  </div>
-                ) : (
-                  <>
-                    <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600, color: '#475569' }}>
-                      Assign to Department
-                      <select
-                        value={form.department_id}
-                        onChange={(e) => setForm({ ...form, department_id: e.target.value })}
-                        style={{ height: 38, borderRadius: 8, border: '1px solid #cbd5e1', padding: '0 12px', fontSize: 13.5, background: '#ffffff' }}
-                      >
-                        <option value="">— None (Do not assign to ticket queue) —</option>
-                        {departments.map((dept) => (
-                          <option key={dept.department_id} value={dept.department_id}>
-                            {dept.department_name} ({dept.department_code})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    {form.department_id && (
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, paddingTop: 6 }}>
-                        <label style={{ display: 'grid', gap: 4, fontSize: 12.5, fontWeight: 600, color: '#475569' }}>
-                          Max Workload Capacity
-                          <input
-                            type="number"
-                            min="1"
-                            max="100"
-                            value={form.max_workload}
-                            onChange={(e) => setForm({ ...form, max_workload: e.target.value })}
-                            style={{ height: 36, borderRadius: 8, border: '1px solid #cbd5e1', padding: '0 10px', fontSize: 13.5 }}
-                          />
-                          <span style={{ fontSize: 11, color: '#94a3b8', fontWeight: 400 }}>
-                            Active open tickets limit
-                          </span>
-                        </label>
-
-                        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600, color: '#475569', marginTop: 18, cursor: 'pointer' }}>
-                          <input
-                            type="checkbox"
-                            checked={form.is_eligible_for_assignment}
-                            onChange={(e) => setForm({ ...form, is_eligible_for_assignment: e.target.checked })}
-                            style={{ width: 16, height: 16, cursor: 'pointer', accentColor: '#2563eb' }}
-                          />
-                          <span>Eligible for automatic ticket assignment</span>
-                        </label>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 22, borderTop: '1px solid #f1f5f9', paddingTop: 16 }}>
+            {/* Department Ticket Assignment */}
+            <fieldset style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, marginTop: 22, background: '#f8fafc' }}>
+              <legend style={{ padding: '0 8px', fontWeight: 700, fontSize: 13.5, color: '#0f172a' }}>
+                Department Ticket Routing
+              </legend>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                Assign to Department
+                <select
+                  value={form.department_id}
+                  onChange={(event) => setForm({ ...form, department_id: event.target.value })}
+                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, background: '#ffffff' }}
+                >
+                  <option value="">Unassigned (no ticket routing)</option>
+                  {departments.length === 0 && (
+                    <option disabled>
+                      {isSuperAdmin
+                        ? 'No active departments available'
+                        : 'Department list unavailable with your current access'}
+                    </option>
+                  )}
+                  {departments.map((dept) => (
+                    <option key={dept.department_id} value={dept.department_id}>
+                      {dept.department_name} ({dept.department_code})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {form.department_id && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginTop: 14 }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                    Maximum open tickets
+                    <input
+                      type="number"
+                      min="1"
+                      max="100"
+                      value={form.max_workload}
+                      onChange={(event) => setForm({ ...form, max_workload: event.target.value })}
+                      style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5 }}
+                    />
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, marginTop: 24, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={form.is_eligible_for_assignment}
+                      onChange={(event) =>
+                        setForm({ ...form, is_eligible_for_assignment: event.target.checked })
+                      }
+                      style={{ width: 16, height: 16 }}
+                    />
+                    Eligible for automatic ticket assignment
+                  </label>
+                </div>
+              )}
+            </fieldset>
+
+            {/* Menu and Submenu Permissions */}
+            {form.role === 'super_admin' ? (
+              <p className="muted" style={{ marginTop: 20, fontSize: 13, color: '#64748b' }}>
+                Super Admin users have full platform access and do not use individual menu grants.
+              </p>
+            ) : (
+              <fieldset style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, marginTop: 22, background: '#ffffff' }}>
+                <legend style={{ padding: '0 8px', fontWeight: 700, fontSize: 13.5, color: '#0f172a' }}>
+                  Menu and Submenu Permissions
+                </legend>
+                {hierarchy.map((menu) => {
+                  const standalone = !menu.subItems?.length;
+                  const standaloneKey = `${menu.key}.`;
+                  const standaloneSelected = Object.hasOwn(form.selections, standaloneKey);
+                  return (
+                    <div key={menu.key} style={{ padding: '10px 0', borderBottom: '1px solid #f1f5f9' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontWeight: 700, fontSize: 13.5, cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={standalone ? standaloneSelected : !!expandedMenus[menu.key]}
+                          onChange={() => (standalone ? toggleStandaloneMenu(menu) : toggleMenu(menu))}
+                          style={{ width: 16, height: 16 }}
+                        />
+                        {menu.label}
+                      </label>
+                      {standalone && standaloneSelected && (
+                        <div style={{ margin: '10px 0 0 24px', display: 'flex', flexWrap: 'wrap', gap: '8px 18px' }}>
+                          {(menu.actions || ACTIONS).map((action) => (
+                            <label key={action} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textTransform: 'capitalize', fontSize: 13, cursor: 'pointer' }}>
+                              <input
+                                type="checkbox"
+                                checked={(form.selections[standaloneKey] || []).includes(action)}
+                                onChange={() => toggleStandaloneAction(menu, action)}
+                              />
+                              {action}
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                      {!standalone && expandedMenus[menu.key] && (
+                        <div style={{ margin: '10px 0 0 24px', display: 'grid', gap: 12 }}>
+                          {menu.subItems.map((subItem) => {
+                            const key = `${menu.key}.${subItem.key}`;
+                            const selected = Object.hasOwn(form.selections, key);
+                            return (
+                              <div key={subItem.key} style={{ padding: '8px 0 0 12px', borderLeft: '2px solid #e2e8f0' }}>
+                                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>
+                                  <input
+                                    type="checkbox"
+                                    checked={selected}
+                                    onChange={() => toggleSubmenu(menu, subItem)}
+                                  />
+                                  {subItem.label}
+                                </label>
+                                {selected && (
+                                  <div style={{ margin: '8px 0 0 24px', display: 'flex', flexWrap: 'wrap', gap: '8px 18px' }}>
+                                    {ACTIONS.map((action) => (
+                                      <label key={action} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textTransform: 'capitalize', fontSize: 12.5, cursor: 'pointer' }}>
+                                        <input
+                                          type="checkbox"
+                                          checked={(form.selections[key] || []).includes(action)}
+                                          onChange={() => toggleAction(menu, subItem, action)}
+                                        />
+                                        {action}
+                                      </label>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </fieldset>
+            )}
+
+            {/* Modal Actions */}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 24, borderTop: '1px solid #e2e8f0', paddingTop: 16 }}>
               <button
                 type="button"
-                onClick={close}
-                style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#ffffff', cursor: 'pointer', fontSize: 13.5, fontWeight: 600 }}
+                onClick={() => close()}
+                style={{ padding: '8px 18px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#ffffff', cursor: 'pointer', fontSize: 13.5, fontWeight: 600 }}
               >
                 Cancel
               </button>
               <button
                 className="primary"
                 disabled={saving}
-                style={{ padding: '8px 20px', borderRadius: 8, cursor: 'pointer', fontSize: 13.5, fontWeight: 600 }}
+                style={{ padding: '8px 20px', borderRadius: 8, cursor: saving ? 'not-allowed' : 'pointer', fontSize: 13.5, fontWeight: 600 }}
               >
-                {saving ? 'Saving...' : editing ? 'Update User' : 'Create User'}
+                {saving ? 'Saving...' : editing ? 'Save User and Access' : 'Create User and Save Access'}
               </button>
             </div>
           </form>

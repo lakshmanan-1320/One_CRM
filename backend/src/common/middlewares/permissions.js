@@ -12,19 +12,30 @@ function requirePermission(permissionCode) {
       });
     }
     try {
-      const r = await pool.query(
+      const moduleKey = permissionCode.split('.')[0];
+      const action = permissionCode.split('.')[1];
+      const menuKeys = moduleKey === 'activities'
+        ? ['activities', 'tasks', 'calls', 'meetings']
+        : [moduleKey];
+      const access = await pool.query(
+        `SELECT 1 FROM client_user_navigation_permissions
+         WHERE user_id = $1 AND menu_key = ANY($2::text[]) AND action_code = $3 LIMIT 1`,
+        [req.auth.userId, menuKeys, action]
+      );
+      if (!access.rowCount) {
+        return res.status(403).json({
+          success: false,
+          error: { code: 'MENU_ACCESS_DENIED', message: `Missing ${action} access for ${moduleKey}` }
+        });
+      }
+      const rolePermission = await pool.query(
         `SELECT rp.scope FROM role_permissions rp
          JOIN permissions p ON p.permission_id = rp.permission_id
          WHERE rp.role_id = $1 AND p.permission_code = $2 LIMIT 1`,
         [req.auth.roleId, permissionCode]
       );
-      if (!r.rowCount) {
-        return res.status(403).json({
-          success: false,
-          error: { code: 'PERMISSION_DENIED', message: `Missing permission: ${permissionCode}` }
-        });
-      }
-      req.permission = { code: permissionCode, scope: r.rows[0].scope };
+      const fallbackScope = req.auth.panel === 'manager' ? 'team' : 'own';
+      req.permission = { code: permissionCode, scope: rolePermission.rows[0]?.scope || fallbackScope };
       next();
     } catch (e) {
       next(e);
@@ -124,14 +135,45 @@ function requirePlatformNavigationPermission(menuKeyOrArray, submenuKey, action)
         [req.auth.platformUserId, menuKeyOrArray, submenuKey, action]
       );
       if (result.rowCount) return next();
+      const permissionLabels = {
+        create_user: 'Add Users',
+        all_departments: 'All Departments',
+        all_tickets: 'All Tickets',
+        ticket_categories: 'Ticket Categories',
+      };
+      const label = permissionLabels[submenuKey] || String(submenuKey || menuKey)
+        .split('_')
+        .filter(Boolean)
+        .map((part) => part[0].toUpperCase() + part.slice(1))
+        .join(' ');
       return res.status(403).json({
         success: false,
-        error: { code: 'PERMISSION_DENIED', message: `Missing ${action} access for ${submenuKey}` },
+        error: {
+          code: 'PERMISSION_DENIED',
+          message: `You don't have ${action} access for ${label}.`,
+        },
       });
     } catch (error) {
       next(error);
     }
   };
 }
-module.exports = { requirePermission, requirePlatformRoutePermission, requirePlatformNavigationPermission, visibleOwnerSql };
+function requireTenantNavigationPermission(menuKey, submenuKey, action) {
+  const allowedActions = Array.isArray(action) ? action : [action];
+  const allowedSubmenus = Array.isArray(submenuKey) ? submenuKey : [submenuKey];
+  return async (req, res, next) => {
+    if (req.auth?.type !== 'tenant') return res.status(403).json({ success: false, error: { code: 'TENANT_ACCESS_REQUIRED', message: 'Tenant access is required' } });
+    if (req.auth.panel === 'client_admin') return next();
+    try {
+      const result = await req.tenantPool.query(
+        `SELECT 1 FROM client_user_navigation_permissions
+         WHERE user_id = $1 AND menu_key = $2 AND submenu_key = ANY($3::text[]) AND action_code = ANY($4::text[]) LIMIT 1`,
+        [req.auth.userId, menuKey, allowedSubmenus, allowedActions]
+      );
+      if (result.rowCount) return next();
+      return res.status(403).json({ success: false, error: { code: 'MENU_ACCESS_DENIED', message: `Missing access for ${submenuKey}` } });
+    } catch (error) { next(error); }
+  };
+}
+module.exports = { requirePermission, requirePlatformRoutePermission, requirePlatformNavigationPermission, requireTenantNavigationPermission, visibleOwnerSql };
 

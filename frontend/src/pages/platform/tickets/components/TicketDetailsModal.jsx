@@ -39,6 +39,7 @@ export default function TicketDetailsModal({
   activeTicket,
   isLoadingTicket,
   isSuperAdmin,
+  showAdminActions = true,
 
   // Status & Conversation props
   onUpdateStatus,
@@ -320,7 +321,7 @@ export default function TicketDetailsModal({
             )}
 
             {/* RESOLVED -> Close Ticket (Super Admin) */}
-            {activeTicket?.status === 'RESOLVED' && isSuperAdmin && onUpdateStatus && (
+            {activeTicket?.status === 'RESOLVED' && showAdminActions && onUpdateStatus && (
               <button
                 type="button"
                 id="btn-status-close-ticket"
@@ -479,11 +480,12 @@ export default function TicketDetailsModal({
               )}
 
               {/* Needs Review / Classification Card */}
-              {isSuperAdmin && (activeTicket.needs_triage || isEditingClassification) && (
+              {showAdminActions && (activeTicket.needs_triage || isEditingClassification) && (
                 <div style={{ marginBottom: '4px' }}>
                   <TicketClassification
                     activeTicket={activeTicket}
                     isSuperAdmin={isSuperAdmin}
+                    showAdminActions={showAdminActions}
                     isEditingClassification={isEditingClassification}
                     setIsEditingClassification={setIsEditingClassification}
                     classifyCategoryId={classifyCategoryId}
@@ -708,7 +710,7 @@ export default function TicketDetailsModal({
                   <span style={{ fontSize: '11px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                     Classification
                   </span>
-                  {isSuperAdmin && !activeTicket.needs_triage && (
+                  {showAdminActions && !activeTicket.needs_triage && (
                     <button
                       type="button"
                       id="btn-toggle-reclassify"
@@ -782,7 +784,7 @@ export default function TicketDetailsModal({
                   <span style={{ fontSize: '11px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                     Assigned Agent
                   </span>
-                  {isSuperAdmin && !activeTicket.needs_triage && (
+                  {showAdminActions && !activeTicket.needs_triage && (
                     <button
                       type="button"
                       id="btn-open-assign-modal"
@@ -864,7 +866,7 @@ export default function TicketDetailsModal({
                     <div style={{ fontSize: '12px', color: '#b45309', background: '#fffbeb', padding: '10px 12px', borderRadius: '8px', border: '1px solid #fef3c7', marginBottom: '10px' }}>
                       Currently unassigned (no available agent with capacity).
                     </div>
-                    {isSuperAdmin && (
+                    {showAdminActions && (
                       <button
                         type="button"
                         id="btn-retry-auto-assign"

@@ -244,11 +244,12 @@ async function findPlatformUsers() {
       u.platform_user_email,
       u.role,
       r.role_name,
-      u.platform_user_status,
       u.reports_to_id,
+      u.reports_to_id AS reports_to_platform_user_id,
       mgr.platform_user_name AS reports_to_name,
       mgr.platform_user_email AS reports_to_email,
       mgr.role AS reports_to_role,
+      u.platform_user_status,
       u.last_login_at,
       u.created_at,
       COALESCE(
@@ -257,13 +258,28 @@ async function findPlatformUsers() {
             'department_id', d.department_id,
             'department_name', d.department_name,
             'department_code', d.department_code,
+            'department_is_active', d.is_active,
             'max_workload', dm.max_workload,
             'is_eligible', dm.is_eligible_for_assignment,
             'is_active', dm.is_active
           )
         ) FILTER (WHERE d.department_id IS NOT NULL),
         '[]'::json
-      ) AS departments
+      ) AS departments,
+      COALESCE((
+        SELECT json_agg(json_build_object(
+          'menu_key', p.menu_key,
+          'menu_label', m.menu_label,
+          'submenu_key', p.submenu_key,
+          'submenu_label', s.submenu_label,
+          'action_code', p.action_code
+        ) ORDER BY m.sort_order, s.sort_order, p.action_code)
+        FROM platform_user_navigation_permissions p
+        LEFT JOIN platform_navigation_menus m ON m.menu_key = p.menu_key
+        LEFT JOIN platform_navigation_submenus s
+          ON s.menu_key = p.menu_key AND s.submenu_key = p.submenu_key
+        WHERE p.platform_user_id = u.platform_user_id
+      ), '[]'::json) AS menu_access
     FROM platform_users u
     LEFT JOIN platform_roles r ON r.role_code = u.role
     LEFT JOIN platform_users mgr ON mgr.platform_user_id = u.reports_to_id
@@ -298,6 +314,7 @@ async function findPlatformUserById(id) {
     [id]
   );
 }
+
 
 async function findAuditLogs(auth, { client } = {}) {
   const sql = `
@@ -565,10 +582,17 @@ async function createPlatformUser(data) {
           platform_user_email,
           role,
           reports_to_id,
+          reports_to_id AS reports_to_platform_user_id,
           platform_user_status,
           created_at
       `,
-      [data.name, data.email, data.passwordHash, data.role, data.reports_to_id || null]
+      [
+        data.name,
+        data.email,
+        data.passwordHash,
+        data.role,
+        data.reports_to_id || data.reports_to_platform_user_id || null,
+      ]
     );
 
     const newUser = userRes.rows[0];
@@ -623,6 +647,7 @@ async function updatePlatformUser(id, data) {
           platform_user_email,
           role,
           reports_to_id,
+          reports_to_id AS reports_to_platform_user_id,
           platform_user_status,
           updated_at
       `,
@@ -632,9 +657,20 @@ async function updatePlatformUser(id, data) {
         data.email,
         data.role,
         data.passwordHash,
-        data.reports_to_id !== undefined,
-        data.reports_to_id || null,
+        data.reports_to_id !== undefined || data.reports_to_platform_user_id !== undefined,
+        data.reports_to_id || data.reports_to_platform_user_id || null,
       ]
+    );
+
+    await client.query(
+      `
+        UPDATE platform_department_members
+        SET is_active = false, updated_at = NOW()
+        WHERE platform_user_id = $1
+          AND ($2::uuid IS NULL OR department_id <> $2::uuid)
+          AND is_active = true
+      `,
+      [id, data.department_id || null]
     );
 
     if (data.department_id) {

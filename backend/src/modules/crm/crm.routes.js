@@ -1,7 +1,7 @@
 const express = require('express');
 const crmController = require('./crm.controller');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
-const { requirePermission } = require('../../common/middlewares/permissions');
+const { requirePermission, requireTenantNavigationPermission } = require('../../common/middlewares/permissions');
 const {
   createLeadSchema,
   updateLeadSchema,
@@ -38,6 +38,6 @@ router.post('/tasks', requirePermission('tasks.create'), validate(createTaskSche
 router.post('/activities', requirePermission('activities.create'), validate(createActivitySchema), crmController.createActivity);
 
 // Team
-router.get('/team', requirePanel('client_admin', 'manager'), crmController.getTeam);
+router.get('/team', requirePanel('client_admin', 'manager'), requireTenantNavigationPermission('team', 'team-members', 'view'), crmController.getTeam);
 
 module.exports = router;

@@ -1,13 +1,5 @@
 const { z } = require('zod');
 
-const createRoleSchema = z.object({
-  name: z.string().min(2),
-  code: z.string().min(2).regex(/^[a-z0-9_]+$/),
-  parentRoleId: z.string().uuid().nullable().optional(),
-  hierarchyLevel: z.number().int().min(0),
-  description: z.string().optional()
-});
-
 const createUserSchema = z.object({
   name: z.string().min(2),
   email: z.string().email(),
@@ -18,7 +10,18 @@ const createUserSchema = z.object({
 });
 
 const updateStatusSchema = z.object({
-  status: z.enum(['active', 'inactive', 'suspended', 'invited'])
+  status: z.enum(['active', 'suspended', 'disabled', 'invited'])
+});
+const updateUserSchema = createUserSchema.extend({ password: z.string().min(8).optional() });
+const createRoleSchema = z.object({ name: z.string().trim().min(2).max(120) });
+const saveHierarchySchema = z.object({ roleIds: z.array(z.string().uuid()).min(1).max(200) });
+const saveNavigationGrantsSchema = z.object({
+  userId: z.string().uuid(),
+  grants: z.array(z.object({
+    menuKey: z.string().min(1).max(100),
+    submenuKey: z.string().max(100),
+    action: z.enum(['view', 'create', 'edit', 'delete']),
+  })).max(1000),
 });
 
 function validate(schema) {
@@ -32,9 +35,4 @@ function validate(schema) {
   };
 }
 
-module.exports = {
-  createRoleSchema,
-  createUserSchema,
-  updateStatusSchema,
-  validate
-};
+module.exports = { createUserSchema, updateUserSchema, updateStatusSchema, createRoleSchema, saveHierarchySchema, saveNavigationGrantsSchema, validate };

@@ -10,6 +10,7 @@ import { AlertTriangle, CheckCircle2, Loader2, X } from 'lucide-react';
 export function TicketClassification({
   activeTicket,
   isSuperAdmin,
+  showAdminActions = true,
   isEditingClassification,
   setIsEditingClassification,
   classifyCategoryId,
@@ -51,7 +52,7 @@ export function TicketClassification({
       )}
 
       {/* Needs Review Banner & Classification Section (Super Admin only) */}
-      {isSuperAdmin && (activeTicket.needs_triage || isEditingClassification) && (
+      {showAdminActions && (activeTicket.needs_triage || isEditingClassification) && (
         <div>
           {/* Banner: Only for unclassified tickets */}
           {activeTicket.needs_triage && (

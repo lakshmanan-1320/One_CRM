@@ -229,7 +229,7 @@ function requirePanel(...panels) {
     if (panels.includes(req.auth?.panel)) return next();
     return res.status(403).json({
       success: false,
-      error: { code: 'PANEL_FORBIDDEN', message: 'Access denied for your role' },
+      error: { code: 'PANEL_FORBIDDEN', message: "You don't have access to this action." },
     });
   };
 }
