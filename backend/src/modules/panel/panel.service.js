@@ -593,22 +593,27 @@ async function getRoleNavigation(auth) {
     });
   }
 
-  const catalog = await panelRepository.getTenantNavigationCatalog(auth);
-  if (isClientAdmin) return mergeTenantCatalogNavigation(navigation, catalog.rows, null, true);
-  const access = await panelRepository.getTenantNavigationPermissions(auth);
-  const grantedSubmenus = new Set(access.rows.map((grant) => `${grant.menu_key}.${grant.submenu_key}`));
-  const filteredNavigation = navigation.map((menu) => {
-    const subItems = (menu.subItems || []).map((subItem) => {
-      const label = typeof subItem === 'string' ? subItem : subItem.label;
-      const key = String(label || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      const path = typeof subItem === 'object' && subItem.path
-        ? subItem.path
-        : `${menu.path || '/'}?tab=${key}`;
-      return grantedSubmenus.has(`${menu.key}.${key}`) ? { ...(typeof subItem === 'object' ? subItem : {}), label, path } : null;
-    }).filter(Boolean);
-    return { ...menu, subItems };
-  }).filter((menu) => menu.key === 'dashboard' || menu.subItems.length > 0);
-  return mergeTenantCatalogNavigation(filteredNavigation, catalog.rows, grantedSubmenus);
+  try {
+    const catalog = await panelRepository.getTenantNavigationCatalog(auth);
+    if (isClientAdmin) return mergeTenantCatalogNavigation(navigation, catalog.rows, null, true);
+    const access = await panelRepository.getTenantNavigationPermissions(auth);
+    const grantedSubmenus = new Set(access.rows.map((grant) => `${grant.menu_key}.${grant.submenu_key}`));
+    const filteredNavigation = navigation.map((menu) => {
+      const subItems = (menu.subItems || []).map((subItem) => {
+        const label = typeof subItem === 'string' ? subItem : subItem.label;
+        const key = String(label || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        const path = typeof subItem === 'object' && subItem.path
+          ? subItem.path
+          : `${menu.path || '/'}?tab=${key}`;
+        return grantedSubmenus.has(`${menu.key}.${key}`) ? { ...(typeof subItem === 'object' ? subItem : {}), label, path } : null;
+      }).filter(Boolean);
+      return { ...menu, subItems };
+    }).filter((menu) => menu.key === 'dashboard' || menu.subItems.length > 0);
+    return mergeTenantCatalogNavigation(filteredNavigation, catalog.rows, grantedSubmenus);
+  } catch (navErr) {
+    console.warn('[panel.service] Failed to resolve dynamic tenant navigation:', navErr.message);
+    return navigation;
+  }
 }
 
 async function getMe(auth) {

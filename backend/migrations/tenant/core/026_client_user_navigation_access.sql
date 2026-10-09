@@ -33,14 +33,17 @@ CREATE INDEX IF NOT EXISTS idx_client_user_navigation_permissions_user
 
 INSERT INTO client_navigation_menus(menu_key, menu_label, menu_path, icon, sort_order) VALUES
   ('dashboard', 'Dashboard', '/', 'dashboard', 0),
-  ('users', 'User Management', '/module/users/add', 'users', 20)
+  ('users', 'User Management', '/module/users/add', 'users', 20),
+  ('support', 'Support Tickets', '/support/tickets', 'support', 30)
 ON CONFLICT (menu_key) DO UPDATE SET
   menu_label = EXCLUDED.menu_label, menu_path = EXCLUDED.menu_path,
   icon = EXCLUDED.icon, sort_order = EXCLUDED.sort_order;
 
 INSERT INTO client_navigation_submenus(menu_key, submenu_key, submenu_label, submenu_path, sort_order) VALUES
   ('users', 'add-users', 'Add Users', '/module/users/add', 1),
-  ('users', 'create-hierarchy', 'Create hierarchy', '/module/users/roles', 2)
+  ('users', 'create-hierarchy', 'Create hierarchy', '/module/users/roles', 2),
+  ('support', 'all-tickets', 'All Tickets', '/support/tickets', 1),
+  ('support', 'create-ticket', 'Create Ticket', '/support/tickets/create', 2)
 ON CONFLICT (menu_key, submenu_key) DO UPDATE SET
   submenu_label = EXCLUDED.submenu_label, submenu_path = EXCLUDED.submenu_path,
   sort_order = EXCLUDED.sort_order;

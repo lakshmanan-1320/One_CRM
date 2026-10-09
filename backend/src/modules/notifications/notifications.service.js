@@ -101,6 +101,47 @@ async function notifyTicketNeedsReview({ ticket, dbClient = null }) {
 }
 
 /**
+ * Event: Ticket escalated to Super Admin Concern Queue (ALL_AGENTS_AT_MAX_WORKLOAD / NO_ON_DUTY_MEMBER / NO_ELIGIBLE_MEMBER).
+ */
+async function notifyTicketEscalatedToSuperAdmin({ ticket, reason, dbClient = null }) {
+  const db = dbClient || masterDb;
+  const superAdminIds = await notificationsRepository.findActiveSuperAdminIds();
+  if (!superAdminIds || superAdminIds.length === 0) return [];
+
+  const reasonLabels = {
+    ALL_AGENTS_AT_MAX_WORKLOAD: 'All agents at capacity',
+    NO_ON_DUTY_MEMBER: 'No agents on duty',
+    NO_ELIGIBLE_MEMBER: 'No eligible agents',
+  };
+
+  const reasonLabel = reasonLabels[reason] || reason;
+  const items = superAdminIds.map((adminId) => ({
+    recipient_type: 'platform_user',
+    recipient_id: adminId,
+    tenant_id: null,
+    ticket_id: ticket.ticket_id,
+    ticket_number: ticket.ticket_number,
+    notification_type: 'TICKET_ESCALATED_TO_SUPER_ADMIN',
+    title: 'Ticket escalated to Concern Queue',
+    message: `${ticket.ticket_number} requires attention: ${reasonLabel}.`,
+    metadata: {
+      reason,
+      subject: ticket.subject,
+      department_id: ticket.department_id,
+      department_name: ticket.department_name,
+    },
+  }));
+
+  const createdNotifications = await notificationsRepository.createBatchNotifications(db, items);
+
+  if (createdNotifications.length > 0) {
+    socketEmitter.emitToRoom(getSuperAdminRoom(), NOTIFICATION_NEW, createdNotifications[0]);
+  }
+
+  return createdNotifications;
+}
+
+/**
  * Event C: Super Admin classifies ticket and auto-assigns to an agent.
  */
 async function notifyTicketClassifiedAndAssigned({ ticket, assignedToUserId, dbClient = null }) {
@@ -348,6 +389,7 @@ async function markAllNotificationsAsRead(auth) {
 module.exports = {
   notifyTicketAssigned,
   notifyTicketNeedsReview,
+  notifyTicketEscalatedToSuperAdmin,
   notifyTicketClassifiedAndAssigned,
   notifyClientReplied,
   notifyAgentReplied,

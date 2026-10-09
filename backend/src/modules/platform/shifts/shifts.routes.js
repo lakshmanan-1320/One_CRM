@@ -12,6 +12,7 @@ const {
   updateShiftStatusSchema,
   assignShiftMemberSchema,
   updateShiftMemberSchema,
+  assignDepartmentToShiftSchema,
   validate,
 } = require('./shifts.validation');
 const { requirePlatformNavigationPermission } = require('../../../common/middlewares/permissions');
@@ -31,6 +32,26 @@ router.get(
   '/users/:userId/duty-status',
   requirePlatformNavigationPermission('shifts', 'all_shifts', 'view'),
   shiftsController.getUserDutyStatus
+);
+
+// ── Roster & Department Endpoints ───────────────────────────────────────────
+
+router.get(
+  '/roster',
+  requirePlatformNavigationPermission('shifts', 'all_shifts', 'view'),
+  shiftsController.getRoster
+);
+
+router.get(
+  '/departments',
+  requirePlatformNavigationPermission('shifts', 'all_shifts', 'view'),
+  shiftsController.listDepartments
+);
+
+router.get(
+  '/departments/:departmentId/members',
+  requirePlatformNavigationPermission('shifts', 'all_shifts', 'view'),
+  shiftsController.listDepartmentMembers
 );
 
 // ── Shift Master CRUD ────────────────────────────────────────────────────────
@@ -93,6 +114,13 @@ router.post(
   requirePlatformNavigationPermission('shifts', 'all_shifts', 'create'),
   validate(assignShiftMemberSchema),
   shiftsController.assignMember
+);
+
+router.post(
+  '/:shiftId/assign-department',
+  requirePlatformNavigationPermission('shifts', 'all_shifts', 'create'),
+  validate(assignDepartmentToShiftSchema),
+  shiftsController.assignDepartment
 );
 
 router.put(

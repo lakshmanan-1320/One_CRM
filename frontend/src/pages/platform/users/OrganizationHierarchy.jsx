@@ -113,13 +113,23 @@ export default function OrganizationHierarchy() {
     const reportingManagers = new Set(
       effectiveUsers.map((u) => u.reports_to_id).filter(Boolean)
     ).size;
-    // Direct reports to Super Admin (includes explicitly assigned + default unassigned)
-    const superAdmin = effectiveUsers.find((u) => u.role === 'super_admin');
-    const directReports = superAdmin
+    // Dynamic root executive (super_admin or top-level user with no manager)
+    const rootExecutive =
+      effectiveUsers.find((u) => u.role === 'super_admin') ||
+      effectiveUsers.find((u) => !u.reports_to_id) ||
+      null;
+
+    const rootTitle =
+      rootExecutive?.role_name ||
+      (rootExecutive?.role === 'super_admin' ? 'Super Admin' : rootExecutive?.platform_user_name) ||
+      'Super Admin';
+
+    // Direct reports to Root Executive (includes explicitly assigned + unassigned defaults)
+    const directReports = rootExecutive
       ? effectiveUsers.filter(
           (u) =>
-            u.platform_user_id !== superAdmin.platform_user_id &&
-            (u.reports_to_id === superAdmin.platform_user_id || !u.reports_to_id)
+            u.platform_user_id !== rootExecutive.platform_user_id &&
+            (u.reports_to_id === rootExecutive.platform_user_id || !u.reports_to_id)
         ).length
       : 0;
     const totalDepartments = departments.length;
@@ -129,6 +139,7 @@ export default function OrganizationHierarchy() {
       reportingManagers,
       directReports,
       totalDepartments,
+      rootTitle,
     };
   }, [effectiveUsers, departments]);
 
@@ -374,43 +385,42 @@ export default function OrganizationHierarchy() {
         </button>
       </div>
 
-      {/* ── Metric Summary Cards (4 Cards) ────────────────────────────────────── */}
+      {/* ── Metric Summary Cards (4 Cards, Dynamically Computed) ──────────────── */}
       <div className="org-metrics-grid">
-        {/* Card 1: Total Employees */}
-        <div className="org-metric-card">
-          <div className="org-metric-icon-box">
-            <Users size={20} color="#f26b38" />
+        {[
+          {
+            key: 'totalEmployees',
+            icon: Users,
+            val: metrics.totalEmployees,
+            lbl: 'Total Employees',
+          },
+          {
+            key: 'reportingManagers',
+            icon: UserCheck,
+            val: metrics.reportingManagers,
+            lbl: 'Reporting Managers',
+          },
+          {
+            key: 'directReports',
+            icon: Crown,
+            val: metrics.directReports,
+            lbl: `Direct Reports to ${metrics.rootTitle}`,
+          },
+          {
+            key: 'departments',
+            icon: Folder,
+            val: metrics.totalDepartments,
+            lbl: 'Departments',
+          },
+        ].map((card) => (
+          <div className="org-metric-card" key={card.key}>
+            <div className="org-metric-icon-box">
+              <card.icon size={20} color="#f26b38" />
+            </div>
+            <div className="org-metric-val">{card.val}</div>
+            <div className="org-metric-lbl">{card.lbl}</div>
           </div>
-          <div className="org-metric-val">{metrics.totalEmployees}</div>
-          <div className="org-metric-lbl">Total Employees</div>
-        </div>
-
-        {/* Card 2: Reporting Managers */}
-        <div className="org-metric-card">
-          <div className="org-metric-icon-box">
-            <UserCheck size={20} color="#f26b38" />
-          </div>
-          <div className="org-metric-val">{metrics.reportingManagers}</div>
-          <div className="org-metric-lbl">Reporting Managers</div>
-        </div>
-
-        {/* Card 3: Direct Reports to Admin */}
-        <div className="org-metric-card">
-          <div className="org-metric-icon-box">
-            <Crown size={20} color="#f26b38" />
-          </div>
-          <div className="org-metric-val">{metrics.directReports}</div>
-          <div className="org-metric-lbl">Direct Reports to Admin</div>
-        </div>
-
-        {/* Card 4: Departments */}
-        <div className="org-metric-card">
-          <div className="org-metric-icon-box">
-            <Folder size={20} color="#f26b38" />
-          </div>
-          <div className="org-metric-val">{metrics.totalDepartments}</div>
-          <div className="org-metric-lbl">Departments</div>
-        </div>
+        ))}
       </div>
 
       {/* ── Tab Switcher & Filter Bar ─────────────────────────────────────────── */}

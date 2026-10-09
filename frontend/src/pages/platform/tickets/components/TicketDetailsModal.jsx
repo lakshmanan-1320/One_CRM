@@ -39,7 +39,9 @@ export default function TicketDetailsModal({
   activeTicket,
   isLoadingTicket,
   isSuperAdmin,
-  showAdminActions = true,
+  showAdminActions = false,
+  canManageTickets = false,
+  isTicketClosed = false,
 
   // Status & Conversation props
   onUpdateStatus,
@@ -320,7 +322,7 @@ export default function TicketDetailsModal({
               </button>
             )}
 
-            {/* RESOLVED -> Close Ticket (Super Admin) */}
+            {/* RESOLVED -> Close Ticket (Super Admin / Manager) */}
             {activeTicket?.status === 'RESOLVED' && showAdminActions && onUpdateStatus && (
               <button
                 type="button"
@@ -344,6 +346,27 @@ export default function TicketDetailsModal({
                 <Check size={14} />
                 <span>Close Ticket</span>
               </button>
+            )}
+
+            {/* CLOSED -> Read-Only Badge */}
+            {activeTicket?.status === 'CLOSED' && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '5px 12px',
+                  borderRadius: '6px',
+                  background: '#f1f5f9',
+                  color: '#475569',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  border: '1px solid #e2e8f0',
+                }}
+              >
+                <Check size={13} color="#64748b" />
+                <span>Ticket Closed • Read Only</span>
+              </span>
             )}
 
             <div style={{ width: '1px', height: '22px', background: '#e2e8f0', margin: '0 4px' }} />
@@ -480,7 +503,7 @@ export default function TicketDetailsModal({
               )}
 
               {/* Needs Review / Classification Card */}
-              {showAdminActions && (activeTicket.needs_triage || isEditingClassification) && (
+              {showAdminActions && activeTicket.status !== 'CLOSED' && (activeTicket.needs_triage || isEditingClassification) && (
                 <div style={{ marginBottom: '4px' }}>
                   <TicketClassification
                     activeTicket={activeTicket}
@@ -710,7 +733,7 @@ export default function TicketDetailsModal({
                   <span style={{ fontSize: '11px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                     Classification
                   </span>
-                  {showAdminActions && !activeTicket.needs_triage && (
+                  {showAdminActions && activeTicket.status !== 'CLOSED' && !activeTicket.needs_triage && (
                     <button
                       type="button"
                       id="btn-toggle-reclassify"
@@ -784,7 +807,7 @@ export default function TicketDetailsModal({
                   <span style={{ fontSize: '11px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                     Assigned Agent
                   </span>
-                  {showAdminActions && !activeTicket.needs_triage && (
+                  {showAdminActions && activeTicket.status !== 'CLOSED' && !activeTicket.needs_triage && (
                     <button
                       type="button"
                       id="btn-open-assign-modal"
@@ -866,7 +889,7 @@ export default function TicketDetailsModal({
                     <div style={{ fontSize: '12px', color: '#b45309', background: '#fffbeb', padding: '10px 12px', borderRadius: '8px', border: '1px solid #fef3c7', marginBottom: '10px' }}>
                       Currently unassigned (no available agent with capacity).
                     </div>
-                    {showAdminActions && (
+                    {showAdminActions && activeTicket.status !== 'CLOSED' && (
                       <button
                         type="button"
                         id="btn-retry-auto-assign"

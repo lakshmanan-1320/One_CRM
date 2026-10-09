@@ -21,6 +21,8 @@ import TicketAssignModal from './components/TicketAssignModal';
 export default function SuperAdminTicketsPage() {
   const { user } = useAuth();
   const isSuperAdmin = user?.role === 'super_admin';
+  const isManager = user?.role === 'manager';
+  const canManageTicket = isSuperAdmin || isManager;
   const currentUserId = user?.platform_user_id || user?.id;
 
   const {
@@ -178,6 +180,14 @@ export default function SuperAdminTicketsPage() {
   }, [activeTicket?.activities]);
 
   const handleSaveClassification = async () => {
+    if (activeTicket?.status === 'CLOSED') {
+      toast.error('Closed tickets cannot be reclassified.');
+      return;
+    }
+    if (!canManageTicket) {
+      toast.error('Only Managers and Super Admins can reclassify tickets.');
+      return;
+    }
     if (!classifyCategoryId) {
       toast.error('Please select a category to classify this ticket.');
       return;
@@ -226,6 +236,14 @@ export default function SuperAdminTicketsPage() {
   };
 
   const handleOpenAssignModal = async () => {
+    if (activeTicket?.status === 'CLOSED') {
+      toast.error('Closed tickets cannot be reassigned.');
+      return;
+    }
+    if (!canManageTicket) {
+      toast.error('Only Managers and Super Admins can assign or reassign tickets.');
+      return;
+    }
     if (!activeTicket?.department_id) {
       toast.error('Ticket must be classified into a department before it can be assigned.');
       return;
@@ -507,7 +525,9 @@ export default function SuperAdminTicketsPage() {
         activeTicket={activeTicket}
         isLoadingTicket={isLoadingTicket}
         isSuperAdmin={isSuperAdmin}
-        showAdminActions
+        canManageTickets={canManageTicket}
+        isTicketClosed={activeTicket?.status === 'CLOSED'}
+        showAdminActions={canManageTicket && activeTicket?.status !== 'CLOSED'}
         onUpdateStatus={handleUpdateStatus}
         onSendMessage={handleSendMessage}
         isUpdatingStatus={isSubmitting}

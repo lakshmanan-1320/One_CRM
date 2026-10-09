@@ -80,7 +80,9 @@ function evaluateShiftDuty(shift, referenceDate = new Date()) {
 
   const startTime = shift.start_time; // format "HH:mm:ss"
   const endTime = shift.end_time;     // format "HH:mm:ss"
-  const workingDays = Array.isArray(shift.working_days) ? shift.working_days : [];
+  const workingDays = (Array.isArray(shift.working_days) ? shift.working_days : []).map((d) => String(d).toLowerCase());
+  const currentDay = String(dayOfWeek).toLowerCase();
+  const yesterdayDay = String(yesterdayDayOfWeek).toLowerCase();
 
   const isOvernight = startTime > endTime;
 
@@ -89,16 +91,16 @@ function evaluateShiftDuty(shift, referenceDate = new Date()) {
   if (isOvernight) {
     // 1. Overnight Shift:
     // Evening portion: Today is a working day AND time >= startTime
-    const isEveningPortion = workingDays.includes(dayOfWeek) && timeString >= startTime;
+    const isEveningPortion = workingDays.includes(currentDay) && timeString >= startTime;
     // Post-midnight portion: Yesterday was a working day AND time < endTime
-    const isPostMidnightPortion = workingDays.includes(yesterdayDayOfWeek) && timeString < endTime;
+    const isPostMidnightPortion = workingDays.includes(yesterdayDay) && timeString < endTime;
 
     isOnDuty = isEveningPortion || isPostMidnightPortion;
   } else {
     // 2. Daytime Shift (startTime < endTime):
     // Today is a working day AND startTime <= time < endTime
     isOnDuty =
-      workingDays.includes(dayOfWeek) &&
+      workingDays.includes(currentDay) &&
       timeString >= startTime &&
       timeString < endTime;
   }
@@ -431,6 +433,129 @@ async function getOnDutyUsers({ departmentId, shiftId, referenceDate = new Date(
   return onDutyUsers;
 }
 
+/**
+ * List departments for shift assignment dropdown.
+ */
+async function listDepartmentsForShiftAssignment() {
+  return shiftsRepository.listDepartmentsForShiftAssignment();
+}
+
+/**
+ * List members of a department with their shift assignments.
+ */
+async function listDepartmentMembersForShift(departmentId) {
+  return shiftsRepository.listDepartmentMembersForShift(departmentId);
+}
+
+/**
+ * Bulk assign department members to a shift.
+ * Validates active shift and skips members with overlapping active shifts.
+ */
+async function assignDepartmentToShift(shiftId, payload) {
+  const shift = await getShiftById(shiftId);
+  if (!shift.is_active) {
+    const error = new Error('Cannot assign employees to an inactive shift');
+    error.status = 400;
+    error.code = 'SHIFT_INACTIVE';
+    throw error;
+  }
+
+  const members = await shiftsRepository.listDepartmentMembersForShift(payload.department_id);
+  if (members.length === 0) {
+    return {
+      total_count: 0,
+      assigned_count: 0,
+      skipped_count: 0,
+      assigned: [],
+      skipped: [],
+    };
+  }
+
+  const targetMembers =
+    payload.user_ids && Array.isArray(payload.user_ids) && payload.user_ids.length > 0
+      ? members.filter((m) => payload.user_ids.includes(m.platform_user_id))
+      : members;
+
+  const assigned = [];
+  const skipped = [];
+
+  for (const member of targetMembers) {
+    const conflicts = await shiftsRepository.findConflictingUserShifts(
+      member.platform_user_id,
+      payload.effective_from,
+      payload.effective_to || null
+    );
+
+    if (conflicts.length > 0) {
+      const conflict = conflicts[0];
+      skipped.push({
+        platform_user_id: member.platform_user_id,
+        user_name: member.platform_user_name,
+        email: member.platform_user_email,
+        reason: `Overlaps with active shift "${conflict.shift_name}" (${conflict.effective_from} to ${conflict.effective_to || 'Indefinite'})`,
+      });
+      continue;
+    }
+
+    const created = await shiftsRepository.createUserShift({
+      platform_user_id: member.platform_user_id,
+      shift_id: shiftId,
+      effective_from: payload.effective_from,
+      effective_to: payload.effective_to || null,
+      is_active: payload.is_active !== undefined ? payload.is_active : true,
+    });
+
+    assigned.push({
+      user_shift_id: created.user_shift_id,
+      platform_user_id: member.platform_user_id,
+      user_name: member.platform_user_name,
+      email: member.platform_user_email,
+    });
+  }
+
+  return {
+    total_count: targetMembers.length,
+    assigned_count: assigned.length,
+    skipped_count: skipped.length,
+    assigned,
+    skipped,
+  };
+}
+
+/**
+ * Fetch organization-wide roster with user, department, current shift, and dynamic duty status.
+ */
+async function getRoster(filters = {}) {
+  const roster = await shiftsRepository.getRosterData(filters);
+  const now = new Date();
+
+  const results = roster.map((item) => {
+    if (!item.shift_id) {
+      return {
+        ...item,
+        current_duty_status: 'UNASSIGNED',
+        is_on_duty: false,
+      };
+    }
+
+    const duty = evaluateShiftDuty(item, now);
+    return {
+      ...item,
+      current_duty_status: duty.status,
+      is_on_duty: duty.on_duty,
+      shift_local_time: duty.shift_local_time,
+      shift_local_day: duty.shift_local_day,
+    };
+  });
+
+  if (filters.dutyStatus && filters.dutyStatus !== 'ALL') {
+    const filterUpper = filters.dutyStatus.toUpperCase();
+    return results.filter((r) => r.current_duty_status === filterUpper);
+  }
+
+  return results;
+}
+
 module.exports = {
   getZonedTimeComponents,
   evaluateShiftDuty,
@@ -447,4 +572,8 @@ module.exports = {
   removeMemberAssignment,
   isUserCurrentlyOnShift,
   getOnDutyUsers,
+  listDepartmentsForShiftAssignment,
+  listDepartmentMembersForShift,
+  assignDepartmentToShift,
+  getRoster,
 };

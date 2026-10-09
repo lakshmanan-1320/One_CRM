@@ -251,6 +251,91 @@ export const useShiftStore = create((set, get) => ({
     }
   },
 
+  // ── Departments & Bulk State ──────────────────────────────────────────────
+  departments: [],
+  departmentMembers: [],
+  isLoadingDepartments: false,
+  isLoadingDeptMembers: false,
+
+  // ── Roster State ───────────────────────────────────────────────────────────
+  roster: [],
+  isLoadingRoster: false,
+  rosterFilters: {
+    search: '',
+    departmentId: '',
+    shiftId: '',
+    dutyStatus: 'ALL',
+  },
+
+  setRosterFilter: (key, value) => {
+    set((state) => ({
+      rosterFilters: { ...state.rosterFilters, [key]: value },
+    }));
+  },
+
+  fetchDepartments: async () => {
+    set({ isLoadingDepartments: true });
+    try {
+      const data = await shiftMemberService.getDepartmentsForShift();
+      set({ departments: Array.isArray(data) ? data : [], isLoadingDepartments: false });
+    } catch (err) {
+      console.error('Failed to load departments for shift assignment:', err);
+      set({ isLoadingDepartments: false });
+    }
+  },
+
+  fetchDepartmentMembers: async (departmentId) => {
+    if (!departmentId) {
+      set({ departmentMembers: [] });
+      return;
+    }
+    set({ isLoadingDeptMembers: true });
+    try {
+      const data = await shiftMemberService.getDepartmentMembersForShift(departmentId);
+      set({ departmentMembers: Array.isArray(data) ? data : [], isLoadingDeptMembers: false });
+    } catch (err) {
+      console.error('Failed to load department members:', err);
+      set({ departmentMembers: [], isLoadingDeptMembers: false });
+    }
+  },
+
+  assignDepartmentMembers: async (shiftId, payload) => {
+    set({ isMemberSubmitting: true, memberError: null });
+    try {
+      const result = await shiftMemberService.assignDepartmentToShift(shiftId, payload);
+      // Refresh shift members and shift list
+      get().fetchShiftMembers(shiftId);
+      get().fetchShifts(true);
+      get().fetchRoster();
+      set({ isMemberSubmitting: false });
+      return { success: true, data: result };
+    } catch (err) {
+      const errorData = err.response?.data?.error || err.response?.data || {};
+      const message = errorData.message || err.message || 'Failed to assign department to shift.';
+      set({ isMemberSubmitting: false, memberError: message });
+      return { success: false, error: message };
+    }
+  },
+
+  fetchRoster: async (overrideFilters = {}) => {
+    set({ isLoadingRoster: true });
+    try {
+      const currentFilters = get().rosterFilters;
+      const merged = { ...currentFilters, ...overrideFilters };
+      const params = {};
+      if (merged.departmentId) params.departmentId = merged.departmentId;
+      if (merged.shiftId && merged.shiftId !== 'ALL') params.shiftId = merged.shiftId;
+      if (merged.dutyStatus && merged.dutyStatus !== 'ALL') params.dutyStatus = merged.dutyStatus;
+      if (merged.search && merged.search.trim()) params.search = merged.search.trim();
+
+      const data = await shiftMemberService.getRoster(params);
+      set({ roster: Array.isArray(data) ? data : [], isLoadingRoster: false });
+    } catch (err) {
+      console.error('Failed to load shift roster:', err);
+      set({ isLoadingRoster: false });
+    }
+  },
+
   removeMemberAssignment: async (shiftId, userShiftId) => {
     set({ isMemberSubmitting: true, memberError: null });
     try {
@@ -275,6 +360,7 @@ export const useShiftStore = create((set, get) => ({
         };
       });
       get().fetchAvailableUsers(shiftId);
+      get().fetchRoster();
       return { success: true };
     } catch (err) {
       const message =

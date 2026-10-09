@@ -299,6 +299,30 @@ export default function TicketTable({
                             </div>
                           </div>
                         </div>
+                      ) : t.escalation_reason ? (
+                        <span
+                          id={`badge-escalation-${t.ticket_id}`}
+                          title={`Concern: ${t.escalation_reason}`}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            padding: '3px 8px',
+                            borderRadius: '999px',
+                            fontSize: '11px',
+                            fontWeight: '700',
+                            color: '#b91c1c',
+                            background: '#fef2f2',
+                            border: '1px solid #fecaca',
+                          }}
+                        >
+                          <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#ef4444' }} />
+                          {t.escalation_reason === 'ALL_AGENTS_AT_MAX_WORKLOAD'
+                            ? 'Concern: Capacity Full'
+                            : t.escalation_reason === 'NO_ON_DUTY_MEMBER'
+                            ? 'Concern: Off Duty'
+                            : 'Concern: No Staff'}
+                        </span>
                       ) : (
                         <span
                           style={{

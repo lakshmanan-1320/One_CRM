@@ -46,6 +46,10 @@ export const ENDPOINTS = {
     SHIFT_MEMBER_DETAIL: (shiftId, memberId) => `/platform/shifts/${shiftId}/members/${memberId}`,
     SHIFT_USER_DUTY_STATUS: (userId) => `/platform/shifts/users/${userId}/duty-status`,
     SHIFT_ON_DUTY_USERS: '/platform/shifts/duty/on-duty-users',
+    SHIFT_ROSTER: '/platform/shifts/roster',
+    SHIFT_DEPARTMENTS: '/platform/shifts/departments',
+    SHIFT_DEPARTMENT_MEMBERS: (deptId) => `/platform/shifts/departments/${deptId}/members`,
+    SHIFT_ASSIGN_DEPARTMENT: (shiftId) => `/platform/shifts/${shiftId}/assign-department`,
   },
   TENANT: {
     TICKETS: '/tenant/tickets',
