@@ -2,6 +2,17 @@
 -- Tables: module_definitions, tenant_features
 -- Context: Unified_CRM (Master Database)
 
+-- Older installations were created before the module hierarchy columns were
+-- present. Add them here before the data updates and child-module inserts.
+ALTER TABLE public.module_definitions
+    ADD COLUMN IF NOT EXISTS category_code VARCHAR(30) NOT NULL DEFAULT 'COMMON',
+    ADD COLUMN IF NOT EXISTS is_core BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS parent_id UUID REFERENCES public.module_definitions(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
+
+CREATE INDEX IF NOT EXISTS idx_module_definitions_parent_id
+    ON public.module_definitions(parent_id);
+
 -- 1. Ensure tenant_features has source column
 ALTER TABLE public.tenant_features
     ADD COLUMN IF NOT EXISTS source VARCHAR(30) NOT NULL DEFAULT 'CUSTOM';

@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Trash2, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../../api/axiosClient';
+import './AddTenantUserPage.css';
 
 const initialForm = { name: '', email: '', mobile: '', roleId: '', reportsToUserId: '', password: '', selections: {} };
 
@@ -226,33 +227,46 @@ export default function AddTenantUserPage() {
       {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => <button key={number} type="button" aria-current={page === number ? 'page' : undefined} onClick={() => setPage(number)} style={page === number ? { fontWeight: 700, color: '#2563eb' } : undefined}>{number}</button>)}
       <button type="button" disabled={page >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Next</button>
     </div>}</div>
-    {modalOpen && <div onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal(); }} style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(15, 23, 42, .55)', display: 'grid', placeItems: 'center', padding: 20 }}>
-    <form className="card" role="dialog" aria-modal="true" aria-labelledby="tenant-user-modal-title" onSubmit={submit} style={{ width: 'min(100%, 760px)', maxHeight: '90vh', overflowY: 'auto', display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><div><span className="eyebrow">USER MANAGEMENT</span><h2 id="tenant-user-modal-title" style={{ margin: '4px 0' }}>{editingUserId ? 'Edit User' : 'Add User'}</h2><p style={{ margin: 0 }}>Create a user and set their role and reporting manager.</p></div><button className="ghost" type="button" onClick={closeModal} aria-label="Close">×</button></div>
-      <label>Name<input name="name" value={form.name} onChange={update} minLength={2} required /></label>
-      <label>Email<input name="email" type="email" value={form.email} onChange={update} required /></label>
-      <label>Mobile<input name="mobile" value={form.mobile} onChange={update} /></label>
-      <label>Role<select name="roleId" value={form.roleId} onChange={update} required><option value="">Select to Add Role</option>{roles.map((role) => <option key={role.id} value={role.id}>Level {role.hierarchy_level} Â· {role.name}</option>)}</select></label>
-      <label>Reports to<select name="reportsToUserId" value={form.reportsToUserId} onChange={update}><option value="">Reports to me</option>{users.filter((user) => user.id !== editingUserId).map((user) => <option key={user.id} value={user.id}>{user.name} Â· {user.role_name}</option>)}</select></label>
-      <label>Password <small>(leave blank {editingUserId ? 'to keep the current password' : 'to create an invitation'})</small><input name="password" type="password" minLength={8} value={form.password} onChange={update} /></label>
-      <fieldset style={{ border: '1px solid var(--line)', borderRadius: 8, padding: 14 }}><legend>Menu and action access</legend>
+    {modalOpen && <div className="tenant-user-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal(); }}>
+    <form className="card tenant-user-modal" role="dialog" aria-modal="true" aria-labelledby="tenant-user-modal-title" onSubmit={submit}>
+      <header className="tenant-user-modal-header">
+        <div><span className="eyebrow">USER MANAGEMENT</span><h2 id="tenant-user-modal-title">{editingUserId ? 'Edit User' : 'Add User'}</h2><p>Create a user and set their role, reporting manager, and access.</p></div>
+        <button className="tenant-user-close" type="button" onClick={closeModal} aria-label="Close"><X size={19} /></button>
+      </header>
+      <div className="tenant-user-modal-content">
+        <section className="tenant-user-details">
+          <div className="tenant-user-section-heading"><h3>Account details</h3><span>Required fields are marked *</span></div>
+          <div className="tenant-user-details-grid">
+            <label className="tenant-user-field">Full name <span className="required-mark">*</span><input name="name" autoComplete="name" value={form.name} onChange={update} minLength={2} placeholder="Enter full name" required /></label>
+            <label className="tenant-user-field">Work email <span className="required-mark">*</span><input name="email" type="email" autoComplete="email" value={form.email} onChange={update} placeholder="name@company.com" required /></label>
+            <label className="tenant-user-field">Mobile number<input name="mobile" type="tel" autoComplete="tel" value={form.mobile} onChange={update} placeholder="Enter mobile number" /></label>
+            <label className="tenant-user-field">Role <span className="required-mark">*</span><select name="roleId" value={form.roleId} onChange={update} required><option value="">Select a role</option>{roles.map((role) => <option key={role.id} value={role.id}>Level {role.hierarchy_level} · {role.name}</option>)}</select></label>
+            <label className="tenant-user-field">Reports to<select name="reportsToUserId" value={form.reportsToUserId} onChange={update}><option value="">Reports to me</option>{users.filter((user) => user.id !== editingUserId).map((user) => <option key={user.id} value={user.id}>{user.name} · {user.role_name}</option>)}</select><small>Choose the manager this user reports to.</small></label>
+            <label className="tenant-user-field">Password<input name="password" type="password" autoComplete="new-password" minLength={8} value={form.password} onChange={update} placeholder={editingUserId ? 'Leave blank to keep current password' : 'Leave blank to send an invitation'} /><small>{editingUserId ? 'Leave blank to keep the current password.' : 'Leave blank to create an invitation.'}</small></label>
+          </div>
+        </section>
+        <fieldset className="tenant-user-permissions"><legend>Menu and action access</legend>
+          <p className="tenant-user-access-help">Select at least one menu and submenu, then choose the actions to grant.</p>
+          <div className="tenant-access-list">
         {catalog.map((menu) => {
           const standalone = menu.subItems.length === 0;
-          const standaloneKey = `${menu.key}.`;
+          const standaloneKey = menu.key + '.';
           const standaloneSelected = Object.hasOwn(form.selections || {}, standaloneKey);
-          return <div key={menu.key} style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontWeight: 700 }}><input type="checkbox" checked={standalone ? standaloneSelected : !!expandedMenus[menu.key]} onChange={() => standalone ? toggleStandaloneMenu(menu) : toggleMenu(menu)} />{menu.label}</label>
-          {standalone && standaloneSelected && <div style={{ margin: '10px 0 0 24px', display: 'flex', flexWrap: 'wrap', gap: '8px 18px' }}>{(menu.actions || ['view', 'create', 'edit', 'delete']).map((action) => <label key={action} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textTransform: 'capitalize' }}><input type="checkbox" checked={(form.selections[standaloneKey] || []).includes(action)} onChange={() => toggleStandaloneAction(menu, action)} />{action}</label>)}</div>}
-          {!standalone && expandedMenus[menu.key] && <div style={{ margin: '10px 0 0 24px', display: 'grid', gap: 12 }}>
-            {menu.subItems.map((subItem) => { const key = `${menu.key}.${subItem.key}`; const selected = Object.hasOwn(form.selections || {}, key); return <div key={subItem.key} style={{ padding: '8px 0 0 12px', borderLeft: '2px solid var(--line)' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}><input type="checkbox" checked={selected} onChange={() => toggleSubmenu(menu, subItem)} />{subItem.label}</label>
-              {selected && <div style={{ margin: '8px 0 0 24px', display: 'flex', flexWrap: 'wrap', gap: '8px 18px' }}>{subItem.actions.map((action) => <label key={action} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textTransform: 'capitalize' }}><input type="checkbox" checked={(form.selections[key] || []).includes(action)} onChange={() => toggleAction(menu, subItem, action)} />{action}</label>)}</div>}
+          return <div key={menu.key} className="tenant-access-menu">
+          <label className="tenant-access-menu-label"><input type="checkbox" checked={standalone ? standaloneSelected : !!expandedMenus[menu.key]} onChange={() => standalone ? toggleStandaloneMenu(menu) : toggleMenu(menu)} /><span>{menu.label}</span></label>
+          {standalone && standaloneSelected && <div className="tenant-access-actions">{(menu.actions || ['view', 'create', 'edit', 'delete']).map((action) => <label key={action} className="tenant-access-action"><input type="checkbox" checked={(form.selections[standaloneKey] || []).includes(action)} onChange={() => toggleStandaloneAction(menu, action)} />{action}</label>)}</div>}
+          {!standalone && expandedMenus[menu.key] && <div className="tenant-access-submenus">
+            {menu.subItems.map((subItem) => { const key = menu.key + '.' + subItem.key; const selected = Object.hasOwn(form.selections || {}, key); return <div key={subItem.key} className="tenant-access-submenu">
+              <label className="tenant-access-submenu-label"><input type="checkbox" checked={selected} onChange={() => toggleSubmenu(menu, subItem)} /><span>{subItem.label}</span></label>
+              {selected && <div className="tenant-access-actions">{subItem.actions.map((action) => <label key={action} className="tenant-access-action"><input type="checkbox" checked={(form.selections[key] || []).includes(action)} onChange={() => toggleAction(menu, subItem, action)} />{action}</label>)}</div>}
             </div>; })}
           </div>}
         </div>;
         })}
-      </fieldset>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><button className="ghost" type="button" onClick={closeModal}>Cancel</button><button className="primary" type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save Changes'}</button></div>
+          </div>
+        </fieldset>
+      </div>
+      <footer className="tenant-user-modal-footer"><button className="tenant-user-cancel" type="button" onClick={closeModal}>Cancel</button><button className="primary tenant-user-save" type="submit" disabled={saving}>{saving ? 'Saving...' : editingUserId ? 'Save Changes' : 'Add User'}</button></footer>
     </form></div>}
   </>;
 }

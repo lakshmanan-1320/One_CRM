@@ -1,8 +1,17 @@
 import React, { useEffect, useState } from 'react';
+import {
+  ArrowDown,
+  GripVertical,
+  Layers3,
+  Plus,
+  Save,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  UsersRound,
+} from 'lucide-react';
 import { axiosClient } from '../../api/axiosClient';
-
-const card = { background: 'var(--surface, #fff)', border: '1px solid var(--line, #e5e7eb)', borderRadius: 12, padding: 20 };
-const button = { padding: '9px 13px', borderRadius: 8, cursor: 'pointer' };
+import './RolesPage.css';
 
 function getErrorMessage(error, fallback) {
   return error.response?.data?.error?.message
@@ -18,6 +27,7 @@ export default function RolesPage() {
   const [newName, setNewName] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [draggedId, setDraggedId] = useState('');
   const selectedRoleDetails = available.find((role) => role.id === selectedRole);
   const selectedRoleIsCustom = selectedRoleDetails
@@ -43,7 +53,9 @@ export default function RolesPage() {
   }
 
   useEffect(() => {
-    loadHierarchy().catch((error) => setMessage(getErrorMessage(error, 'Could not load the hierarchy.')));
+    loadHierarchy()
+      .catch((error) => setMessage(getErrorMessage(error, 'Could not load the hierarchy.')))
+      .finally(() => setLoading(false));
   }, []);
 
   function addToArrangement() {
@@ -51,13 +63,13 @@ export default function RolesPage() {
     if (!role || roles.some((item) => item.id === role.id)) return;
     setRoles((current) => [...current, role]);
     setSelectedRole(available.find((item) => item.id !== role.id && !roles.some((existing) => existing.id === item.id))?.id || '');
-    setMessage('Role added to the arrangement. Save hierarchy to apply it.');
+    setMessage('Role added. Save your changes to apply the new hierarchy.');
   }
 
   function removeFromArrangement(role) {
     if (role.is_client_admin || role.code === 'client_admin') return;
     setRoles((current) => current.filter((item) => item.id !== role.id));
-    setMessage(`${role.name} removed from the arrangement. Save hierarchy to apply it.`);
+    setMessage(`${role.name} removed. Save your changes to apply the new hierarchy.`);
   }
 
   function moveRole(dragged, target) {
@@ -83,7 +95,7 @@ export default function RolesPage() {
       setAvailable((current) => [...current, role].sort((a, b) => a.name.localeCompare(b.name)));
       setSelectedRole(role.id);
       setNewName('');
-      setMessage('Role created. Add it to the arrangement when you are ready.');
+      setMessage('Role created. Add it to the hierarchy when you are ready.');
     } catch (error) {
       setMessage(getErrorMessage(error, 'Could not create the role.'));
     } finally {
@@ -94,14 +106,17 @@ export default function RolesPage() {
   async function deleteAvailableRole(role) {
     if (!role || role.is_system || role.is_client_admin || role.code === 'client_admin') return;
     if (!window.confirm(`Delete “${role.name}” from the role catalog?`)) return;
+    setBusy(true);
     try {
       await axiosClient.delete(`/users/roles/${role.id}`);
       setAvailable((current) => current.filter((item) => item.id !== role.id));
       setRoles((current) => current.filter((item) => item.id !== role.id));
       setSelectedRole(available.find((item) => item.id !== role.id)?.id || '');
-      setMessage('Role deleted from the role catalog.');
+      setMessage('Role deleted from the catalog.');
     } catch (error) {
       setMessage(getErrorMessage(error, 'This role is assigned to a user and cannot be deleted.'));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -115,7 +130,7 @@ export default function RolesPage() {
       try {
         await loadHierarchy();
       } catch {
-        // The save already succeeded; a refresh failure must not hide that.
+        // Preserve the successful save message if the follow-up refresh fails.
       }
     } catch (error) {
       setMessage(getErrorMessage(error, 'Could not save the hierarchy.'));
@@ -124,56 +139,104 @@ export default function RolesPage() {
     }
   }
 
-  return <main style={{ padding: 28, maxWidth: 1180, margin: '0 auto' }}>
-    <header style={{ marginBottom: 22 }}>
-      <h1 style={{ margin: 0 }}>Create hierarchy</h1>
-      <p style={{ color: 'var(--muted, #64748b)' }}>Arrange tenant roles from Admin down. The saved order defines each role’s level.</p>
-    </header>
-    {message && <p role="status" style={{ marginBottom: 16 }}>{message}</p>}
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(360px, 1.25fr)', gap: 20, alignItems: 'start' }}>
-      <section style={card}>
-        <h2 style={{ marginTop: 0 }}>Add Role</h2>
-        <label htmlFor="available-role">Choose a role from the role catalog</label>
-        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          <select id="available-role" value={selectedRole} onChange={(event) => setSelectedRole(event.target.value)} style={{ flex: 1, minWidth: 0, padding: 9 }}>
-            {!available.length && <option value="">No roles available</option>}
-            {available.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
-          </select>
-          <button type="button" className="primary" style={button} onClick={addToArrangement} disabled={!selectedRole || roles.some((role) => role.id === selectedRole)}>Add to Arrangement</button>
-        </div>
-        {selectedRoleIsCustom && <>
-          <button type="button" onClick={() => deleteAvailableRole(selectedRoleDetails)} disabled={busy || roles.some((role) => role.id === selectedRole)} style={{ ...button, marginTop: 10 }}>Delete selected role</button>
-          {roles.some((role) => role.id === selectedRole) && <small style={{ display: 'block', color: 'var(--muted, #64748b)', marginTop: 6 }}>Remove this role from the hierarchy and save before deleting it.</small>}
-        </>}
-        <hr style={{ border: 0, borderTop: '1px solid var(--line, #e5e7eb)', margin: '22px 0' }} />
-        <h3 style={{ marginTop: 0 }}>Create a role</h3>
-        <form onSubmit={createRole} style={{ display: 'flex', gap: 8 }}>
-          <input aria-label="New role name" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="For example, Level 1 Manager" minLength={2} maxLength={120} required style={{ flex: 1, minWidth: 0, padding: 9 }} />
-          <button type="submit" disabled={busy} style={button}>{busy ? 'Adding…' : 'Add Role'}</button>
-        </form>
-        <p style={{ color: 'var(--muted, #64748b)', fontSize: 13, marginBottom: 0 }}>New roles are stored in this tenant’s role catalog and can be added to the arrangement above.</p>
-      </section>
+  const selectedRoleIsInHierarchy = roles.some((role) => role.id === selectedRole);
 
-      <section style={card}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-          <div><h2 style={{ margin: 0 }}>Current hierarchy</h2><span style={{ color: 'var(--muted, #64748b)', fontSize: 13 }}>Drag roles to change their level.</span></div>
-          <button type="button" className="primary" style={button} onClick={saveHierarchy} disabled={busy}>{busy ? 'Saving…' : 'Save hierarchy'}</button>
+  return (
+    <main className="roles-page">
+      <header className="roles-page-header">
+        <div className="roles-heading-copy">
+          <div className="roles-breadcrumb"><span>User Management</span><span aria-hidden="true">/</span><strong>Hierarchy</strong></div>
+          <div className="roles-title-row">
+            <div className="roles-title-icon"><Layers3 size={22} /></div>
+            <div>
+              <h1>Create hierarchy</h1>
+              <p>Shape how roles report to one another across your organization.</p>
+            </div>
+          </div>
         </div>
-        <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 9 }}>
-          {roles.map((role, index) => <li key={role.id}
-            draggable={index > 0}
-            onDragStart={() => setDraggedId(role.id)}
-            onDragOver={(event) => event.preventDefault()}
-            onDrop={(event) => { event.preventDefault(); moveRole(draggedId, role.id); setDraggedId(''); }}
-            onDragEnd={() => setDraggedId('')}
-            style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 13, border: '1px solid var(--line, #e5e7eb)', borderRadius: 9, background: draggedId === role.id ? 'var(--surface-muted, #f8fafc)' : 'var(--surface, #fff)', cursor: index > 0 ? 'grab' : 'default' }}>
-            <span aria-hidden="true" style={{ color: 'var(--muted, #64748b)', fontSize: 18 }}>{index === 0 ? '◆' : '⠿'}</span>
-            <span style={{ flex: 1 }}><strong>{role.name}</strong><small style={{ display: 'block', color: 'var(--muted, #64748b)' }}>Level {index + 1}{index === 0 ? ' · top level' : ''}</small></span>
-            {index > 0 && <button type="button" onClick={() => removeFromArrangement(role)} style={button}>Remove</button>}
-          </li>)}
-          {!roles.length && <li>No hierarchy roles found.</li>}
-        </ol>
-      </section>
-    </div>
-  </main>;
+        <div className="roles-header-note"><ShieldCheck size={17} /><span>Admin stays at the top level</span></div>
+      </header>
+
+      {message && <div className="roles-message" role="status"><Sparkles size={16} /><span>{message}</span></div>}
+
+      <div className="roles-workspace">
+        <section className="roles-card roles-tools-card">
+          <div className="roles-card-heading">
+            <span className="roles-card-icon"><UsersRound size={19} /></span>
+            <div><h2>Build your hierarchy</h2><p>Add roles to the reporting structure.</p></div>
+          </div>
+
+          <div className="roles-field-group">
+            <label htmlFor="available-role">Choose from role catalog</label>
+            <div className="roles-add-row">
+              <select id="available-role" value={selectedRole} onChange={(event) => setSelectedRole(event.target.value)} disabled={loading || !available.length}>
+                {!available.length && <option value="">No roles available</option>}
+                {available.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
+              </select>
+              <button type="button" className="roles-primary-button" onClick={addToArrangement} disabled={!selectedRole || selectedRoleIsInHierarchy}>
+                <Plus size={16} /><span>Add role</span>
+              </button>
+            </div>
+            {selectedRoleIsCustom && (
+              <div className="roles-delete-row">
+                <button type="button" className="roles-text-button roles-danger-button" onClick={() => deleteAvailableRole(selectedRoleDetails)} disabled={busy || selectedRoleIsInHierarchy}>
+                  <Trash2 size={14} /> Delete selected role
+                </button>
+                {selectedRoleIsInHierarchy && <small>Remove it from the hierarchy and save before deleting.</small>}
+              </div>
+            )}
+          </div>
+
+          <div className="roles-divider" />
+
+          <div className="roles-create-heading"><div><h3>Create a role</h3><p>Add a custom role to this tenant’s catalog.</p></div></div>
+          <form onSubmit={createRole} className="roles-create-form">
+            <label className="roles-visually-hidden" htmlFor="new-role-name">New role name</label>
+            <input id="new-role-name" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="e.g. Regional Manager" minLength={2} maxLength={120} required />
+            <button type="submit" className="roles-secondary-button" disabled={busy || !newName.trim()}>{busy ? 'Adding…' : 'Create role'}</button>
+          </form>
+          <p className="roles-helper-text">New roles appear in the catalog. Add them above to include them in the saved hierarchy.</p>
+        </section>
+
+        <section className="roles-card roles-hierarchy-card">
+          <div className="roles-hierarchy-header">
+            <div className="roles-card-heading">
+              <span className="roles-card-icon roles-card-icon-accent"><Layers3 size={19} /></span>
+              <div><h2>Current hierarchy</h2><p>Drag a role to change its level.</p></div>
+            </div>
+            <button type="button" className="roles-primary-button roles-save-button" onClick={saveHierarchy} disabled={busy || loading || !roles.length}>
+              <Save size={16} /><span>{busy ? 'Saving…' : 'Save changes'}</span>
+            </button>
+          </div>
+
+          {loading ? (
+            <div className="roles-empty-state">Loading your role hierarchy…</div>
+          ) : roles.length ? (
+            <ol className="roles-list" aria-label="Role hierarchy, top to bottom">
+              {roles.map((role, index) => (
+                <li key={role.id} className={`roles-list-item ${index === 0 ? 'is-root-role' : ''} ${draggedId === role.id ? 'is-dragging' : ''}`}
+                  draggable={index > 0 && !busy}
+                  onDragStart={() => setDraggedId(role.id)}
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={(event) => { event.preventDefault(); moveRole(draggedId, role.id); setDraggedId(''); }}
+                  onDragEnd={() => setDraggedId('')}>
+                  <span className="roles-level-number">{String(index + 1).padStart(2, '0')}</span>
+                  {index > 0 && <ArrowDown className="roles-flow-arrow" size={15} aria-hidden="true" />}
+                  <span className="roles-role-name">{role.name}</span>
+                  <span className={`roles-level-badge ${index === 0 ? 'root-badge' : ''}`}>{index === 0 ? 'Admin' : `Level ${index + 1}`}</span>
+                  {index === 0 ? <ShieldCheck className="roles-root-icon" size={17} aria-label="Top level role" /> : <>
+                    <button type="button" className="roles-drag-handle" title={`Drag ${role.name} to reorder`} aria-label={`Drag ${role.name} to reorder`}><GripVertical size={17} /></button>
+                    <button type="button" className="roles-remove-button" onClick={() => removeFromArrangement(role)} disabled={busy} aria-label={`Remove ${role.name} from hierarchy`} title="Remove from hierarchy"><Trash2 size={15} /></button>
+                  </>}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <div className="roles-empty-state"><Layers3 size={24} /><strong>No hierarchy roles found</strong><span>Add a role to start building your structure.</span></div>
+          )}
+          {!loading && roles.length > 0 && <div className="roles-list-footer"><span>{roles.length} {roles.length === 1 ? 'role' : 'roles'} in structure</span><span>Changes apply after saving</span></div>}
+        </section>
+      </div>
+    </main>
+  );
 }

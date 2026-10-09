@@ -13,6 +13,20 @@
 -- - Atomic transaction with verification assertions
 -- ============================================================================
 
+-- Some older master databases were provisioned without this placeholder.
+-- Create it only when absent so the catalogue reconciliation and the later
+-- legacy-module migration see the same expected catalogue shape.
+INSERT INTO public.module_definitions (
+  code, name, description, module_type, category_code, is_core,
+  active, parent_id, sort_order, configuration
+)
+VALUES (
+  'test_module', 'Test Module', 'Inactive placeholder module for catalogue testing.',
+  'industry', 'INDUSTRY', FALSE, FALSE, NULL, 99,
+  '{"industries":["software","technology"]}'::jsonb
+)
+ON CONFLICT (code) DO NOTHING;
+
 DO $$
 DECLARE
   v_missing TEXT[];
