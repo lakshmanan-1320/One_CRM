@@ -157,6 +157,263 @@ async function findModules(auth) {
   return masterDb.query(sql);
 }
 
+async function findModulesWithUsage(auth) {
+  const sql = `
+    SELECT
+      md.id,
+      md.code,
+      md.name,
+      md.description,
+      md.module_type,
+      COALESCE(md.category_code, 'COMMON') AS category_code,
+      md.is_core,
+      md.parent_id,
+      parent.name AS parent_name,
+      parent.code AS parent_code,
+      md.active,
+      md.sort_order,
+      md.configuration,
+      md.created_at,
+      md.updated_at,
+      COUNT(DISTINCT tf.tenant_id) FILTER (WHERE tf.enabled = true) AS tenant_count
+    FROM public.module_definitions md
+    LEFT JOIN public.module_definitions parent ON parent.id = md.parent_id
+    LEFT JOIN public.tenant_features tf ON (tf.module_id = md.id OR tf.feature_code = md.code) AND tf.enabled = true
+    GROUP BY md.id, parent.name, parent.code
+    ORDER BY
+      CASE COALESCE(md.category_code, 'COMMON')
+        WHEN 'BASE' THEN 1
+        WHEN 'COMMON' THEN 2
+        WHEN 'INDUSTRY' THEN 3
+        ELSE 4
+      END,
+      md.sort_order ASC,
+      md.name ASC;
+  `;
+
+  return masterDb.query(sql);
+}
+
+async function findModuleByIdWithDetails(auth, id) {
+  const moduleSql = `
+    SELECT
+      md.id,
+      md.code,
+      md.name,
+      md.description,
+      md.module_type,
+      COALESCE(md.category_code, 'COMMON') AS category_code,
+      md.is_core,
+      md.parent_id,
+      parent.name AS parent_name,
+      parent.code AS parent_code,
+      md.active,
+      md.sort_order,
+      md.configuration,
+      md.created_at,
+      md.updated_at,
+      COUNT(DISTINCT tf.tenant_id) FILTER (WHERE tf.enabled = true) AS tenant_count
+    FROM public.module_definitions md
+    LEFT JOIN public.module_definitions parent ON parent.id = md.parent_id
+    LEFT JOIN public.tenant_features tf ON (tf.module_id = md.id OR tf.feature_code = md.code) AND tf.enabled = true
+    WHERE md.id = $1::uuid
+    GROUP BY md.id, parent.name, parent.code;
+  `;
+
+  const childrenSql = `
+    SELECT
+      id,
+      code,
+      name,
+      description,
+      module_type,
+      COALESCE(category_code, 'COMMON') AS category_code,
+      is_core,
+      parent_id,
+      active,
+      sort_order,
+      configuration,
+      created_at,
+      updated_at
+    FROM public.module_definitions
+    WHERE parent_id = $1::uuid
+    ORDER BY sort_order ASC, name ASC;
+  `;
+
+  const tenantUsageSql = `
+    SELECT
+      t.tenant_id,
+      t.tenant_name,
+      t.company_code,
+      t.tenant_slug,
+      t.industry_type,
+      t.tenant_status,
+      tf.enabled,
+      COALESCE(tf.source, 'CUSTOM') AS source,
+      tf.updated_at
+    FROM public.tenant_features tf
+    JOIN public.tenants t ON t.tenant_id = tf.tenant_id
+    WHERE (tf.module_id = $1::uuid OR tf.feature_code = (SELECT code FROM module_definitions WHERE id = $1::uuid))
+      AND tf.enabled = true
+    ORDER BY t.tenant_name ASC;
+  `;
+
+  const [moduleRes, childrenRes, tenantUsageRes] = await Promise.all([
+    masterDb.query(moduleSql, [id]),
+    masterDb.query(childrenSql, [id]),
+    masterDb.query(tenantUsageSql, [id]),
+  ]);
+
+  if (!moduleRes.rowCount) {
+    return null;
+  }
+
+  const moduleData = moduleRes.rows[0];
+  moduleData.children = childrenRes.rows;
+  moduleData.tenant_usage = tenantUsageRes.rows;
+  return moduleData;
+}
+
+async function updateModuleStatus(auth, id, active) {
+  const sql = `
+    UPDATE public.module_definitions
+    SET active = $2, updated_at = NOW()
+    WHERE id = $1::uuid
+    RETURNING *;
+  `;
+  return masterDb.query(sql, [id, active]);
+}
+
+async function updateModuleMetadata(auth, id, { name, description, sort_order, configuration }) {
+  const sql = `
+    UPDATE public.module_definitions
+    SET
+      name = COALESCE($2, name),
+      description = COALESCE($3, description),
+      sort_order = COALESCE($4, sort_order),
+      configuration = COALESCE($5, configuration),
+      updated_at = NOW()
+    WHERE id = $1::uuid
+    RETURNING *;
+  `;
+  return masterDb.query(sql, [
+    id,
+    name || null,
+    description !== undefined ? description : null,
+    sort_order !== undefined ? sort_order : null,
+    configuration ? JSON.stringify(configuration) : null,
+  ]);
+}
+
+async function findTenantModuleEntitlements(auth, tenantId) {
+  const tenantSql = `
+    SELECT
+      t.tenant_id,
+      t.tenant_name,
+      t.company_code,
+      t.tenant_slug,
+      t.industry_type,
+      t.tenant_status,
+      p.id AS plan_id,
+      p.name AS plan_name,
+      p.code AS plan_code,
+      p.module_access AS plan_module_access,
+      s.status AS subscription_status
+    FROM public.tenants t
+    LEFT JOIN public.subscriptions s ON s.tenant_id = t.tenant_id AND s.status = 'active'
+    LEFT JOIN public.plans p ON p.id = s.plan_id
+    WHERE t.tenant_id = $1::uuid;
+  `;
+
+  const modulesSql = `
+    SELECT
+      md.id,
+      md.code,
+      md.name,
+      md.description,
+      md.module_type,
+      COALESCE(md.category_code, 'COMMON') AS category_code,
+      md.is_core,
+      md.parent_id,
+      md.active,
+      md.sort_order,
+      md.configuration,
+      COALESCE(tf.enabled, false) AS enabled,
+      COALESCE(tf.source, 'CUSTOM') AS source,
+      tf.updated_at AS assigned_at
+    FROM public.module_definitions md
+    LEFT JOIN public.tenant_features tf
+      ON tf.tenant_id = $1::uuid
+     AND (tf.module_id = md.id OR tf.feature_code = md.code)
+    WHERE md.active = true
+    ORDER BY
+      CASE COALESCE(md.category_code, 'COMMON')
+        WHEN 'BASE' THEN 1
+        WHEN 'COMMON' THEN 2
+        WHEN 'INDUSTRY' THEN 3
+        ELSE 4
+      END,
+      md.sort_order ASC,
+      md.name ASC;
+  `;
+
+  const [tenantRes, modulesRes] = await Promise.all([
+    masterDb.query(tenantSql, [tenantId]),
+    masterDb.query(modulesSql, [tenantId]),
+  ]);
+
+  if (!tenantRes.rowCount) {
+    return null;
+  }
+
+  return {
+    tenant: tenantRes.rows[0],
+    modules: modulesRes.rows,
+  };
+}
+
+async function upsertTenantFeatureWithSource(auth, tenantId, feature, { client } = {}) {
+  const sql = `
+    INSERT INTO tenant_features (
+      tenant_id,
+      module_id,
+      feature_code,
+      enabled,
+      source,
+      configuration
+    )
+    SELECT
+      $1::uuid,
+      md.id,
+      $2::varchar(120),
+      $3::boolean,
+      $4::varchar(30),
+      $5::jsonb
+    FROM module_definitions md
+    WHERE md.code = $2::varchar(120)
+    ON CONFLICT (tenant_id, feature_code)
+    DO UPDATE SET
+      module_id = EXCLUDED.module_id,
+      enabled = EXCLUDED.enabled,
+      source = EXCLUDED.source,
+      configuration = EXCLUDED.configuration,
+      updated_at = NOW()
+    RETURNING *;
+  `;
+
+  const params = [
+    tenantId,
+    feature.featureCode || feature.code,
+    Boolean(feature.enabled),
+    feature.source || 'CUSTOM',
+    JSON.stringify(feature.configuration || {}),
+  ];
+
+  return client
+    ? client.query(sql, params)
+    : masterDb.query(sql, params);
+}
+
 async function upsertTenantFeature(auth, tenantId, feature, { client } = {}) {
   const sql = `
     INSERT INTO tenant_features (
@@ -196,7 +453,7 @@ async function upsertTenantFeature(auth, tenantId, feature, { client } = {}) {
 
 async function findTenantFeatures(auth, tenantId) {
   const sql = `
-    SELECT feature_code, enabled, configuration
+    SELECT feature_code, enabled, configuration, COALESCE(source, 'CUSTOM') as source
     FROM tenant_features
     WHERE tenant_id = $1
     ORDER BY feature_code
@@ -851,22 +1108,38 @@ module.exports = {
   deleteClient,
   findPlans,
   createPlan,
+
+  // Tenant feature management
   upsertTenantFeature,
+  upsertTenantFeatureWithSource,
   findTenantFeatures,
+  findTenantModuleEntitlements,
   findClientModuleListing,
+
+  // Module management
   findModules,
+  findModulesWithUsage,
+  findModuleByIdWithDetails,
   createModule,
+  updateModuleStatus,
+  updateModuleMetadata,
+
+  // Platform users
   findPlatformUsers,
   findPlatformUserById,
   findPlatformRoles,
   createPlatformUser,
   updatePlatformUser,
   updatePlatformUserStatus,
+
+  // Platform navigation / access
   findPlatformNavigation,
   findAccessUsers,
   findAccessCatalog,
   findUserAccess,
   replaceUserNavigationAccess,
   deleteUserNavigationAccess,
+
+  // Audit
   findAuditLogs,
 };
