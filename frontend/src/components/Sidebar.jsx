@@ -185,8 +185,8 @@ const PLATFORM_MENU = [
     icon: 'modules',
     isAlwaysAllowed: true,
     subItems: [
-      { label: 'Module Library', path: '/platform/modules' },
-      { label: 'Module Assignment', path: '/platform/modules' },
+      { label: 'Module Library', path: '/platform/modules?tab=library' },
+      { label: 'Module Assignment', path: '/platform/modules?tab=assignment' },
     ],
   },
   {

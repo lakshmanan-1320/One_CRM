@@ -225,7 +225,26 @@ const updateClientModulesSchema = z.object({
     z.object({
       featureCode: z.string(),
       enabled: z.boolean(),
+      source: z.enum(['PACKAGE', 'ADDON', 'CUSTOM', 'OVERRIDE']).optional(),
       configuration: z.record(z.any()).optional(),
+    })
+  ),
+});
+
+const updateModuleMetadataSchema = z.object({
+  name: z.string().trim().min(2).max(150).optional(),
+  description: z.string().trim().max(1000).optional().nullable(),
+  sort_order: z.number().int().optional(),
+  configuration: z.record(z.any()).optional(),
+});
+
+const saveTenantModulesSchema = z.object({
+  modules: z.array(
+    z.object({
+      code: z.string().min(1),
+      enabled: z.boolean(),
+      source: z.enum(['PACKAGE', 'ADDON', 'CUSTOM', 'OVERRIDE']).optional().default('CUSTOM'),
+      configuration: z.record(z.any()).optional().default({}),
     })
   ),
 });
@@ -328,5 +347,7 @@ module.exports = {
   addDepartmentMemberSchema,
   updateDepartmentMemberSchema,
   updateDepartmentMemberStatusSchema,
+  updateModuleMetadataSchema,
+  saveTenantModulesSchema,
   validate,
 };

@@ -140,9 +140,444 @@ async function createPlan(auth, data) {
   return r.rows[0];
 }
 
-async function listModules(auth) {
-  const r = await platformRepository.findModules(auth);
-  return r.rows;
+async function listModules(auth, query = {}) {
+  const result = await platformRepository.findModulesWithUsage(auth);
+  const rows = result.rows || [];
+  // Exclude LEGACY records from commercial catalogue
+  const commercialRows = rows.filter((m) => m.category_code !== 'LEGACY');
+
+  // 1. Calculate platform metrics across active commercial catalogue modules
+  const metrics = {
+    totalModules: commercialRows.length,
+    baseModules: commercialRows.filter((m) => m.category_code === 'BASE').length,
+    commonModules: commercialRows.filter((m) => m.category_code === 'COMMON').length,
+    industryModules: commercialRows.filter((m) => m.category_code === 'INDUSTRY').length,
+    activeModules: commercialRows.filter((m) => m.active).length,
+    inactiveModules: commercialRows.filter((m) => !m.active).length,
+  };
+
+  // 2. Filter rows if query params provided
+  let filtered = [...commercialRows];
+
+  if (query.category && query.category !== 'ALL') {
+    const cat = String(query.category).toUpperCase();
+    filtered = filtered.filter((m) => m.category_code === cat);
+  }
+
+  if (query.status && query.status !== 'ALL') {
+    const isActive = query.status.toLowerCase() === 'active';
+    filtered = filtered.filter((m) => Boolean(m.active) === isActive);
+  }
+
+  if (query.isCore !== undefined && query.isCore !== 'ALL') {
+    const isCoreBool = String(query.isCore).toLowerCase() === 'true';
+    filtered = filtered.filter((m) => Boolean(m.is_core) === isCoreBool);
+  }
+
+  if (query.industry && query.industry !== 'ALL') {
+    const targetInd = String(query.industry).toLowerCase().trim();
+    // Build set of parent codes or ids that match the target industry
+    filtered = filtered.filter((m) => {
+      // If module is itself an industry parent matching target
+      if (m.code === targetInd || m.code.includes(targetInd)) return true;
+      const indList = m.configuration?.industries;
+      if (Array.isArray(indList) && indList.some((ind) => String(ind).toLowerCase() === targetInd || targetInd.includes(String(ind).toLowerCase()))) {
+        return true;
+      }
+      // If module has parent_code or parent_name matching target
+      if (m.parent_code && (m.parent_code === targetInd || m.parent_code.includes(targetInd))) return true;
+      return false;
+    });
+  }
+
+  if (query.search && query.search.trim()) {
+    const term = query.search.toLowerCase().trim();
+    filtered = filtered.filter(
+      (m) =>
+        m.name.toLowerCase().includes(term) ||
+        m.code.toLowerCase().includes(term) ||
+        (m.description && m.description.toLowerCase().includes(term))
+    );
+  }
+
+  // 3. Build hierarchical tree: attach children to root modules
+  const rootMap = new Map();
+  const roots = [];
+  const children = [];
+
+  for (const mod of filtered) {
+    if (!mod.parent_id) {
+      const item = { ...mod, children: [] };
+      rootMap.set(mod.id, item);
+      roots.push(item);
+    } else {
+      children.push(mod);
+    }
+  }
+
+  for (const child of children) {
+    if (rootMap.has(child.parent_id)) {
+      rootMap.get(child.parent_id).children.push(child);
+    } else {
+      // If parent is filtered out, still present child in roots for visibility
+      roots.push({ ...child, children: [] });
+    }
+  }
+
+  return {
+    metrics,
+    modules: roots,
+    allModules: filtered,
+  };
+}
+
+async function getModuleById(auth, id) {
+  const moduleData = await platformRepository.findModuleByIdWithDetails(auth, id);
+  if (!moduleData) {
+    throw ApiError.notFound('Module not found', 'MODULE_NOT_FOUND');
+  }
+
+  return moduleData;
+}
+
+async function activateModule(auth, id, context = {}) {
+  const existing = await platformRepository.findModuleByIdWithDetails(auth, id);
+  if (!existing) {
+    throw ApiError.notFound('Module not found', 'MODULE_NOT_FOUND');
+  }
+
+  if (existing.parent_id) {
+    const parent = await platformRepository.findModuleByIdWithDetails(auth, existing.parent_id);
+    if (parent && !parent.active) {
+      throw ApiError.badRequest(
+        `Cannot activate child feature '${existing.name}' while parent module '${parent.name}' is inactive`,
+        'PARENT_MODULE_INACTIVE'
+      );
+    }
+  }
+
+  const result = await platformRepository.updateModuleStatus(auth, id, true);
+  const updatedModule = result.rows[0];
+
+  await audit(
+    { auth, ipAddress: context.ipAddress, userAgent: context.userAgent },
+    'MODULE_STATUS_CHANGED',
+    'MODULE_MANAGEMENT',
+    'MODULE',
+    id,
+    {
+      code: existing.code,
+      name: existing.name,
+      previous_status: existing.active,
+      new_status: true,
+    }
+  );
+
+  return updatedModule;
+}
+
+async function deactivateModule(auth, id, context = {}) {
+  const existing = await platformRepository.findModuleByIdWithDetails(auth, id);
+  if (!existing) {
+    throw ApiError.notFound('Module not found', 'MODULE_NOT_FOUND');
+  }
+
+  if (existing.is_core) {
+    throw ApiError.badRequest(
+      `Core module '${existing.name}' is required and cannot be deactivated`,
+      'CANNOT_DEACTIVATE_CORE_MODULE'
+    );
+  }
+
+  // Check if parent has active child features currently assigned to any tenant
+  if (existing.children && existing.children.length > 0) {
+    const activeChildrenAssigned = existing.children.filter((c) => c.active);
+    if (activeChildrenAssigned.length > 0 && Number(existing.tenant_count) > 0) {
+      throw ApiError.badRequest(
+        `Cannot deactivate module '${existing.name}' because it has active child features currently assigned to tenants. Deactivate or reassign them first.`,
+        'MODULE_HAS_ACTIVE_DEPENDENTS'
+      );
+    }
+  }
+
+  const result = await platformRepository.updateModuleStatus(auth, id, false);
+  const updatedModule = result.rows[0];
+
+  await audit(
+    { auth, ipAddress: context.ipAddress, userAgent: context.userAgent },
+    'MODULE_STATUS_CHANGED',
+    'MODULE_MANAGEMENT',
+    'MODULE',
+    id,
+    {
+      code: existing.code,
+      name: existing.name,
+      previous_status: existing.active,
+      new_status: false,
+    }
+  );
+
+  return updatedModule;
+}
+
+async function updateModuleMetadata(auth, id, data, context = {}) {
+  const existing = await platformRepository.findModuleByIdWithDetails(auth, id);
+  if (!existing) {
+    throw ApiError.notFound('Module not found', 'MODULE_NOT_FOUND');
+  }
+
+  const result = await platformRepository.updateModuleMetadata(auth, id, data);
+  const updatedModule = result.rows[0];
+
+  await audit(
+    { auth, ipAddress: context.ipAddress, userAgent: context.userAgent },
+    'MODULE_METADATA_UPDATED',
+    'MODULE_MANAGEMENT',
+    'MODULE',
+    id,
+    {
+      code: existing.code,
+      previous_data: {
+        name: existing.name,
+        description: existing.description,
+        sort_order: existing.sort_order,
+      },
+      new_data: {
+        name: updatedModule.name,
+        description: updatedModule.description,
+        sort_order: updatedModule.sort_order,
+      },
+    }
+  );
+
+  return updatedModule;
+}
+
+async function getTenantModuleEntitlements(auth, tenantId) {
+  const data = await platformRepository.findTenantModuleEntitlements(auth, tenantId);
+  if (!data) {
+    throw ApiError.notFound('Client tenant not found', 'TENANT_NOT_FOUND');
+  }
+
+  const { tenant, modules } = data;
+  const tenantIndustry = String(tenant.industry_type || '').toLowerCase().trim();
+
+  // Organize modules into categories and build parent-child hierarchy
+  const moduleMap = new Map();
+  const rootModules = [];
+  const childModules = [];
+
+  for (const m of modules) {
+    const isCore = Boolean(m.is_core) || m.category_code === 'BASE';
+    const isRequired = isCore;
+    const item = {
+      ...m,
+      isCore,
+      required: isRequired,
+      // Core module is always enabled for active tenants
+      enabled: isRequired ? true : Boolean(m.enabled),
+      source: isRequired && !m.source ? 'PACKAGE' : (m.source || 'CUSTOM'),
+      children: [],
+    };
+    moduleMap.set(m.id, item);
+    if (!m.parent_id) {
+      rootModules.push(item);
+    } else {
+      childModules.push(item);
+    }
+  }
+
+  // Link children to parents
+  for (const child of childModules) {
+    if (moduleMap.has(child.parent_id)) {
+      moduleMap.get(child.parent_id).children.push(child);
+    } else {
+      rootModules.push(child);
+    }
+  }
+
+  // Filter industry modules: show tenant's industry modules plus any already enabled/assigned
+  const categories = {
+    BASE: rootModules.filter((m) => m.category_code === 'BASE'),
+    COMMON: rootModules.filter((m) => m.category_code === 'COMMON'),
+    INDUSTRY: rootModules.filter((m) => {
+      if (m.category_code !== 'INDUSTRY') return false;
+      const industries = m.configuration?.industries;
+      if (Array.isArray(industries) && industries.some((ind) => String(ind).toLowerCase() === tenantIndustry)) {
+        return true;
+      }
+      // If already assigned/enabled for this tenant (like test_module or override), include it
+      if (m.enabled) return true;
+      return false;
+    }),
+  };
+
+  const summary = {
+    totalAvailable: rootModules.length,
+    enabledCount: modules.filter((m) => m.enabled || m.is_core).length,
+    baseCount: categories.BASE.length,
+    commonCount: categories.COMMON.length,
+    industryCount: categories.INDUSTRY.length,
+  };
+
+  return {
+    tenant: {
+      id: tenant.tenant_id,
+      name: tenant.tenant_name,
+      companyCode: tenant.company_code,
+      slug: tenant.tenant_slug,
+      industry: tenant.industry_type,
+      status: tenant.tenant_status,
+      plan: tenant.plan_name ? {
+        id: tenant.plan_id,
+        name: tenant.plan_name,
+        code: tenant.plan_code,
+        moduleAccess: tenant.plan_module_access || [],
+        subscriptionStatus: tenant.subscription_status,
+      } : null,
+    },
+    summary,
+    categories,
+    modules: rootModules,
+  };
+}
+
+async function saveTenantModuleEntitlements(auth, tenantId, modulesToUpdate, context = {}) {
+  const existingData = await platformRepository.findTenantModuleEntitlements(auth, tenantId);
+  if (!existingData) {
+    throw ApiError.notFound('Client tenant not found', 'TENANT_NOT_FOUND');
+  }
+
+  const { tenant, modules: existingModules } = existingData;
+  const existingMap = new Map(existingModules.map((m) => [m.code, m]));
+
+  // Validation 0: Reject any attempt to assign or enable a LEGACY or non-active module
+  for (const item of modulesToUpdate) {
+    const existing = existingMap.get(item.code);
+    if (!existing || existing.category_code === 'LEGACY' || !existing.active) {
+      throw ApiError.badRequest(
+        `Module '${item.code}' is not an assignable active commercial capability in the catalogue`,
+        'LEGACY_MODULE_NOT_ASSIGNABLE'
+      );
+    }
+  }
+
+  // Validation 1: BASE core modules cannot be disabled
+  for (const item of modulesToUpdate) {
+    const existing = existingMap.get(item.code);
+    const isCore = existing?.is_core || existing?.category_code === 'BASE' || item.code === 'lead_management';
+    if (isCore && item.enabled === false) {
+      throw ApiError.badRequest(
+        `Required core module '${existing?.name || item.code}' cannot be disabled for a tenant`,
+        'CANNOT_DISABLE_CORE_MODULE'
+      );
+    }
+  }
+
+  // Validation 2: Parent-child dependencies
+  // If a child is being enabled, its parent must be enabled
+  const updateMap = new Map(modulesToUpdate.map((m) => [m.code, Boolean(m.enabled)]));
+  for (const item of modulesToUpdate) {
+    if (item.enabled) {
+      const existing = existingMap.get(item.code);
+      if (existing?.parent_id) {
+        const parentModule = existingModules.find((m) => m.id === existing.parent_id);
+        if (parentModule) {
+          const parentWillBeEnabled = updateMap.has(parentModule.code)
+            ? updateMap.get(parentModule.code)
+            : Boolean(parentModule.enabled);
+          if (!parentWillBeEnabled) {
+            throw ApiError.badRequest(
+              `Cannot enable child feature '${existing.name}' when its parent module '${parentModule.name}' is disabled`,
+              'PARENT_MODULE_REQUIRED'
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // Validation 3: If a parent is disabled, disable its children automatically
+  const finalModulesToSave = [...modulesToUpdate];
+  for (const item of modulesToUpdate) {
+    if (item.enabled === false) {
+      const existing = existingMap.get(item.code);
+      if (existing) {
+        // Find children of this parent
+        const children = existingModules.filter((m) => m.parent_id === existing.id);
+        for (const child of children) {
+          if (!updateMap.has(child.code) || updateMap.get(child.code) !== false) {
+            finalModulesToSave.push({
+              code: child.code,
+              enabled: false,
+              source: item.source || 'CUSTOM',
+              configuration: child.configuration || {},
+            });
+            updateMap.set(child.code, false);
+          }
+        }
+      }
+    }
+  }
+
+  // Execute database updates inside a transaction
+  const auditEvents = [];
+  await masterDb.withTransaction(async (client) => {
+    for (const item of finalModulesToSave) {
+      const existing = existingMap.get(item.code);
+      const prevEnabled = existing ? Boolean(existing.enabled) : false;
+      const newEnabled = Boolean(item.enabled);
+
+      await platformRepository.upsertTenantFeatureWithSource(
+        auth,
+        tenantId,
+        {
+          code: item.code,
+          enabled: newEnabled,
+          source: item.source || (item.enabled ? 'CUSTOM' : (existing?.source || 'CUSTOM')),
+          configuration: item.configuration || existing?.configuration || {},
+        },
+        { client }
+      );
+
+      if (prevEnabled !== newEnabled) {
+        auditEvents.push({
+          action: newEnabled ? 'MODULE_ENABLED_FOR_TENANT' : 'MODULE_DISABLED_FOR_TENANT',
+          moduleCode: item.code,
+          moduleName: existing?.name || item.code,
+          prevEnabled,
+          newEnabled,
+          source: item.source || 'CUSTOM',
+        });
+      }
+    }
+  });
+
+  // Record audit logs
+  for (const ev of auditEvents) {
+    await audit(
+      { auth, ipAddress: context.ipAddress, userAgent: context.userAgent },
+      ev.action,
+      'MODULE_ASSIGNMENT',
+      'TENANT_FEATURE',
+      tenantId,
+      {
+        tenant_name: tenant.tenant_name,
+        company_code: tenant.company_code,
+        module_code: ev.moduleCode,
+        module_name: ev.moduleName,
+        previous_state: { enabled: ev.prevEnabled },
+        new_state: { enabled: ev.newEnabled, source: ev.source },
+      }
+    );
+  }
+
+  return {
+    success: true,
+    tenant_id: tenantId,
+    updated_count: finalModulesToSave.length,
+    changes_count: auditEvents.length,
+  };
 }
 
 async function createModule(auth, module) {
@@ -150,19 +585,16 @@ async function createModule(auth, module) {
   return result.rows[0];
 }
 
-async function updateClientModules(auth, tenantId, features) {
-  await withTransaction(auth, async (client) => {
-    for (const feature of features) {
-      await platformRepository.upsertTenantFeature(
-        auth,
-        tenantId,
-        feature,
-        { client }
-      );
-    }
-  });
+async function updateClientModules(auth, tenantId, features, context = {}) {
+  // Delegate to saveTenantModuleEntitlements for unified validation and audit
+  const formatted = features.map((f) => ({
+    code: f.featureCode || f.code,
+    enabled: Boolean(f.enabled),
+    source: f.source || 'CUSTOM',
+    configuration: f.configuration || {},
+  }));
 
-  return { updated: features.length };
+  return saveTenantModuleEntitlements(auth, tenantId, formatted, context);
 }
 
 async function getClientModules(auth, tenantId) {
@@ -191,28 +623,163 @@ async function listUsers(auth) {
   return r.rows;
 }
 
+// async function listAuditLogs(auth) {
+//   const r = await platformRepository.findAuditLogs(auth);
+//   return r.rows;
+// }
 async function listAuditLogs(auth) {
   const r = await platformRepository.findAuditLogs(auth);
-  return r.rows;
+
+  const actionMap = {
+    PLATFORM_USER_CREATED: {
+      message: 'Created a new user',
+      category: 'CREATE',
+    },
+
+    PLATFORM_USER_UPDATED: {
+      message: 'Updated user details',
+      category: 'UPDATE',
+    },
+
+    PLATFORM_USER_STATUS_CHANGED: {
+      message: 'Changed user status',
+      category: 'UPDATE',
+    },
+
+    CLIENT_UPDATED: {
+      message: 'Updated client details',
+      category: 'UPDATE',
+    },
+
+    CLIENT_STATUS_CHANGED: {
+      message: 'Changed client status',
+      category: 'UPDATE',
+    },
+
+    CLIENT_DELETED: {
+      message: 'Deleted a client',
+      category: 'DELETE',
+    },
+
+    PLATFORM_SETTING_UPDATED: {
+      message: 'Updated platform settings',
+      category: 'UPDATE',
+    },
+  };
+
+  return r.rows.map((log) => {
+    const actionInfo = actionMap[log.action] || {
+      message: log.action
+        ? log.action
+            .toLowerCase()
+            .replace(/_/g, ' ')
+            .replace(/\b\w/g, (char) => char.toUpperCase())
+        : 'System activity',
+      category: 'OTHER',
+    };
+
+    const data = log.new_data || {};
+
+    const user = data.user || data.platform_user || null;
+
+    /*
+     * IMPORTANT:
+     * Keep the original snake_case fields because
+     * the existing React Audit Logs page uses them.
+     *
+     * Also provide the new readable fields for the
+     * production-ready UI we will build next.
+     */
+    return {
+      // Existing frontend fields
+      platform_audit_log_id: log.platform_audit_log_id,
+      platform_user_id: log.platform_user_id,
+      action: log.action,
+      module: log.module,
+      entity_type: log.entity_type,
+      entity_id: log.entity_id,
+      old_data: log.old_data,
+      new_data: log.new_data,
+      ip_address: log.ip_address,
+      user_agent: log.user_agent,
+      created_at: log.created_at,
+
+      // New readable fields
+      id: log.platform_audit_log_id,
+
+      message: actionInfo.message,
+
+      category: actionInfo.category,
+
+      performedBy: {
+        id: log.platform_user_id,
+      },
+
+      target: user
+        ? {
+            name: user.name || null,
+            email: user.email || null,
+            role: user.role || null,
+            status: user.status || null,
+          }
+        : null,
+
+      oldData: log.old_data || null,
+
+      newData: log.new_data || null,
+
+      ipAddress: log.ip_address || null,
+
+      userAgent: log.user_agent || null,
+
+      createdAt: log.created_at,
+    };
+  });
 }
 
 async function listPlatformRoles() {
   return (await platformRepository.findPlatformRoles()).rows;
 }
 
+/**
+ * Check whether a platform user has permission to edit
+ * the All Departments section.
+ *
+ * Super Admins are always allowed.
+ */
 async function requireDepartmentEditAccess(auth) {
-  const isSuperAdmin = auth?.panel === 'super_admin' || auth?.user?.role === 'super_admin' || auth?.roleCode === 'super_admin';
+  const isSuperAdmin =
+    auth?.panel === 'super_admin' ||
+    auth?.user?.role === 'super_admin' ||
+    auth?.roleCode === 'super_admin';
+
   if (isSuperAdmin) return;
+
   const grant = await masterDb.query(
-    `SELECT 1 FROM platform_user_navigation_permissions
-     WHERE platform_user_id = $1 AND menu_key = 'departments'
-       AND submenu_key = 'all_departments' AND action_code = 'edit' LIMIT 1`,
+    `SELECT 1
+       FROM platform_user_navigation_permissions
+      WHERE platform_user_id = $1
+        AND menu_key = 'departments'
+        AND submenu_key = 'all_departments'
+        AND action_code = 'edit'
+      LIMIT 1`,
     [auth.platformUserId]
   );
+
   if (!grant.rowCount) {
-    throw ApiError.forbidden("You don't have edit access for All Departments.", 'PERMISSION_DENIED');
+    throw ApiError.forbidden(
+      "You don't have edit access for All Departments.",
+      'PERMISSION_DENIED'
+    );
   }
 }
+
+/**
+ * Create a platform user.
+ *
+ * Audit event:
+ * PLATFORM_USER_CREATED
+ */
 
 async function createPlatformUser(auth, data) {
   const isSuperAdmin = auth?.panel === 'super_admin' || auth?.user?.role === 'super_admin' || auth?.roleCode === 'super_admin';
@@ -220,17 +787,68 @@ async function createPlatformUser(auth, data) {
     throw ApiError.forbidden('Only a Super Admin can create another Super Admin', 'ROLE_FORBIDDEN');
   }
 
-  try {
-    if (data.department_id) await requireDepartmentEditAccess(auth);
-    const passwordHash = await require('bcryptjs').hash(data.password, 12);
+    try {
+    if (data.department_id) {
+      await requireDepartmentEditAccess(auth);
+    }
 
-    return (
-      await platformRepository.createPlatformUser({
-        ...data,
-        reports_to_platform_user_id: data.reports_to_platform_user_id || auth.platformUserId,
-        passwordHash,
-      })
-    ).rows[0];
+    const passwordHash = await require('bcryptjs').hash(
+      data.password,
+      12
+    );
+
+    const result = await platformRepository.createPlatformUser({
+      ...data,
+
+      // Preserve the existing hierarchy behavior:
+      // non-Super-Admin users report to the authenticated platform user
+      // unless an explicit manager was provided.
+      reports_to_platform_user_id:
+        data.reports_to_platform_user_id ||
+        data.reports_to_id ||
+        (isSuperAdmin ? null : auth.platformUserId),
+
+      passwordHash,
+    });
+
+    const createdUser = result.rows[0];
+
+    /*
+     * Do NOT store password or passwordHash
+     * inside audit data.
+     *
+     * The repository uses platform_* field names,
+     * so map them into the audit-friendly structure here.
+     */
+    await audit(
+      { auth },
+      'PLATFORM_USER_CREATED',
+      'USER_MANAGEMENT',
+      'PLATFORM_USER',
+      createdUser.platform_user_id,
+      {
+        user: {
+          name:
+            createdUser.platform_user_name ||
+            createdUser.name ||
+            null,
+
+          email:
+            createdUser.platform_user_email ||
+            createdUser.email ||
+            null,
+
+          role: createdUser.role || null,
+
+          status:
+            createdUser.platform_user_status ||
+            createdUser.status ||
+            null,
+        },
+      }
+    );
+
+    return createdUser;
   } catch (err) {
     if (err.code === '23505') {
       throw ApiError.conflict(
@@ -238,6 +856,7 @@ async function createPlatformUser(auth, data) {
         'PLATFORM_USER_EMAIL_EXISTS'
       );
     }
+
     if (err.code === '23503') {
       throw ApiError.badRequest(
         err.constraint?.includes('reports_to')
@@ -253,6 +872,12 @@ async function createPlatformUser(auth, data) {
   }
 }
 
+/**
+ * Update a platform user.
+ *
+ * Audit event:
+ * PLATFORM_USER_UPDATED
+ */
 async function updatePlatformUser(auth, id, data) {
   const isSuperAdmin = auth?.panel === 'super_admin' || auth?.user?.role === 'super_admin' || auth?.roleCode === 'super_admin';
   if (!isSuperAdmin && data.role === 'super_admin') {
@@ -282,7 +907,38 @@ async function updatePlatformUser(auth, id, data) {
       );
     }
 
-    return result.rows[0];
+    const updatedUser = result.rows[0];
+
+    /*
+     * Record which fields were changed.
+     *
+     * Never store the password or passwordHash
+     * in audit data.
+     */
+    const updatedFields = Object.keys(data || {}).filter(
+      (field) =>
+        field !== 'password' &&
+        field !== 'passwordHash'
+    );
+
+    await audit(
+      { auth },
+      'PLATFORM_USER_UPDATED',
+      'USER_MANAGEMENT',
+      'PLATFORM_USER',
+      id,
+      {
+        updated_fields: updatedFields,
+        user: {
+          name: updatedUser.name,
+          email: updatedUser.email,
+          role: updatedUser.role,
+          status: updatedUser.status,
+        },
+      }
+    );
+
+    return updatedUser;
   } catch (err) {
     if (err.code === '23505') {
       throw ApiError.conflict(
@@ -290,6 +946,7 @@ async function updatePlatformUser(auth, id, data) {
         'PLATFORM_USER_EMAIL_EXISTS'
       );
     }
+
     if (err.code === '23503') {
       throw ApiError.badRequest(
         err.constraint?.includes('reports_to')
@@ -305,6 +962,12 @@ async function updatePlatformUser(auth, id, data) {
   }
 }
 
+/**
+ * Activate / deactivate a platform user.
+ *
+ * Audit event:
+ * PLATFORM_USER_STATUS_CHANGED
+ */
 async function updatePlatformUserStatus(auth, id, status) {
   if (auth.platformUserId === id && status !== 'active') {
     throw ApiError.badRequest(
@@ -325,7 +988,20 @@ async function updatePlatformUserStatus(auth, id, status) {
     );
   }
 
-  return result.rows[0];
+  const updatedUser = result.rows[0];
+
+  await audit(
+    { auth },
+    'PLATFORM_USER_STATUS_CHANGED',
+    'USER_MANAGEMENT',
+    'PLATFORM_USER',
+    id,
+    {
+      status: updatedUser.status,
+    }
+  );
+
+  return updatedUser;
 }
 
 async function listAccessUsers() {
@@ -418,10 +1094,16 @@ module.exports = {
   listPlans,
   createPlan,
   listModules,
+  getModuleById,
+  activateModule,
+  deactivateModule,
+  updateModuleMetadata,
   createModule,
   updateClientModules,
   getClientModules,
   getClientModuleListing,
+  getTenantModuleEntitlements,
+  saveTenantModuleEntitlements,
   listUsers,
   listPlatformRoles,
   createPlatformUser,

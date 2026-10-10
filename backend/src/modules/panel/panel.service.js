@@ -1,40 +1,80 @@
 const panelRepository = require('./panel.repository');
 
+const masterDb = require('../../infrastructure/masterDb');
+
 function submenuKeyFor(item) {
   return String(typeof item === 'string' ? item : item.label || '')
-    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
 }
 
 function mergeTenantCatalogNavigation(navigation, rows, grants = null, includeAll = false) {
   const catalogMenus = new Map();
+
   for (const row of rows) {
-    if (!catalogMenus.has(row.menu_key)) catalogMenus.set(row.menu_key, {
-      key: row.menu_key, module: row.menu_key, label: row.menu_label, path: row.menu_path,
-      icon: row.icon, isAlwaysAllowed: true, subItems: [],
-    });
-    if (row.submenu_key) catalogMenus.get(row.menu_key).subItems.push({
-      key: row.submenu_key, label: row.submenu_label, path: row.submenu_path,
-      sortOrder: row.submenu_sort_order,
-    });
+    if (!catalogMenus.has(row.menu_key)) {
+      catalogMenus.set(row.menu_key, {
+        key: row.menu_key,
+        module: row.menu_key,
+        label: row.menu_label,
+        path: row.menu_path,
+        icon: row.icon,
+        isAlwaysAllowed: true,
+        subItems: [],
+      });
+    }
+
+    if (row.submenu_key) {
+      catalogMenus.get(row.menu_key).subItems.push({
+        key: row.submenu_key,
+        label: row.submenu_label,
+        path: row.submenu_path,
+        sortOrder: row.submenu_sort_order,
+      });
+    }
   }
-  const result = navigation.map((item) => ({ ...item, subItems: [...(item.subItems || [])] }));
+
+  const result = navigation.map((item) => ({
+    ...item,
+    subItems: [...(item.subItems || [])],
+  }));
+
   for (const catalogMenu of catalogMenus.values()) {
     const allowedSubItems = includeAll
       ? catalogMenu.subItems
-      : catalogMenu.subItems.filter((subItem) => grants.has(`${catalogMenu.key}.${subItem.key}`));
-    if (!includeAll && catalogMenu.key !== 'dashboard' && !allowedSubItems.length) continue;
-    const existing = result.find((item) => item.key === catalogMenu.key);
-    if (!existing) {
-      result.push({ ...catalogMenu, subItems: allowedSubItems });
+      : catalogMenu.subItems.filter((subItem) =>
+          grants.has(`${catalogMenu.key}.${subItem.key}`)
+        );
+
+    if (!includeAll && catalogMenu.key !== 'dashboard' && !allowedSubItems.length) {
       continue;
     }
+
+    const existing = result.find((item) => item.key === catalogMenu.key);
+
+    if (!existing) {
+      result.push({
+        ...catalogMenu,
+        subItems: allowedSubItems,
+      });
+      continue;
+    }
+
     const existingKeys = new Set(existing.subItems.map(submenuKeyFor));
+
     existing.subItems = [
       ...existing.subItems,
-      ...allowedSubItems.filter((subItem) => !existingKeys.has(subItem.key)),
+      ...allowedSubItems.filter(
+        (subItem) => !existingKeys.has(subItem.key)
+      ),
     ];
-    if (includeAll) existing.isAlwaysAllowed = true;
+
+    if (includeAll) {
+      existing.isAlwaysAllowed = true;
+    }
   }
+
   return result;
 }
 
@@ -137,8 +177,8 @@ const PLATFORM_NAVIGATION = [
     icon: 'modules',
     isAlwaysAllowed: true,
     subItems: [
-      { label: 'Module Library', path: '/platform/modules' },
-      { label: 'Module Assignment', path: '/platform/modules' },
+      { label: 'Module Library', path: '/platform/modules?tab=library' },
+      { label: 'Module Assignment', path: '/platform/modules?tab=assignment' },
     ],
   },
   {
@@ -459,7 +499,9 @@ async function getRoleNavigation(auth) {
         }
 
         const subItems = (menu.subItems || [])
-          .filter((subItem) => grants.has(`${menu.key}.${subItem.key}.view`))
+          .filter((subItem) =>
+            grants.has(`${menu.key}.${subItem.key}.view`)
+          )
           .map(({ label, path }) => ({ label, path }));
 
         return subItems.length
@@ -522,10 +564,78 @@ async function getRoleNavigation(auth) {
 
   // User management is a core Client Admin area, independent of add-on modules
   // and older tenant databases that may not contain the seeded users permission.
-  const isClientAdmin = auth.panel === 'client_admin' || auth.user?.is_client_admin;
-  if (isClientAdmin && !allowedModuleScopes.has('users')) {
+  const isClientAdmin =
+    auth.panel === 'client_admin' ||
+    auth.user?.is_client_admin;
+
+  if (
+    isClientAdmin &&
+    !allowedModuleScopes.has('users')
+  ) {
     allowedModuleScopes.set('users', 'all');
   }
+
+  // Intersect user permissions with tenant's enabled feature entitlements from Master DB
+  const enabledFeatureSet = new Set([
+    'lead_management',
+  ]);
+
+  if (auth.tenantId) {
+    try {
+      const tenantFeaturesRes = await masterDb.query(
+        `
+          SELECT
+            md.code,
+            md.category_code,
+            md.is_core,
+            COALESCE(tf.enabled, false) AS enabled
+          FROM public.module_definitions md
+          LEFT JOIN public.tenant_features tf
+            ON (tf.module_id = md.id OR tf.feature_code = md.code)
+           AND tf.tenant_id = $1::uuid
+          WHERE md.active = true;
+        `,
+        [auth.tenantId]
+      );
+
+      for (const row of tenantFeaturesRes.rows) {
+        if (
+          row.is_core ||
+          row.category_code === 'BASE' ||
+          row.enabled
+        ) {
+          enabledFeatureSet.add(row.code);
+        }
+      }
+    } catch (err) {
+      console.warn(
+        '[buildNavigation] Could not load tenant features from masterDb:',
+        err.message
+      );
+    }
+  }
+
+  // Feature dependency mapping: which platform feature code controls which navigation menu key
+  const NAV_FEATURE_REQUIREMENT = {
+    leads: 'lead_management',
+    contacts: 'contacts_accounts',
+    accounts: 'contacts_accounts',
+    deals: 'sales_pipeline',
+    activities: 'activities',
+    tasks: 'activities',
+    calls: 'activities',
+    meetings: 'activities',
+    reports: 'sales_reports',
+    pricing_discounts: 'pricing_discounts',
+    field_sales: 'field_sales',
+    education: 'education_management',
+    banking: 'banking',
+    bfsi: 'bfsi',
+    software: 'software_it_business',
+    healthcare: 'healthcare_crm',
+    sales_ops: 'sales_operations',
+  };
+
   const navigation = [
     {
       key: 'dashboard',
@@ -565,6 +675,24 @@ async function getRoleNavigation(auth) {
       continue;
     }
 
+    if (!allowedModuleScopes.has(modKey)) {
+      continue;
+    }
+
+    // Verify feature entitlement: if feature is required and not enabled for tenant, omit it
+    const requiredFeature = NAV_FEATURE_REQUIREMENT[modKey];
+
+    if (
+      requiredFeature &&
+      !enabledFeatureSet.has(requiredFeature)
+    ) {
+      continue;
+    }
+
+    processed.add(modKey);
+
+    const scope = allowedModuleScopes.get(modKey);
+
     const meta = MODULE_META[modKey] || {
       label:
         modKey[0].toUpperCase() +
@@ -574,13 +702,17 @@ async function getRoleNavigation(auth) {
       getSubItems: () => [],
     };
 
-    if (!allowedModuleScopes.has(modKey) && !meta.isAlwaysAllowed) {
+    if (
+      !allowedModuleScopes.has(modKey) &&
+      !meta.isAlwaysAllowed
+    ) {
       continue;
     }
 
     processed.add(modKey);
 
-    const scope = allowedModuleScopes.get(modKey) || 'all';
+    const finalScope =
+      allowedModuleScopes.get(modKey) || 'all';
 
     navigation.push({
       key: modKey,
@@ -589,27 +721,83 @@ async function getRoleNavigation(auth) {
       path: meta.path,
       icon: meta.icon,
       isAlwaysAllowed: Boolean(meta.isAlwaysAllowed),
-      subItems: meta.getSubItems(scope),
+      subItems: meta.getSubItems(finalScope),
     });
   }
 
   try {
-    const catalog = await panelRepository.getTenantNavigationCatalog(auth);
-    if (isClientAdmin) return mergeTenantCatalogNavigation(navigation, catalog.rows, null, true);
-    const access = await panelRepository.getTenantNavigationPermissions(auth);
-    const grantedSubmenus = new Set(access.rows.map((grant) => `${grant.menu_key}.${grant.submenu_key}`));
-    const filteredNavigation = navigation.map((menu) => {
-      const subItems = (menu.subItems || []).map((subItem) => {
-        const label = typeof subItem === 'string' ? subItem : subItem.label;
-        const key = String(label || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-        const path = typeof subItem === 'object' && subItem.path
-          ? subItem.path
-          : `${menu.path || '/'}?tab=${key}`;
-        return grantedSubmenus.has(`${menu.key}.${key}`) ? { ...(typeof subItem === 'object' ? subItem : {}), label, path } : null;
-      }).filter(Boolean);
-      return { ...menu, subItems };
-    }).filter((menu) => menu.key === 'dashboard' || menu.subItems.length > 0);
-    return mergeTenantCatalogNavigation(filteredNavigation, catalog.rows, grantedSubmenus);
+    const catalog =
+      await panelRepository.getTenantNavigationCatalog(auth);
+
+    if (isClientAdmin) {
+      return mergeTenantCatalogNavigation(
+        navigation,
+        catalog.rows,
+        null,
+        true
+      );
+    }
+
+    const access =
+      await panelRepository.getTenantNavigationPermissions(auth);
+
+    const grantedSubmenus = new Set(
+      access.rows.map(
+        (grant) =>
+          `${grant.menu_key}.${grant.submenu_key}`
+      )
+    );
+
+    const filteredNavigation = navigation
+      .map((menu) => {
+        const subItems = (menu.subItems || [])
+          .map((subItem) => {
+            const label =
+              typeof subItem === 'string'
+                ? subItem
+                : subItem.label;
+
+            const key = String(label || '')
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-|-$/g, '');
+
+            const path =
+              typeof subItem === 'object' &&
+              subItem.path
+                ? subItem.path
+                : `${menu.path || '/'}?tab=${key}`;
+
+            return grantedSubmenus.has(
+              `${menu.key}.${key}`
+            )
+              ? {
+                  ...(typeof subItem === 'object'
+                    ? subItem
+                    : {}),
+                  label,
+                  path,
+                }
+              : null;
+          })
+          .filter(Boolean);
+
+        return {
+          ...menu,
+          subItems,
+        };
+      })
+      .filter(
+        (menu) =>
+          menu.key === 'dashboard' ||
+          menu.subItems.length > 0
+      );
+
+    return mergeTenantCatalogNavigation(
+      filteredNavigation,
+      catalog.rows,
+      grantedSubmenus
+    );
   } catch (navErr) {
     console.warn('[panel.service] Failed to resolve dynamic tenant navigation:', navErr.message);
     return navigation;
@@ -621,53 +809,127 @@ async function getMe(auth) {
 
   if (auth.type === 'platform') {
     return {
-      panel: auth.panel || (auth.user?.role === 'super_admin' ? 'super_admin' : 'platform_user'),
+      panel:
+        auth.panel ||
+        (auth.user?.role === 'super_admin'
+          ? 'super_admin'
+          : 'platform_user'),
       navigation,
       user: auth.user,
     };
   }
 
-  const f = await panelRepository.getTenantEnabledFeatures(
-    auth,
-    auth.tenantId
-  );
+  const f =
+    await panelRepository.getTenantEnabledFeatures(
+      auth,
+      auth.tenantId
+    );
 
   // Connect database module codes to existing navigation keys.
   const navigationFeatureMap = {
-    leads: ['lead_management', 'lead_qualification'],
-    contacts: ['contacts_accounts'],
-    accounts: ['contacts_accounts'],
-    deals: ['opportunity_management', 'sales_pipeline'],
-    activities: ['activities'],
-    tasks: ['activities'],
-    calls: ['activities'],
-    meetings: ['activities'],
-    reports: ['sales_reports'],
-    team: ['team_targets'],
+    leads: [
+      'lead_management',
+      'lead_qualification',
+    ],
+
+    contacts: [
+      'contacts_accounts',
+    ],
+
+    accounts: [
+      'contacts_accounts',
+    ],
+
+    deals: [
+      'opportunity_management',
+      'sales_pipeline',
+    ],
+
+    activities: [
+      'activities',
+    ],
+
+    tasks: [
+      'activities',
+    ],
+
+    calls: [
+      'activities',
+    ],
+
+    meetings: [
+      'activities',
+    ],
+
+    reports: [
+      'sales_reports',
+    ],
+
+    team: [
+      'team_targets',
+    ],
+
+    field_sales: [
+      'field_sales',
+    ],
+
+    pricing_discounts: [
+      'pricing_discounts',
+    ],
+
+    ai_sales_assistant: [
+      'ai_sales_assistant',
+    ],
+
+    industry: [
+      'student_management',
+      'course_management',
+      'counseling',
+      'banking_customer_management',
+      'kyc_management',
+      'loan_management',
+      'account_management',
+      'test_module',
+    ],
   };
 
   const enabledFeatureCodes = new Set(
-    f.rows.map((feature) => feature.feature_code)
+    f.rows.map(
+      (feature) => feature.feature_code
+    )
   );
-  const isClientAdmin = auth.panel === 'client_admin' || auth.user?.is_client_admin;
 
-  const filteredNavigation = navigation.filter((item) => {
-    // Keep Dashboard and Client Admin user management visible.
-    if (
-      item.key === 'dashboard' ||
-      item.isAlwaysAllowed ||
-      (item.key === 'users' && (isClientAdmin || item.subItems.length > 0))
-    ) {
-      return true;
+  const isClientAdmin =
+    auth.panel === 'client_admin' ||
+    auth.user?.is_client_admin;
+
+  const filteredNavigation = navigation.filter(
+    (item) => {
+      // Keep Dashboard and Client Admin user management visible.
+      if (
+        item.key === 'dashboard' ||
+        item.isAlwaysAllowed ||
+        (
+          item.key === 'users' &&
+          (
+            isClientAdmin ||
+            item.subItems.length > 0
+          )
+        )
+      ) {
+        return true;
+      }
+
+      const requiredFeatures =
+        navigationFeatureMap[item.key] ||
+        [item.key];
+
+      return requiredFeatures.some(
+        (code) =>
+          enabledFeatureCodes.has(code)
+      );
     }
-
-    const requiredFeatures =
-      navigationFeatureMap[item.key] || [item.key];
-
-    return requiredFeatures.some((code) =>
-      enabledFeatureCodes.has(code)
-    );
-  });
+  );
 
   return {
     user: {
@@ -697,10 +959,11 @@ async function getPermissions(auth) {
     };
   }
 
-  const r = await panelRepository.getRolePermissions(
-    auth,
-    auth.roleId
-  );
+  const r =
+    await panelRepository.getRolePermissions(
+      auth,
+      auth.roleId
+    );
 
   return r.rows;
 }

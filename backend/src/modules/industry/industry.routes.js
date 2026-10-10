@@ -1,7 +1,7 @@
 const express = require('express');
 const industryController = require('./industry.controller');
-const industryRepository = require('./industry.repository');
 const { auth } = require('../../common/middlewares/auth');
+const { requireFeature } = require('../../common/middlewares/feature.middleware');
 const { createCourseSchema, createFieldVisitSchema, validate } = require('./industry.validation');
 const { requireTenantNavigationPermission } = require('../../common/middlewares/permissions');
 
@@ -9,23 +9,6 @@ const router = express.Router();
 
 router.use(auth);
 
-function requireFeature(code) {
-  return async (req, res, next) => {
-    if (req.auth.type === 'platform') return next();
-    try {
-      const r = await industryRepository.checkFeatureEnabled(req.auth, code);
-      if (!r.rowCount) {
-        return res.status(403).json({
-          success: false,
-          error: { code: 'MODULE_DISABLED', message: `Module ${code} is not enabled for this client` }
-        });
-      }
-      next();
-    } catch (err) {
-      next(err);
-    }
-  };
-}
 
 // Education
 router.get('/education/courses', requireFeature('education'), requireTenantNavigationPermission('industry', 'customers', 'view'), industryController.getCourses);
