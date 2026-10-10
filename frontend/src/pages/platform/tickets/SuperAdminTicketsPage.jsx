@@ -283,9 +283,10 @@ export default function SuperAdminTicketsPage() {
       return;
     }
 
-    if (selectedMember.current_workload >= selectedMember.max_workload && !overrideCapacity) {
+    const isSelectedManager = selectedMember.role === 'manager' || selectedMember.department_role === 'manager';
+    if (!isSelectedManager && selectedMember.current_workload >= selectedMember.max_workload && !overrideCapacity) {
       toast.error(
-        `${selectedMember.name} has reached maximum workload (${selectedMember.current_workload}/${selectedMember.max_workload}). Check 'Admin Override' to proceed.`
+        `${selectedMember.name} has reached maximum ticket capacity (${selectedMember.current_workload}/${selectedMember.max_workload}). Please check the box to allow assignment beyond capacity.`
       );
       return;
     }
@@ -295,6 +296,7 @@ export default function SuperAdminTicketsPage() {
       await assignTicket(activeTicket.ticket_id, {
         platform_user_id: selectedAssigneeId,
         override_capacity: overrideCapacity,
+        override_shift: overrideCapacity,
         override_reason: overrideReason.trim() || undefined,
       });
 
@@ -332,13 +334,18 @@ export default function SuperAdminTicketsPage() {
         toast.success(`Ticket auto-assigned to ${response.assignment.assigned_to_name || 'department agent'}!`);
       } else {
         const reason = response?.assignment?.reason;
-        if (reason === 'NO_AVAILABLE_MEMBER') {
-          toast.warning('Auto-Assignment: All eligible department members are at maximum capacity.');
-        } else if (reason === 'NO_ELIGIBLE_MEMBER') {
-          toast.warning('Auto-Assignment: No active, eligible members found in this department.');
-        } else {
-          toast.info(`Auto-assignment status: ${reason || 'Unassigned'}`);
-        }
+        const REASON_MESSAGES = {
+          ALL_AGENTS_AT_MAX_WORKLOAD: 'All department agents are currently at maximum ticket capacity.',
+          NO_ON_DUTY_MEMBER: 'No department agents are currently on duty for this shift.',
+          NO_ELIGIBLE_MEMBER: 'No active eligible agents found in this department.',
+          NO_AVAILABLE_MEMBER: 'No available department members with free capacity.',
+          DEPARTMENT_NOT_FOUND: 'Department could not be found.',
+          TICKET_CLOSED: 'Ticket is already closed.',
+        };
+        const friendlyMessage =
+          REASON_MESSAGES[reason] ||
+          (reason ? reason.replace(/_/g, ' ').toLowerCase() : 'No eligible agent available for assignment.');
+        toast.warning(friendlyMessage);
       }
       fetchPlatformTickets(fetchParams);
       await fetchPlatformTicketDetail(activeTicket.ticket_id);

@@ -487,9 +487,26 @@ export default function CreateUser() {
                         {activeDept ? (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                             <span style={{ fontWeight: 600, color: '#0f172a' }}>{activeDept.department_name}</span>
-                            <span style={{ fontSize: 11, padding: '2px 6px', borderRadius: 4, background: '#f1f5f9', color: '#64748b' }}>
-                              Cap: {activeDept.max_workload || 5}
-                            </span>
+                            {activeDept.is_eligible_for_assignment === false || Number(activeDept.max_workload) === 0 ? (
+                              <span
+                                style={{
+                                  fontSize: 11,
+                                  padding: '2px 6px',
+                                  borderRadius: 4,
+                                  background: '#fff1f2',
+                                  color: '#be123c',
+                                  border: '1px solid #fecdd3',
+                                  fontWeight: 600,
+                                }}
+                                title="Excluded from automatic ticket assignment (Supervisor / Ineligible)"
+                              >
+                                Ineligible (Cap: {activeDept.max_workload ?? 0})
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: 11, padding: '2px 6px', borderRadius: 4, background: '#f1f5f9', color: '#64748b', fontWeight: 600 }}>
+                                Cap: {activeDept.max_workload ?? 5}
+                              </span>
+                            )}
                           </div>
                         ) : (
                           <span className="muted" style={{ fontSize: 12 }}>Unassigned</span>

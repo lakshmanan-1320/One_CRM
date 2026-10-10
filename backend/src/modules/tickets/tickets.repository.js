@@ -695,6 +695,36 @@ async function getMemberWorkloadUnderLock(dbClient, departmentId, platformUserId
 }
 
 /**
+ * Locks a ticket row FOR UPDATE inside an active transaction.
+ * Guarantees that concurrent workers or manual assignments do not race on the same ticket.
+ *
+ * @param {object} dbClient
+ * @param {string} ticketId
+ * @returns {Promise<object|null>}
+ */
+async function lockTicketForAssignment(dbClient, ticketId) {
+  const res = await dbClient.query(
+    `SELECT
+       t.ticket_id,
+       t.ticket_number,
+       t.department_id,
+       t.assigned_to,
+       t.status,
+       t.needs_triage,
+       t.escalation_reason,
+       t.subject,
+       d.department_name
+     FROM platform_tickets t
+     LEFT JOIN platform_departments d ON d.department_id = t.department_id
+     WHERE t.ticket_id = $1
+     FOR UPDATE OF t`,
+    [ticketId]
+  );
+
+  return res.rows[0] || null;
+}
+
+/**
  * Updates assignment columns and status on a ticket within a transaction.
  *
  * @param {object} dbClient
@@ -807,6 +837,7 @@ async function getDepartmentMembersForAssignmentRing(dbClientOrPool, departmentI
      WHERE m.department_id = $1
        AND m.is_active = true
        AND m.is_eligible_for_assignment = true
+       AND m.max_workload > 0
        AND u.platform_user_status = 'active'
      ORDER BY m.created_at ASC, m.department_member_id ASC`,
     [departmentId]
@@ -1051,5 +1082,6 @@ module.exports = {
   getDepartmentMembersForAssignmentRing,
   recheckMemberWorkloadUnderLock,
   escalateTicketToSuperAdmin,
+  lockTicketForAssignment,
 };
 
