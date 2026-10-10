@@ -76,11 +76,17 @@ async function addDepartmentMember(auth, departmentId, payload) {
     );
   }
 
-  // Validate max_workload range
-  const workloadNum = Number(max_workload);
-  if (isNaN(workloadNum) || workloadNum < 1 || workloadNum > 100) {
-    throw ApiError.badRequest('max_workload must be an integer between 1 and 100', 'VALIDATION_ERROR');
+  const isManager = user.role === 'manager';
+  const defaultMaxWorkload = isManager ? 0 : 5;
+  const defaultIsEligible = isManager ? false : true;
+
+  // Validate max_workload range (0 to 100)
+  const workloadNum = max_workload !== undefined ? Number(max_workload) : defaultMaxWorkload;
+  if (isNaN(workloadNum) || workloadNum < 0 || workloadNum > 100) {
+    throw ApiError.badRequest('max_workload must be an integer between 0 and 100', 'VALIDATION_ERROR');
   }
+
+  const eligibleVal = is_eligible_for_assignment !== undefined ? Boolean(is_eligible_for_assignment) : defaultIsEligible;
 
   // Remove user from any previous departments to ensure single active department routing
   await masterDb.query(
@@ -92,7 +98,7 @@ async function addDepartmentMember(auth, departmentId, payload) {
     department_id: departmentId,
     platform_user_id,
     is_active: is_active !== false,
-    is_eligible_for_assignment: is_eligible_for_assignment !== false,
+    is_eligible_for_assignment: eligibleVal,
     max_workload: workloadNum,
   });
 
@@ -136,8 +142,8 @@ async function updateDepartmentMember(auth, departmentId, departmentMemberId, pa
 
   if (payload.max_workload !== undefined) {
     const workloadNum = Number(payload.max_workload);
-    if (isNaN(workloadNum) || workloadNum < 1 || workloadNum > 100) {
-      throw ApiError.badRequest('max_workload must be an integer between 1 and 100', 'VALIDATION_ERROR');
+    if (isNaN(workloadNum) || workloadNum < 0 || workloadNum > 100) {
+      throw ApiError.badRequest('max_workload must be an integer between 0 and 100', 'VALIDATION_ERROR');
     }
     updateFields.max_workload = workloadNum;
   }

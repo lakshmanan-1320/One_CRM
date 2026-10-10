@@ -27,6 +27,7 @@ import {
   RefreshCw,
   Calendar,
   Sparkles,
+  AlertTriangle,
 } from 'lucide-react';
 import { STATUS_BADGES, PRIORITY_BADGES, TicketStatusBadge } from './TicketStatusBadge';
 import TicketClassification from './TicketClassification';
@@ -214,32 +215,7 @@ export default function TicketDetailsModal({
 
           {/* Right: Quick Action Buttons & Modal Close */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-            {/* OPEN -> Start Working */}
-            {activeTicket?.status === 'OPEN' && onUpdateStatus && (
-              <button
-                type="button"
-                id="btn-status-start-working"
-                onClick={() => onUpdateStatus('IN_PROGRESS')}
-                disabled={isUpdatingStatus}
-                style={{
-                  padding: '7px 14px',
-                  borderRadius: '8px',
-                  border: 'none',
-                  background: '#2563eb',
-                  color: '#ffffff',
-                  fontSize: '12px',
-                  fontWeight: '700',
-                  cursor: isUpdatingStatus ? 'not-allowed' : 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  boxShadow: '0 1px 2px rgba(37,99,235,0.2)',
-                }}
-              >
-                <PlayCircle size={14} />
-                <span>Start Working</span>
-              </button>
-            )}
+
 
             {/* IN_PROGRESS -> Mark Waiting for Client */}
             {activeTicket?.status === 'IN_PROGRESS' && onUpdateStatus && (
@@ -498,6 +474,42 @@ export default function TicketDetailsModal({
                   <Clock size={18} color="#7c3aed" style={{ flexShrink: 0 }} />
                   <div>
                     <strong style={{ color: '#581c87' }}>Waiting for Client:</strong> Support is waiting for additional information or attachments from the customer. Once the client replies, the ticket will automatically return to <strong>In Progress</strong>.
+                  </div>
+                </div>
+              )}
+
+              {/* Unassigned / Escalation Alert Banner */}
+              {!activeTicket.assigned_to && activeTicket.status !== 'CLOSED' && (
+                <div
+                  id="ticket-escalation-alert-banner"
+                  style={{
+                    background: '#fff7ed',
+                    border: '1px solid #fed7aa',
+                    borderRadius: '12px',
+                    padding: '14px 18px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '12px',
+                  }}
+                >
+                  <AlertTriangle size={20} color="#ea580c" style={{ flexShrink: 0 }} />
+                  <div>
+                    <div style={{ fontSize: '13px', fontWeight: '800', color: '#9a3412' }}>
+                      {activeTicket.escalation_reason === 'ALL_AGENTS_AT_MAX_WORKLOAD'
+                        ? 'Escalated: All Department Agents At Maximum Workload'
+                        : activeTicket.escalation_reason === 'NO_ON_DUTY_MEMBER'
+                        ? 'Escalated: No Department Agents Currently On Duty'
+                        : activeTicket.escalation_reason === 'NO_ELIGIBLE_MEMBER'
+                        ? 'Escalated: No Eligible Agents In Department'
+                        : 'Unassigned Ticket: Awaiting Agent Assignment'}
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#c2410c', marginTop: '2px' }}>
+                      {activeTicket.escalation_reason === 'ALL_AGENTS_AT_MAX_WORKLOAD'
+                        ? 'All eligible staff in this department are currently at maximum ticket capacity. Use the Assigned Agent card on the right to assign manually.'
+                        : activeTicket.escalation_reason === 'NO_ON_DUTY_MEMBER'
+                        ? 'This ticket arrived outside scheduled shift hours. The automated queue will assign upon shift start, or you can assign manually on the right.'
+                        : 'This ticket requires manual assignment to a department agent or manager.'}
+                    </div>
                   </div>
                 </div>
               )}

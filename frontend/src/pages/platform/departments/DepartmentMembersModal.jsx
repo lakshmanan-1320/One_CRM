@@ -361,7 +361,18 @@ export default function DepartmentMembersModal() {
                     </label>
                     <select
                       value={selectedUserId}
-                      onChange={(e) => setSelectedUserId(e.target.value)}
+                      onChange={(e) => {
+                        const uid = e.target.value;
+                        setSelectedUserId(uid);
+                        const selectedUser = availableUsers.find((u) => u.platform_user_id === uid);
+                        if (selectedUser?.role === 'manager') {
+                          setNewIsEligible(false);
+                          setNewMaxWorkload('0');
+                        } else if (selectedUser) {
+                          setNewIsEligible(true);
+                          setNewMaxWorkload('5');
+                        }
+                      }}
                       required
                       style={{
                         width: '100%',
@@ -388,11 +399,15 @@ export default function DepartmentMembersModal() {
                       <label style={{ fontSize: '12.5px', fontWeight: '600', color: '#475569' }}>
                         Max Workload Capacity
                       </label>
-                      <span style={{ fontSize: '11px', color: '#94a3b8' }}>Default: 5</span>
+                      <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                        {availableUsers.find((u) => u.platform_user_id === selectedUserId)?.role === 'manager'
+                          ? 'Default: 0 for Manager'
+                          : 'Default: 5 for Employee'}
+                      </span>
                     </div>
                     <input
                       type="number"
-                      min={1}
+                      min={0}
                       max={100}
                       value={newMaxWorkload}
                       onChange={(e) => setNewMaxWorkload(e.target.value)}
@@ -558,7 +573,7 @@ export default function DepartmentMembersModal() {
                               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                 <input
                                   type="number"
-                                  min={1}
+                                  min={0}
                                   max={100}
                                   value={editingWorkloadVal}
                                   onChange={(e) => setEditingWorkloadVal(e.target.value)}

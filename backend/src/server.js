@@ -4,9 +4,13 @@ const { port } = require('../config/env');
 const { gracefulShutdown } = require('./infrastructure/tenant/TenantConnectionManager');
 const masterDb = require('./infrastructure/masterDb');
 const { initSocketServer, closeSocketServer } = require('./realtime/socket');
+const { startConcernQueueCron, stopConcernQueueCron } = require('./modules/tickets/concernQueue.cron');
 
 const server = http.createServer(app);
 initSocketServer(server);
+
+// Start background Concern Queue re-evaluation worker (every 60s)
+startConcernQueueCron(60000);
 
 server.listen(port, () => {
   console.log(`[server] Unified-CRM backend running on http://localhost:${port}`);
@@ -16,6 +20,7 @@ server.listen(port, () => {
 // ── Graceful Shutdown ─────────────────────────────────────────────────────────
 async function shutdown(signal) {
   console.log(`\n[server] Received ${signal} — shutting down gracefully...`);
+  stopConcernQueueCron();
   closeSocketServer();
   server.close(async () => {
     try {

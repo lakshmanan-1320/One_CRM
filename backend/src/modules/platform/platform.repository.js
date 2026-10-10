@@ -855,6 +855,13 @@ async function createPlatformUser(data) {
     const newUser = userRes.rows[0];
 
     if (data.department_id) {
+      const isManager = data.role === 'manager';
+      const defaultMaxWorkload = isManager ? 0 : 5;
+      const defaultIsEligible = isManager ? false : true;
+
+      const finalMaxWorkload = data.max_workload !== undefined ? Number(data.max_workload) : defaultMaxWorkload;
+      const finalIsEligible = data.is_eligible_for_assignment !== undefined ? Boolean(data.is_eligible_for_assignment) : defaultIsEligible;
+
       await client.query(
         `
           INSERT INTO platform_department_members (
@@ -875,8 +882,8 @@ async function createPlatformUser(data) {
         [
           data.department_id,
           newUser.platform_user_id,
-          data.max_workload || 5,
-          data.is_eligible_for_assignment !== false,
+          finalMaxWorkload,
+          finalIsEligible,
         ]
       );
     }
@@ -929,6 +936,13 @@ async function updatePlatformUser(id, data) {
     );
 
     if (data.department_id) {
+      const isManager = data.role === 'manager';
+      const defaultMaxWorkload = isManager ? 0 : 5;
+      const defaultIsEligible = isManager ? false : true;
+
+      const finalMaxWorkload = data.max_workload !== undefined ? Number(data.max_workload) : defaultMaxWorkload;
+      const finalIsEligible = data.is_eligible_for_assignment !== undefined ? Boolean(data.is_eligible_for_assignment) : defaultIsEligible;
+
       await client.query(
         `
           INSERT INTO platform_department_members (
@@ -949,8 +963,8 @@ async function updatePlatformUser(id, data) {
         [
           data.department_id,
           id,
-          data.max_workload || 5,
-          data.is_eligible_for_assignment !== false,
+          finalMaxWorkload,
+          finalIsEligible,
         ]
       );
     }
