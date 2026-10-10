@@ -52,7 +52,7 @@ export function TicketClassification({
       )}
 
       {/* Needs Review Banner & Classification Section (Super Admin only) */}
-      {showAdminActions && (activeTicket.needs_triage || isEditingClassification) && (
+      {showAdminActions && activeTicket.status !== 'CLOSED' && (activeTicket.needs_triage || isEditingClassification) && (
         <div>
           {/* Banner: Only for unclassified tickets */}
           {activeTicket.needs_triage && (

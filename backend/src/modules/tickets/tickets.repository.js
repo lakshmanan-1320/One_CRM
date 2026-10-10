@@ -235,6 +235,7 @@ async function findTicketById(ticketId, tenantId = null) {
        t.priority,
        t.status,
        t.needs_triage,
+       t.escalation_reason,
        t.assigned_to,
        u.platform_user_name AS assigned_to_name,
        u.platform_user_email AS assigned_to_email,
@@ -349,9 +350,13 @@ async function findTicketsByTenant(tenantId, options = {}) {
       t.priority,
       t.status,
       t.needs_triage,
+      t.assigned_to,
+      u.platform_user_name AS assigned_to_name,
+      t.escalation_reason,
       t.created_at,
       t.updated_at
     FROM platform_tickets t
+    LEFT JOIN platform_users u ON u.platform_user_id = t.assigned_to
     LEFT JOIN platform_departments dept ON dept.department_id = t.department_id
     LEFT JOIN platform_ticket_categories cat ON cat.category_id = t.category_id
     LEFT JOIN platform_ticket_categories sub ON sub.category_id = t.sub_category_id
@@ -416,8 +421,10 @@ async function findPlatformTickets(options = {}) {
     values.push(priority.toLowerCase());
   }
 
-  // Handle Tab-based filtering: all | needs_review | unassigned | assigned
-  if (tab === 'needs_review' || (needs_triage !== undefined && String(needs_triage).toLowerCase() === 'true')) {
+  // Handle Tab-based filtering: all | needs_review | unassigned | assigned | concern_queue
+  if (tab === 'concern_queue') {
+    conditions.push(`t.escalation_reason IS NOT NULL AND t.assigned_to IS NULL`);
+  } else if (tab === 'needs_review' || (needs_triage !== undefined && String(needs_triage).toLowerCase() === 'true')) {
     conditions.push(`t.needs_triage = true`);
   } else if (tab === 'unassigned' || assigned === 'unassigned') {
     conditions.push(`t.assigned_to IS NULL AND t.needs_triage = false`);
@@ -702,10 +709,209 @@ async function updateTicketAssignment(dbClient, ticketId, { assigned_to, status,
        assigned_to = $1,
        assigned_at = $2,
        status = COALESCE($3, status),
+       escalation_reason = NULL,
        updated_at = NOW()
      WHERE ticket_id = $4
      RETURNING *`,
     [assigned_to, assigned_at, status, ticketId]
+  );
+
+  return res.rows[0];
+}
+
+/**
+ * Transactionally locks the department Round Robin cursor row within the active transaction.
+ * Creates the cursor record idempotently if it does not yet exist.
+ *
+ * @param {object} dbClient - Active pg client in transaction
+ * @param {string} departmentId
+ * @returns {Promise<object>}
+ */
+async function acquireDepartmentAssignmentLock(dbClient, departmentId) {
+  // 1. Ensure the department assignment state row exists idempotently
+  await dbClient.query(
+    `INSERT INTO platform_department_assignment_state (department_id)
+     VALUES ($1)
+     ON CONFLICT (department_id) DO NOTHING`,
+    [departmentId]
+  );
+
+  // 2. Lock the department assignment state row FOR UPDATE
+  const res = await dbClient.query(
+    `SELECT department_id, last_assigned_member_id, updated_at
+     FROM platform_department_assignment_state
+     WHERE department_id = $1
+     FOR UPDATE`,
+    [departmentId]
+  );
+
+  return res.rows[0] || null;
+}
+
+/**
+ * Advances the persistent Round Robin cursor for a department after successful assignment.
+ *
+ * @param {object} dbClient
+ * @param {string} departmentId
+ * @param {string} memberId - department_member_id of assigned agent
+ * @returns {Promise<object>}
+ */
+async function updateDepartmentAssignmentState(dbClient, departmentId, memberId) {
+  const res = await dbClient.query(
+    `INSERT INTO platform_department_assignment_state (department_id, last_assigned_member_id, updated_at)
+     VALUES ($1, $2, NOW())
+     ON CONFLICT (department_id)
+     DO UPDATE SET
+       last_assigned_member_id = EXCLUDED.last_assigned_member_id,
+       updated_at = NOW()
+     RETURNING *`,
+    [departmentId, memberId]
+  );
+
+  return res.rows[0];
+}
+
+/**
+ * Fetches all active, assignment-eligible department members ordered deterministically for the ring.
+ * Order: created_at ASC, department_member_id ASC.
+ *
+ * @param {object} dbClientOrPool
+ * @param {string} departmentId
+ * @returns {Promise<Array>}
+ */
+async function getDepartmentMembersForAssignmentRing(dbClientOrPool, departmentId) {
+  const db = dbClientOrPool || masterDb;
+  const res = await db.query(
+    `SELECT
+       m.department_member_id,
+       m.department_id,
+       m.platform_user_id,
+       u.platform_user_name,
+       u.platform_user_email,
+       u.role,
+       u.platform_user_status,
+       m.is_active,
+       m.is_eligible_for_assignment,
+       m.max_workload,
+       m.created_at,
+       COALESCE(workload.active_count, 0)::int AS current_workload
+     FROM platform_department_members m
+     INNER JOIN platform_users u ON u.platform_user_id = m.platform_user_id
+     LEFT JOIN (
+       SELECT assigned_to, department_id, COUNT(*)::int AS active_count
+       FROM platform_tickets
+       WHERE assigned_to IS NOT NULL
+         AND status IN ('OPEN', 'IN_PROGRESS', 'PENDING_CLIENT')
+       GROUP BY assigned_to, department_id
+     ) workload ON workload.assigned_to = m.platform_user_id AND workload.department_id = m.department_id
+     WHERE m.department_id = $1
+       AND m.is_active = true
+       AND m.is_eligible_for_assignment = true
+       AND u.platform_user_status = 'active'
+     ORDER BY m.created_at ASC, m.department_member_id ASC`,
+    [departmentId]
+  );
+
+  return res.rows.map((row) => ({
+    department_member_id: row.department_member_id,
+    department_id: row.department_id,
+    platform_user_id: row.platform_user_id,
+    name: row.platform_user_name,
+    email: row.platform_user_email,
+    role: row.role,
+    user_status: row.platform_user_status,
+    is_active: Boolean(row.is_active),
+    is_eligible_for_assignment: Boolean(row.is_eligible_for_assignment),
+    max_workload: Number(row.max_workload),
+    current_workload: Number(row.current_workload),
+  }));
+}
+
+/**
+ * Row-locks the candidate member's membership row and re-counts live active workload
+ * immediately before assignment to guarantee capacity safety under concurrency.
+ *
+ * @param {object} dbClient
+ * @param {string} departmentId
+ * @param {string} platformUserId
+ * @param {string} departmentMemberId
+ * @returns {Promise<object|null>}
+ */
+async function recheckMemberWorkloadUnderLock(dbClient, departmentId, platformUserId, departmentMemberId) {
+  const memberRes = await dbClient.query(
+    `SELECT
+       m.department_member_id,
+       m.department_id,
+       m.platform_user_id,
+       m.is_active,
+       m.is_eligible_for_assignment,
+       m.max_workload,
+       u.platform_user_name,
+       u.platform_user_email,
+       u.platform_user_status
+     FROM platform_department_members m
+     INNER JOIN platform_users u ON u.platform_user_id = m.platform_user_id
+     WHERE m.department_member_id = $1 AND m.department_id = $2
+     FOR UPDATE OF m`,
+    [departmentMemberId, departmentId]
+  );
+
+  if (!memberRes.rowCount) return null;
+  const member = memberRes.rows[0];
+
+  const countRes = await dbClient.query(
+    `SELECT COUNT(*)::int AS live_workload
+     FROM platform_tickets
+     WHERE assigned_to = $1
+       AND department_id = $2
+       AND status IN ('OPEN', 'IN_PROGRESS', 'PENDING_CLIENT')`,
+    [platformUserId, departmentId]
+  );
+
+  const liveWorkload = Number(countRes.rows[0].live_workload || 0);
+  const maxWorkload = Number(member.max_workload);
+
+  return {
+    department_member_id: member.department_member_id,
+    department_id: member.department_id,
+    platform_user_id: member.platform_user_id,
+    name: member.platform_user_name,
+    email: member.platform_user_email,
+    user_status: member.platform_user_status,
+    is_active: Boolean(member.is_active),
+    is_eligible_for_assignment: Boolean(member.is_eligible_for_assignment),
+    max_workload: maxWorkload,
+    live_workload: liveWorkload,
+    available_capacity: Math.max(0, maxWorkload - liveWorkload),
+    has_capacity: liveWorkload < maxWorkload,
+    is_available:
+      Boolean(member.is_active) &&
+      Boolean(member.is_eligible_for_assignment) &&
+      member.platform_user_status === 'active' &&
+      liveWorkload < maxWorkload,
+  };
+}
+
+/**
+ * Escalates an unassignable ticket to the Super Admin Concern Queue.
+ *
+ * @param {object} dbClient
+ * @param {string} ticketId
+ * @param {object} param2 - { escalation_reason, status }
+ * @returns {Promise<object>}
+ */
+async function escalateTicketToSuperAdmin(dbClient, ticketId, { escalation_reason, status = 'OPEN' }) {
+  const res = await dbClient.query(
+    `UPDATE platform_tickets
+     SET
+       assigned_to = NULL,
+       assigned_at = NULL,
+       escalation_reason = $1,
+       status = COALESCE($2, status),
+       updated_at = NOW()
+     WHERE ticket_id = $3
+     RETURNING *`,
+    [escalation_reason, status, ticketId]
   );
 
   return res.rows[0];
@@ -840,5 +1046,10 @@ module.exports = {
   updateTicketStatus,
   createMessage,
   findTicketMessages,
+  acquireDepartmentAssignmentLock,
+  updateDepartmentAssignmentState,
+  getDepartmentMembersForAssignmentRing,
+  recheckMemberWorkloadUnderLock,
+  escalateTicketToSuperAdmin,
 };
 

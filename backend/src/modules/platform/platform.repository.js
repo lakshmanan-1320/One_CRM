@@ -520,7 +520,7 @@ async function findPlatformUsers() {
             'is_eligible', dm.is_eligible_for_assignment,
             'is_active', dm.is_active
           )
-        ) FILTER (WHERE d.department_id IS NOT NULL),
+        ) FILTER (WHERE d.department_id IS NOT NULL AND dm.is_active = true),
         '[]'::json
       ) AS departments,
       COALESCE((
@@ -540,7 +540,7 @@ async function findPlatformUsers() {
     FROM platform_users u
     LEFT JOIN platform_roles r ON r.role_code = u.role
     LEFT JOIN platform_users mgr ON mgr.platform_user_id = u.reports_to_id
-    LEFT JOIN platform_department_members dm ON dm.platform_user_id = u.platform_user_id
+    LEFT JOIN platform_department_members dm ON dm.platform_user_id = u.platform_user_id AND dm.is_active = true
     LEFT JOIN platform_departments d ON d.department_id = dm.department_id
     GROUP BY u.platform_user_id, r.role_name, mgr.platform_user_name, mgr.platform_user_email, mgr.role
     ORDER BY u.created_at DESC
@@ -921,11 +921,9 @@ async function updatePlatformUser(id, data) {
 
     await client.query(
       `
-        UPDATE platform_department_members
-        SET is_active = false, updated_at = NOW()
+        DELETE FROM platform_department_members
         WHERE platform_user_id = $1
           AND ($2::uuid IS NULL OR department_id <> $2::uuid)
-          AND is_active = true
       `,
       [id, data.department_id || null]
     );

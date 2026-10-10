@@ -147,6 +147,50 @@ async function getOnDutyUsers(req, res, next) {
   }
 }
 
+async function listDepartments(req, res, next) {
+  try {
+    const departments = await shiftsService.listDepartmentsForShiftAssignment();
+    return ok(res, departments);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function listDepartmentMembers(req, res, next) {
+  try {
+    const { departmentId } = req.params;
+    const members = await shiftsService.listDepartmentMembersForShift(departmentId);
+    return ok(res, members);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function assignDepartment(req, res, next) {
+  try {
+    const { shiftId } = req.params;
+    const result = await shiftsService.assignDepartmentToShift(shiftId, req.body);
+    return ok(res, result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getRoster(req, res, next) {
+  try {
+    const { departmentId, shiftId, search, dutyStatus } = req.query;
+    const roster = await shiftsService.getRoster({
+      departmentId,
+      shiftId,
+      search,
+      dutyStatus,
+    });
+    return ok(res, roster);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   listShifts,
   getShift,
@@ -161,4 +205,8 @@ module.exports = {
   removeMemberAssignment,
   getUserDutyStatus,
   getOnDutyUsers,
+  listDepartments,
+  listDepartmentMembers,
+  assignDepartment,
+  getRoster,
 };

@@ -198,6 +198,41 @@ const updateShiftMemberSchema = z
     }
   );
 
+const assignDepartmentToShiftSchema = z
+  .object({
+    department_id: z
+      .string({ required_error: 'department_id is required' })
+      .uuid('Invalid department_id UUID'),
+
+    user_ids: z
+      .array(z.string().uuid('Invalid user UUID'))
+      .optional(),
+
+    effective_from: z
+      .string({ required_error: 'effective_from is required' })
+      .regex(dateRegex, 'effective_from must be in YYYY-MM-DD format'),
+
+    effective_to: z
+      .string()
+      .regex(dateRegex, 'effective_to must be in YYYY-MM-DD format')
+      .optional()
+      .nullable(),
+
+    is_active: z.boolean().optional().default(true),
+  })
+  .refine(
+    (data) => {
+      if (data.effective_to && data.effective_from) {
+        return data.effective_to >= data.effective_from;
+      }
+      return true;
+    },
+    {
+      message: 'effective_to must be on or after effective_from',
+      path: ['effective_to'],
+    }
+  );
+
 function validate(schema) {
   return (req, res, next) => {
     try {
@@ -215,6 +250,7 @@ module.exports = {
   updateShiftStatusSchema,
   assignShiftMemberSchema,
   updateShiftMemberSchema,
+  assignDepartmentToShiftSchema,
   validate,
   normalizeTime,
 };

@@ -72,12 +72,64 @@ export async function removeShiftMember(shiftId, userShiftId) {
   return response.data?.data || response.data;
 }
 
+/**
+ * Fetches active departments for shift assignment.
+ *
+ * @returns {Promise<Array>}
+ */
+export async function getDepartmentsForShift() {
+  const url = ENDPOINTS.PLATFORM.SHIFT_DEPARTMENTS;
+  const response = await axiosClient.get(url);
+  return response.data?.data || response.data;
+}
+
+/**
+ * Fetches members of a department with their current shift status.
+ *
+ * @param {string} departmentId
+ * @returns {Promise<Array>}
+ */
+export async function getDepartmentMembersForShift(departmentId) {
+  const url = ENDPOINTS.PLATFORM.SHIFT_DEPARTMENT_MEMBERS(departmentId);
+  const response = await axiosClient.get(url);
+  return response.data?.data || response.data;
+}
+
+/**
+ * Bulk assigns department members to a shift.
+ *
+ * @param {string} shiftId
+ * @param {Object} payload - { department_id, user_ids, effective_from, effective_to, is_active }
+ * @returns {Promise<Object>}
+ */
+export async function assignDepartmentToShift(shiftId, payload) {
+  const url = ENDPOINTS.PLATFORM.SHIFT_ASSIGN_DEPARTMENT(shiftId);
+  const response = await axiosClient.post(url, payload);
+  return response.data?.data || response.data;
+}
+
+/**
+ * Fetches organization-wide staff roster with shifts and duty status.
+ *
+ * @param {Object} [params] - { departmentId, shiftId, search, dutyStatus }
+ * @returns {Promise<Array>}
+ */
+export async function getRoster(params = {}) {
+  const url = ENDPOINTS.PLATFORM.SHIFT_ROSTER;
+  const response = await axiosClient.get(url, { params });
+  return response.data?.data || response.data;
+}
+
 export const shiftMemberService = {
   getShiftMembers,
   getAvailableUsers,
   assignShiftMember,
   updateShiftMember,
   removeShiftMember,
+  getDepartmentsForShift,
+  getDepartmentMembersForShift,
+  assignDepartmentToShift,
+  getRoster,
 };
 
 export default shiftMemberService;

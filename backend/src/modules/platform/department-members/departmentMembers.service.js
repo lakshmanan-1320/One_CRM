@@ -82,6 +82,12 @@ async function addDepartmentMember(auth, departmentId, payload) {
     throw ApiError.badRequest('max_workload must be an integer between 1 and 100', 'VALIDATION_ERROR');
   }
 
+  // Remove user from any previous departments to ensure single active department routing
+  await masterDb.query(
+    `DELETE FROM platform_department_members WHERE platform_user_id = $1 AND department_id <> $2`,
+    [platform_user_id, departmentId]
+  );
+
   const result = await departmentMembersRepository.addMember({
     department_id: departmentId,
     platform_user_id,

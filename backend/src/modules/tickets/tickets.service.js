@@ -10,6 +10,7 @@ const masterDb = require('../../infrastructure/masterDb');
 const ApiError = require('../../common/errors/ApiError');
 const ticketsRepository = require('./tickets.repository');
 const notificationsService = require('../notifications/notifications.service');
+const shiftsService = require('../platform/shifts/shifts.service');
 
 const UPLOADS_DIR = path.join(__dirname, '../../../uploads/tickets');
 
@@ -413,6 +414,19 @@ async function classifyTicket(auth, ticketId, payload) {
     throw ApiError.notFound('Ticket not found.', 'TICKET_NOT_FOUND');
   }
 
+  // State Lock: Closed tickets are terminal records and cannot be reclassified
+  if (existingTicket.status === 'CLOSED') {
+    throw ApiError.badRequest('Closed tickets cannot be reclassified.', 'TICKET_CLOSED');
+  }
+
+  // Role Capability: Only Managers and Super Admins can reclassify tickets
+  const role = auth?.role || auth?.user?.role || auth?.roleCode;
+  const isSuperAdmin = auth?.panel === 'super_admin' || role === 'super_admin';
+  const isManager = role === 'manager';
+  if (!isSuperAdmin && !isManager) {
+    throw ApiError.forbidden('Only Managers and Super Admins can reclassify tickets.', 'ROLE_FORBIDDEN');
+  }
+
   // 1. Validate Category and Sub-Category classification
   const { category, subCategory } = await ticketsRepository.findActiveClassification(
     payload.category_id,
@@ -548,9 +562,13 @@ async function listClientCategories() {
 }
 
 /**
- * Department-based automatic ticket assignment engine.
- * Selects the least-loaded active, eligible department member with headroom.
- * Ensures strict capacity and concurrency safety using row-level locking.
+ * Production-grade Shift-Aware True Round Robin Ticket Auto-Assignment Engine.
+ *
+ * Core Principles:
+ *   SHIFT       = ELIGIBILITY   (User must be actively ON_DUTY in IST)
+ *   WORKLOAD    = CAPACITY      (User must have live_workload < max_workload)
+ *   ROUND ROBIN = SELECTION ORDER (Traverse deterministic ring starting after last_assigned_member_id)
+ *   FALLBACK    = SUPER ADMIN CONCERN QUEUE (Never silently skipped; routes to concern queue with explicit reason)
  *
  * @param {string} ticketId
  * @returns {Promise<object>}
@@ -561,7 +579,12 @@ async function tryAutoAssignTicket(ticketId) {
     return { success: false, reason: 'TICKET_NOT_FOUND' };
   }
 
-  // 1. Unclassified tickets awaiting review are NOT eligible for assignment
+  // Closed tickets are terminal and cannot be auto-assigned
+  if (ticket.status === 'CLOSED') {
+    return { success: false, reason: 'TICKET_CLOSED' };
+  }
+
+  // Unclassified tickets awaiting review are NOT eligible for assignment
   if (ticket.needs_triage) {
     return { success: false, reason: 'NEEDS_REVIEW' };
   }
@@ -575,89 +598,165 @@ async function tryAutoAssignTicket(ticketId) {
     return { success: true, already_assigned: true, assigned_to: ticket.assigned_to };
   }
 
-  // 2. Fetch department members and their live active workloads
-  const members = await ticketsRepository.getDepartmentMembersWithWorkload(ticket.department_id);
+  const client = await masterDb.getClient();
+  try {
+    await client.query('BEGIN');
 
-  if (members.length === 0) {
-    const explanation = `No eligible ${ticket.department_name || 'department'} member available.`;
-    await recordSkippedActivity(ticketId, ticket, 'NO_ELIGIBLE_MEMBER', explanation);
-    return { success: false, reason: 'NO_ELIGIBLE_MEMBER', message: explanation };
-  }
+    // 1. Transactionally lock the department assignment state row to serialize Round Robin per department
+    const cursorState = await ticketsRepository.acquireDepartmentAssignmentLock(client, ticket.department_id);
+    const lastAssignedMemberId = cursorState?.last_assigned_member_id || null;
 
-  // 3. Filter active and eligible members
-  const eligibleMembers = members.filter(
-    (m) => m.is_active && m.is_eligible_for_assignment && m.user_status === 'active'
-  );
+    // 2. Fetch all active, assignment-eligible department members in deterministic ring order
+    // Order: created_at ASC, department_member_id ASC
+    const ringMembers = await ticketsRepository.getDepartmentMembersForAssignmentRing(client, ticket.department_id);
 
-  if (eligibleMembers.length === 0) {
-    const explanation = `No eligible ${ticket.department_name || 'department'} member available.`;
-    await recordSkippedActivity(ticketId, ticket, 'NO_ELIGIBLE_MEMBER', explanation);
-    return { success: false, reason: 'NO_ELIGIBLE_MEMBER', message: explanation };
-  }
-
-  // 4. Filter members with available capacity
-  const availableMembers = eligibleMembers.filter((m) => m.current_workload < m.max_workload);
-
-  if (availableMembers.length === 0) {
-    const explanation = `No available ${ticket.department_name || 'department'} member has remaining capacity.`;
-    await recordSkippedActivity(ticketId, ticket, 'NO_AVAILABLE_MEMBER', explanation);
-    return { success: false, reason: 'NO_AVAILABLE_MEMBER', message: explanation };
-  }
-
-  // 5. Concurrency-safe atomic assignment loop (least workload first)
-  for (const candidate of availableMembers) {
-    const client = await masterDb.getClient();
-    try {
-      await client.query('BEGIN');
-
-      // Row-lock candidate membership and re-check live workload under lock
-      const lockedCandidate = await ticketsRepository.getMemberWorkloadUnderLock(
-        client,
-        ticket.department_id,
-        candidate.platform_user_id
-      );
-
-      if (
-        !lockedCandidate ||
-        !lockedCandidate.is_active ||
-        !lockedCandidate.is_eligible_for_assignment ||
-        !lockedCandidate.has_capacity
-      ) {
-        // Concurrency conflict: Candidate was filled or altered concurrently by another request
-        await client.query('ROLLBACK');
-        continue; // Try next least-loaded candidate
-      }
-
-      // Candidate verified with headroom: Assign ticket
-      await ticketsRepository.updateTicketAssignment(client, ticketId, {
-        assigned_to: lockedCandidate.platform_user_id,
-        assigned_at: new Date(),
-        status: ticket.status === 'OPEN' ? 'IN_PROGRESS' : ticket.status,
+    // If department has no active eligible members
+    if (ringMembers.length === 0) {
+      const reason = 'NO_ELIGIBLE_MEMBER';
+      await ticketsRepository.escalateTicketToSuperAdmin(client, ticketId, {
+        escalation_reason: reason,
+        status: 'OPEN',
       });
 
       await ticketsRepository.createActivity(client, {
         ticket_id: ticketId,
         actor_type: 'system',
         actor_id: null,
-        actor_name: 'Auto-Assignment Engine',
-        activity_type: 'TICKET_ASSIGNED',
+        actor_name: 'Round Robin Engine',
+        activity_type: 'TICKET_ESCALATED_TO_SUPER_ADMIN',
         details: {
-          assignment_method: 'AUTO',
-          reason: 'Least workload',
+          reason,
+          explanation: `No active, assignment-eligible members exist in ${ticket.department_name || 'department'}.`,
           department_id: ticket.department_id,
           department_name: ticket.department_name,
-          assigned_to: lockedCandidate.platform_user_id,
-          assigned_to_name: lockedCandidate.name,
-          assigned_to_email: lockedCandidate.email,
-          workload_at_assignment: lockedCandidate.live_workload + 1,
-          max_workload: lockedCandidate.max_workload,
+          assignment_method: 'ROUND_ROBIN',
+          assignment_status: 'ESCALATED_TO_SUPER_ADMIN',
         },
       });
 
-      // Event A / C: Notify assigned agent of assignment
+      await notificationsService.notifyTicketEscalatedToSuperAdmin({
+        ticket,
+        reason,
+        dbClient: client,
+      });
+
+      await client.query('COMMIT');
+      return { success: false, reason, escalated: true };
+    }
+
+    // 3. Compute starting index based on persistent cursor
+    const ringSize = ringMembers.length;
+    let startIdx = 0;
+    if (lastAssignedMemberId) {
+      const cursorIdx = ringMembers.findIndex((m) => m.department_member_id === lastAssignedMemberId);
+      if (cursorIdx !== -1) {
+        startIdx = (cursorIdx + 1) % ringSize;
+      }
+    }
+
+    // 4. Traverse the Round Robin ring starting after cursor
+    let onDutyCount = 0;
+    let winningCandidate = null;
+    let winningCandidateLiveInfo = null;
+
+    for (let step = 0; step < ringSize; step++) {
+      const currIdx = (startIdx + step) % ringSize;
+      const candidate = ringMembers[currIdx];
+
+      // A. SHIFT = ELIGIBILITY (Reuse Dynamic Shift Management source of truth)
+      const dutyStatus = await shiftsService.isUserCurrentlyOnShift(candidate.platform_user_id);
+      if (!dutyStatus || !dutyStatus.on_duty) {
+        continue; // Candidate is OFF_DUTY, skip in rotation
+      }
+
+      onDutyCount++;
+
+      // B. WORKLOAD = CAPACITY (Initial screening check)
+      if (candidate.current_workload >= candidate.max_workload) {
+        continue; // Full capacity, skip in rotation
+      }
+
+      // C. Pre-assignment atomic concurrency lock & live workload re-check
+      const lockedCandidate = await ticketsRepository.recheckMemberWorkloadUnderLock(
+        client,
+        ticket.department_id,
+        candidate.platform_user_id,
+        candidate.department_member_id
+      );
+
+      if (!lockedCandidate || !lockedCandidate.is_available) {
+        continue; // Concurrently filled or altered, skip to next in ring
+      }
+
+      // Candidate is ON_DUTY, has verified capacity under lock, and is next in Round Robin!
+      winningCandidate = candidate;
+      winningCandidateLiveInfo = lockedCandidate;
+      break;
+    }
+
+    // 5. Outcome evaluation
+    if (winningCandidate) {
+      // SUCCESS: Assign ticket and update persistent Round Robin cursor
+      const newStatus = ticket.status === 'OPEN' ? 'IN_PROGRESS' : ticket.status;
+
+      await ticketsRepository.updateTicketAssignment(client, ticketId, {
+        assigned_to: winningCandidate.platform_user_id,
+        assigned_at: new Date(),
+        status: newStatus,
+      });
+
+      // Advance persistent Round Robin cursor to winning member
+      await ticketsRepository.updateDepartmentAssignmentState(
+        client,
+        ticket.department_id,
+        winningCandidate.department_member_id
+      );
+
+      // Audit log: TICKET_AUTO_ASSIGNED
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'system',
+        actor_id: null,
+        actor_name: 'Round Robin Engine',
+        activity_type: 'TICKET_AUTO_ASSIGNED',
+        details: {
+          assignment_method: 'ROUND_ROBIN',
+          department_id: ticket.department_id,
+          department_name: ticket.department_name,
+          assigned_to: winningCandidate.platform_user_id,
+          assigned_to_name: winningCandidate.name,
+          assigned_to_email: winningCandidate.email,
+          department_member_id: winningCandidate.department_member_id,
+          workload_at_assignment: winningCandidateLiveInfo.live_workload + 1,
+          max_workload: winningCandidate.max_workload,
+          shift_status: 'ON_DUTY',
+        },
+      });
+
+      // Backward-compatible TICKET_ASSIGNED event
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'system',
+        actor_id: null,
+        actor_name: 'Round Robin Engine',
+        activity_type: 'TICKET_ASSIGNED',
+        details: {
+          assignment_method: 'ROUND_ROBIN',
+          reason: 'Shift-aware Round Robin rotation',
+          department_id: ticket.department_id,
+          department_name: ticket.department_name,
+          assigned_to: winningCandidate.platform_user_id,
+          assigned_to_name: winningCandidate.name,
+          assigned_to_email: winningCandidate.email,
+          workload_at_assignment: winningCandidateLiveInfo.live_workload + 1,
+          max_workload: winningCandidate.max_workload,
+        },
+      });
+
+      // Notify assigned agent
       await notificationsService.notifyTicketAssigned({
-        ticket: { ...ticket, assigned_to: lockedCandidate.platform_user_id },
-        assignedToUserId: lockedCandidate.platform_user_id,
+        ticket: { ...ticket, assigned_to: winningCandidate.platform_user_id },
+        assignedToUserId: winningCandidate.platform_user_id,
         isReassignment: false,
         dbClient: client,
       });
@@ -666,57 +765,60 @@ async function tryAutoAssignTicket(ticketId) {
 
       return {
         success: true,
-        assigned_to: lockedCandidate.platform_user_id,
-        assigned_to_name: lockedCandidate.name,
+        assigned_to: winningCandidate.platform_user_id,
+        assigned_to_name: winningCandidate.name,
       };
-    } catch (err) {
-      await client.query('ROLLBACK').catch(() => {});
-      console.error(`[tryAutoAssignTicket] Transaction error for candidate ${candidate.platform_user_id}:`, err);
-    } finally {
-      client.release();
     }
-  }
 
-  // If all candidates failed capacity re-checks under lock
-  await recordSkippedActivity(
-    ticketId,
-    ticket,
-    'NO_AVAILABLE_MEMBER',
-    'All available capacity was consumed by concurrent ticket assignments.'
-  );
+    // NO AGENT CAN ACCEPT: Route to Super Admin Concern Queue
+    // Determine the precise failure reason
+    const reason = onDutyCount === 0 ? 'NO_ON_DUTY_MEMBER' : 'ALL_AGENTS_AT_MAX_WORKLOAD';
 
-  return { success: false, reason: 'NO_AVAILABLE_MEMBER' };
-}
+    await ticketsRepository.escalateTicketToSuperAdmin(client, ticketId, {
+      escalation_reason: reason,
+      status: 'OPEN',
+    });
 
-/**
- * Helper to log TICKET_ASSIGNMENT_SKIPPED activity
- */
-async function recordSkippedActivity(ticketId, ticket, reason, explanation) {
-  try {
-    const client = await masterDb.getClient();
-    try {
-      await client.query('BEGIN');
-      await ticketsRepository.createActivity(client, {
-        ticket_id: ticketId,
-        actor_type: 'system',
-        actor_id: null,
-        actor_name: 'Auto-Assignment Engine',
-        activity_type: 'TICKET_ASSIGNMENT_SKIPPED',
-        details: {
-          reason,
-          explanation,
-          department_id: ticket.department_id,
-          department_name: ticket.department_name,
-        },
-      });
-      await client.query('COMMIT');
-    } catch (e) {
-      await client.query('ROLLBACK').catch(() => {});
-    } finally {
-      client.release();
-    }
+    // DO NOT advance the Round Robin cursor!
+
+    // Audit log: TICKET_ESCALATED_TO_SUPER_ADMIN
+    await ticketsRepository.createActivity(client, {
+      ticket_id: ticketId,
+      actor_type: 'system',
+      actor_id: null,
+      actor_name: 'Round Robin Engine',
+      activity_type: 'TICKET_ESCALATED_TO_SUPER_ADMIN',
+      details: {
+        reason,
+        department_id: ticket.department_id,
+        department_name: ticket.department_name,
+        assignment_method: 'ROUND_ROBIN',
+        assignment_status: 'ESCALATED_TO_SUPER_ADMIN',
+        on_duty_count: onDutyCount,
+        total_department_members: ringSize,
+      },
+    });
+
+    // Notify Super Admins of escalated ticket in Concern Queue
+    await notificationsService.notifyTicketEscalatedToSuperAdmin({
+      ticket,
+      reason,
+      dbClient: client,
+    });
+
+    await client.query('COMMIT');
+
+    return {
+      success: false,
+      reason,
+      escalated: true,
+    };
   } catch (err) {
-    console.error('[recordSkippedActivity] error:', err);
+    await client.query('ROLLBACK').catch(() => {});
+    console.error(`[tryAutoAssignTicket] Transaction error for ticket ${ticketId}:`, err);
+    throw err;
+  } finally {
+    client.release();
   }
 }
 
@@ -728,13 +830,21 @@ async function recordSkippedActivity(ticketId, ticket, reason, explanation) {
  * @param {object} payload - { platform_user_id, override_capacity, override_reason }
  */
 async function manualAssignTicket(auth, ticketId, payload) {
-  if (auth.panel !== 'super_admin' && auth.user?.role !== 'super_admin') {
-    throw ApiError.forbidden('Only Super Admin can manually assign tickets.', 'FORBIDDEN');
+  const role = auth?.role || auth?.user?.role || auth?.roleCode;
+  const isSuperAdmin = auth?.panel === 'super_admin' || role === 'super_admin';
+  const isManager = role === 'manager';
+  if (!isSuperAdmin && !isManager) {
+    throw ApiError.forbidden('Only Managers and Super Admins can manually assign tickets.', 'ROLE_FORBIDDEN');
   }
 
   const ticket = await ticketsRepository.findTicketById(ticketId);
   if (!ticket) {
     throw ApiError.notFound('Ticket not found.', 'TICKET_NOT_FOUND');
+  }
+
+  // State Lock: Closed tickets cannot be reassigned
+  if (ticket.status === 'CLOSED') {
+    throw ApiError.badRequest('Closed tickets cannot be reassigned.', 'TICKET_CLOSED');
   }
 
   if (!ticket.department_id) {
@@ -849,7 +959,7 @@ async function getAssignableMembers(ticketId) {
     throw ApiError.notFound('Ticket not found.', 'TICKET_NOT_FOUND');
   }
 
-  if (!ticket.department_id) {
+  if (ticket.status === 'CLOSED' || !ticket.department_id) {
     return [];
   }
 
@@ -945,6 +1055,19 @@ async function updatePlatformTicketStatus(auth, ticketId, payload) {
       `Invalid status transition from ${currentStatus} to ${targetStatus}.`,
       'INVALID_STATUS_TRANSITION'
     );
+  }
+
+  // Role Capability: Only Managers and Super Admins can transition a ticket to CLOSED
+  if (targetStatus === 'CLOSED') {
+    const role = auth?.role || auth?.user?.role || auth?.roleCode;
+    const isSuperAdmin = auth?.panel === 'super_admin' || role === 'super_admin';
+    const isManager = role === 'manager';
+    if (!isSuperAdmin && !isManager) {
+      throw ApiError.forbidden(
+        'Support agents can resolve tickets. Only Managers or Super Admins can officially close a ticket.',
+        'ROLE_FORBIDDEN'
+      );
+    }
   }
 
   const resolutionNotes = (payload.resolution_notes || payload.resolutionSummary || payload.resolution_summary || '').trim();
