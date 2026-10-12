@@ -65,7 +65,7 @@ export default function UserManagement() {
     const expanded = {};
     const userGrants = grantsByUser[user.platform_user_id] || [];
     userGrants.forEach((grant) => {
-      const key = `${grant.menu_key}.${grant.submenu_key}`;
+      const key = `${grant.menu_key}.${grant.submenu_key || ''}`;
       (selections[key] ||= []).push(grant.action_code);
       expanded[grant.menu_key] = true;
     });
@@ -117,6 +117,20 @@ export default function UserManagement() {
     });
   };
 
+  const toggleMenuAction = (menu, action) => {
+    const key = `${menu.key}.`;
+    setForm((current) => {
+      const selected = current.selections[key] || [];
+      const actions = selected.includes(action)
+        ? selected.filter((item) => item !== action)
+        : [...selected, action];
+      const selections = { ...current.selections };
+      if (actions.length) selections[key] = actions;
+      else delete selections[key];
+      return { ...current, selections };
+    });
+  };
+
   const save = async (event) => {
     event.preventDefault();
     if (form.name.trim().length < 2 || !form.email.trim() || !form.role) return toast.error('Enter name, email and role.');
@@ -129,7 +143,7 @@ export default function UserManagement() {
 
     const grants = Object.entries(form.selections).flatMap(([key, actions]) => {
       const [menuKey, submenuKey] = key.split('.');
-      return actions.map((action) => ({ menuKey, submenuKey, action }));
+      return actions.map((action) => ({ menuKey, submenuKey: submenuKey || null, action }));
     });
     const payload = { name: form.name.trim(), email: form.email.trim().toLowerCase(), role: form.role };
     if (form.password) payload.password = form.password;
@@ -242,6 +256,12 @@ export default function UserManagement() {
           {hierarchy.map((menu) => <div key={menu.key} style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontWeight: 700 }}><input type="checkbox" checked={!!expandedMenus[menu.key]} onChange={() => toggleMenu(menu)} />{menu.label}</label>
             {expandedMenus[menu.key] && <div style={{ margin: '10px 0 0 24px', display: 'grid', gap: 12 }}>
+              {menu.actions?.length > 0 && <div style={{ padding: '8px 0 0 12px', borderLeft: '2px solid var(--line)' }}>
+                <strong>{menu.label} access</strong>
+                <div style={{ margin: '8px 0 0 24px', display: 'flex', flexWrap: 'wrap', gap: '8px 18px' }}>
+                  {menu.actions.map((action) => <label key={action} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textTransform: 'capitalize' }}><input type="checkbox" checked={(form.selections[`${menu.key}.`] || []).includes(action)} onChange={() => toggleMenuAction(menu, action)} />{action}</label>)}
+                </div>
+              </div>}
               {menu.subItems.map((subItem) => {
                 const key = `${menu.key}.${subItem.key}`;
                 const selected = Object.hasOwn(form.selections, key);

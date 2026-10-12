@@ -1055,7 +1055,7 @@ async function saveUserAccess(data) {
   const seen = new Set();
 
   for (const grant of data.grants) {
-    const key = `${grant.menuKey}.${grant.submenuKey}.${grant.action}`;
+    const key = `${grant.menuKey}.${grant.submenuKey || ''}.${grant.action}`;
 
     if (!allowed.has(key) || seen.has(key)) {
       throw ApiError.badRequest(
@@ -1069,7 +1069,9 @@ async function saveUserAccess(data) {
 
   const rows = data.grants.map((grant) => ({
     menu_key: grant.menuKey,
-    submenu_key: grant.submenuKey,
+    // The platform permissions table requires submenu_key to be non-null.
+    // An empty string represents a grant attached directly to a menu.
+    submenu_key: grant.submenuKey || '',
     action_code: grant.action,
   }));
 

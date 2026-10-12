@@ -58,12 +58,22 @@ const createDealSchema = z.object({
 
 const createTaskSchema = z.object({
   title: z.string().min(1),
-  description: z.string().optional(),
-  assignedTo: z.string().uuid().nullable().optional(),
-  priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
-  dueAt: z.string().datetime().optional(),
+  description: z.string().nullable().optional(),
+  assignedTo: z.string().uuid(),
+  createdBy: z.string().uuid(),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  priority: z.enum(['low', 'medium', 'high']).optional(),
+  status: z.enum(['open', 'in_progress', 'completed']).optional(),
+  dueAt: z.string().datetime().nullable().optional(),
   entityType: z.string().optional(),
   entityId: z.string().uuid().optional()
+});
+
+const updateTaskSchema = createTaskSchema.extend({
+  assignedTo: z.string().uuid(),
+  createdBy: z.string().uuid(),
+  priority: z.enum(['low', 'medium', 'high']),
+  status: z.enum(['open', 'in_progress', 'completed']),
 });
 
 const createActivitySchema = z.object({
@@ -94,6 +104,7 @@ module.exports = {
   createAccountSchema,
   createDealSchema,
   createTaskSchema,
+  updateTaskSchema,
   createActivitySchema,
   validate
 };

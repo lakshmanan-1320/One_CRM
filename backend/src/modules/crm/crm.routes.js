@@ -14,6 +14,7 @@ const {
   createAccountSchema,
   createDealSchema,
   createTaskSchema,
+  updateTaskSchema,
   createActivitySchema,
   validate
 } = require('./crm.validation');
@@ -51,9 +52,10 @@ router.get(
   crmController.listEntities('deals', 'owner_user_id')
 );
 
+// Tasks are part of the standard client workspace; keep their CRUD available
+// independently from the optional Activities add-on (calls, meetings, etc.).
 router.get(
   '/tasks',
-  requireFeature('activities'),
   requirePermission('tasks.view'),
   crmController.listEntities('tasks', 'assigned_to')
 );
@@ -116,10 +118,22 @@ router.post(
 
 router.post(
   '/tasks',
-  requireFeature('activities'),
   requirePermission('tasks.create'),
   validate(createTaskSchema),
   crmController.createTask
+);
+
+router.patch(
+  '/tasks/:id',
+  requirePermission('tasks.edit'),
+  validate(updateTaskSchema),
+  crmController.updateTask
+);
+
+router.delete(
+  '/tasks/:id',
+  requirePermission('tasks.delete'),
+  crmController.deleteTask
 );
 
 router.post(

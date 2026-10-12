@@ -61,6 +61,20 @@ async function createTask(auth, data) {
   return created;
 }
 
+async function updateTask(auth, id, data, visibleClause, visibleParams = []) {
+  const r = await crmRepository.updateTask(auth, id, data, visibleClause, visibleParams);
+  if (!r.rowCount) throw ApiError.notFound('Task not found or outside your visibility scope', 'TASK_NOT_FOUND');
+  await audit(auth, 'update', 'tasks', 'task', id);
+  return r.rows[0];
+}
+
+async function deleteTask(auth, id, visibleClause, visibleParams = []) {
+  const r = await crmRepository.deleteTask(auth, id, visibleClause, visibleParams);
+  if (!r.rowCount) throw ApiError.notFound('Task not found or outside your visibility scope', 'TASK_NOT_FOUND');
+  await audit(auth, 'delete', 'tasks', 'task', id);
+  return { deleted: true, id };
+}
+
 async function createActivity(auth, data) {
   const r = await crmRepository.createActivity(auth, data);
   const created = r.rows[0];
@@ -82,6 +96,8 @@ module.exports = {
   createAccount,
   createDeal,
   createTask,
+  updateTask,
+  deleteTask,
   createActivity,
   getTeam
 };

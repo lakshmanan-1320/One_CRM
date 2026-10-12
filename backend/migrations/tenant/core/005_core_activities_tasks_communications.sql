@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS tasks (
         CHECK (status IN ('open', 'in_progress', 'completed', 'cancelled')),
     priority     VARCHAR(30) NOT NULL DEFAULT 'medium'
         CHECK (priority IN ('low', 'medium', 'high', 'urgent')),
+    start_date   DATE,
     due_at       TIMESTAMPTZ,
     completed_at TIMESTAMPTZ,
     metadata     JSONB NOT NULL DEFAULT '{}',

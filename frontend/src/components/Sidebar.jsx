@@ -79,6 +79,17 @@ const CLIENT_ADMIN_MENU = [
       { label: 'Create hierarchy', path: '/module/users/roles' },
     ],
   },
+  {
+    key: 'activities', module: 'activities', label: 'Activities', path: '/module/activities', icon: 'activities', isAlwaysAllowed: true,
+    subItems: [
+      { label: 'Task', path: '/module/tasks' },
+      { label: 'Meetings', path: '/module/meetings' },
+      { label: 'Follow-ups', path: '/module/follow-ups' },
+      { label: 'Calls', path: '/module/calls' },
+      { label: 'Notes', path: '/module/notes' },
+      { label: 'Reminders', path: '/module/reminders' },
+    ],
+  },
 ];
 const PLATFORM_MENU = [
   {
@@ -332,6 +343,9 @@ export function Sidebar({
         const suppliedUsers =
           supplied.find((item) => item.key === 'users') ||
           CLIENT_ADMIN_MENU[1];
+        const suppliedActivities =
+          supplied.find((item) => item.key === 'activities') ||
+          CLIENT_ADMIN_MENU[2];
         const userManagement = {
           ...suppliedUsers,
           subItems: [
@@ -346,8 +360,9 @@ export function Sidebar({
         return [
           dashboard,
           userManagement,
+          suppliedActivities,
           ...supplied.filter(
-            (item) => item.key !== 'dashboard' && item.key !== 'users'
+            (item) => !['dashboard', 'users', 'activities'].includes(item.key)
           ),
         ];
       })()

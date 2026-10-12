@@ -8,6 +8,7 @@ import AuthLayout from '../layouts/AuthLayout';
 import LoginPage from '../features/auth/pages/LoginPage';
 import DashboardPage from '../pages/DashboardPage';
 import DataPage from '../pages/DataPage';
+import TasksPage from '../pages/TasksPage';
 import AddTenantUserPage from '../pages/users/AddTenantUserPage';
 import RolesPage from '../pages/users/RolesPage';
 import NotFoundPage from '../pages/NotFoundPage';
@@ -124,6 +125,7 @@ export function AppRoutes() {
 
           {/* CRM Core Modules */}
           <Route path="/crm/:type" element={<DataPage />} />
+          <Route path="/module/tasks" element={<TasksPage />} />
           {/* Client Panel ï¿½ User Management */}
           <Route path="/module/users/add" element={<AddTenantUserPage />} />
           <Route path="/module/users/roles" element={<RolesPage />} />

@@ -42,6 +42,30 @@ const MODULE_TITLES = {
     title: 'Activities',
     subtitle: 'Tasks, calls, meetings and follow-ups.',
   },
+  tasks: {
+    title: 'Tasks',
+    subtitle: 'Create and track work assigned to your team.',
+  },
+  meetings: {
+    title: 'Meetings',
+    subtitle: 'Plan and review meetings with clients and your team.',
+  },
+  'follow-ups': {
+    title: 'Follow-ups',
+    subtitle: 'Keep track of the next steps for your client conversations.',
+  },
+  calls: {
+    title: 'Calls',
+    subtitle: 'Review and manage client calls.',
+  },
+  notes: {
+    title: 'Notes',
+    subtitle: 'Keep important notes about your client relationships.',
+  },
+  reminders: {
+    title: 'Reminders',
+    subtitle: 'Track upcoming reminders for your workspace.',
+  },
   reports: {
     title: 'Reports & Analytics',
     subtitle: 'Performance insights for your workspace.',
