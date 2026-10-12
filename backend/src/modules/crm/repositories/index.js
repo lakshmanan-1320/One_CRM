@@ -5,6 +5,9 @@ const accountsRepository = require('./accounts.repository');
 const dealsRepository = require('./deals.repository');
 const tasksRepository = require('./tasks.repository');
 const activitiesRepository = require('./activities.repository');
+const callsRepository = require('./calls.repository');
+const taskCategoriesRepository = require('./taskCategories.repository');
+const followUpsRepository = require('./followUps.repository');
 const teamRepository = require('./team.repository');
 
 module.exports = {
@@ -15,5 +18,8 @@ module.exports = {
   ...dealsRepository,
   ...tasksRepository,
   ...activitiesRepository,
+  ...callsRepository,
+  ...taskCategoriesRepository,
+  ...followUpsRepository,
   ...teamRepository
 };

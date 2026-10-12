@@ -15,7 +15,12 @@ const {
   createDealSchema,
   createTaskSchema,
   updateTaskSchema,
+  callSchema,
+  callStatusSchema,
+  taskCategorySchema,
   createActivitySchema,
+  followUpSchema,
+  followUpStatusSchema,
   validate
 } = require('./crm.validation');
 
@@ -24,6 +29,13 @@ const router = express.Router();
 router.use(auth);
 
 // Generic entity listings scoped by visibility & feature entitlement
+router.get(
+  '/leads/types',
+  requireFeature('lead_management'),
+  requirePermission('leads.view'),
+  crmController.listLeadTypes
+);
+
 router.get(
   '/leads',
   requireFeature('lead_management'),
@@ -60,12 +72,28 @@ router.get(
   crmController.listEntities('tasks', 'assigned_to')
 );
 
+router.get('/master-data/task-categories', requirePermission('tasks.view'), crmController.listTaskCategories);
+router.post('/master-data/task-categories', requirePermission('tasks.create'), validate(taskCategorySchema), crmController.createTaskCategory);
+router.patch('/master-data/task-categories/:id', requirePermission('tasks.edit'), validate(taskCategorySchema), crmController.updateTaskCategory);
+router.delete('/master-data/task-categories/:id', requirePermission('tasks.delete'), crmController.deleteTaskCategory);
+
 router.get(
   '/calls',
-  requireFeature('activities'),
   requirePermission('calls.view'),
-  crmController.listEntities('calls', 'user_id')
+  crmController.listEntities('calls', 'call_record.created_by_user_id')
 );
+
+router.get('/calls/options', requirePermission('calls.view'), crmController.listCallOptions);
+router.post('/calls', requirePermission('calls.create'), validate(callSchema), crmController.createCall);
+router.patch('/calls/:id/status', requirePermission('calls.edit'), validate(callStatusSchema), crmController.setCallActive);
+router.patch('/calls/:id', requirePermission('calls.edit'), validate(callSchema), crmController.updateCall);
+router.delete('/calls/:id', requirePermission('calls.delete'), crmController.deleteCall);
+
+router.get('/follow-ups', requirePermission('activities.view'), crmController.listFollowUps);
+router.post('/follow-ups', requirePermission('activities.create'), validate(followUpSchema), crmController.createFollowUp);
+router.patch('/follow-ups/:id', requirePermission('activities.edit'), validate(followUpSchema), crmController.updateFollowUp);
+router.patch('/follow-ups/:id/status', requirePermission('activities.edit'), validate(followUpStatusSchema), crmController.setFollowUpActive);
+router.delete('/follow-ups/:id', requirePermission('activities.delete'), crmController.deleteFollowUp);
 
 // Leads CRUD
 router.post(
@@ -121,6 +149,13 @@ router.post(
   requirePermission('tasks.create'),
   validate(createTaskSchema),
   crmController.createTask
+);
+
+router.patch(
+  '/tasks/:id/status',
+  requirePermission('tasks.edit'),
+  validate(callStatusSchema),
+  crmController.setTaskActive
 );
 
 router.patch(

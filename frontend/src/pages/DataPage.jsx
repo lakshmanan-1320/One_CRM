@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useLocation } from 'react-router-dom';
 import api from '../services/api';
+import FollowUpsPage from './FollowUpsPage';
 
 const MODULE_TITLES = {
   leads: {
@@ -86,9 +87,9 @@ const MODULE_TITLES = {
 
 const FALLBACK_DATA = {
   leads: [
-    ['Website enquiry', 'Rahul Nair', 'New', 'Today'],
-    ['Referral', 'Anjali Menon', 'Qualified', 'Yesterday'],
-    ['Facebook campaign', 'Vishnu K', 'Contacted', '2 days ago'],
+    ['Website enquiry', '', '', 'Warm', 'Website', 'New', 'Today'],
+    ['Referral', '', '', 'Hot', 'Referral', 'Qualified', 'Yesterday'],
+    ['Facebook campaign', '', '', 'Cold', 'Facebook', 'Contacted', '2 days ago'],
   ],
   contacts: [
     ['Anjali Menon', 'anjali@example.com', 'Customer', 'Active'],
@@ -154,6 +155,10 @@ const resolvedType =
 
   useEffect(() => {
     let mounted = true;
+    if (resolvedType === 'follow-ups') {
+      setLoading(false);
+      return () => { mounted = false; };
+    }
     setLoading(true);
 
     api
@@ -175,10 +180,22 @@ const resolvedType =
     };
   }, [resolvedType]);
 
+  if (resolvedType === 'follow-ups') return <FollowUpsPage />;
+
   const fallback = FALLBACK_DATA[resolvedType] || [];
   const display =
     rows.length > 0
-      ? rows.slice(0, 8).map((r) => Object.values(r).slice(0, 4))
+      ? resolvedType === 'leads'
+        ? rows.slice(0, 8).map((lead) => [
+            lead.name,
+            lead.email || '—',
+            lead.phone || '—',
+            lead.lead_type_name || '—',
+            lead.source || '—',
+            lead.status || '—',
+            lead.updated_at ? new Date(lead.updated_at).toLocaleDateString() : '—',
+          ])
+        : rows.slice(0, 8).map((r) => Object.values(r).slice(0, 4))
       : fallback;
 
   return (
@@ -203,7 +220,7 @@ const resolvedType =
       <div className="card table-card">
         <table>
           <thead>
-            <tr>
+            {resolvedType === 'leads' ? <tr><th>Name</th><th>Email</th><th>Phone</th><th>Lead Type</th><th>Source</th><th>Status</th><th>Updated</th></tr> : <tr>
               <th>
                 {resolvedType === 'clients'
                   ? 'Company'
@@ -216,24 +233,33 @@ const resolvedType =
               <th>Details</th>
               <th>Status</th>
               <th>Updated</th>
-            </tr>
+            </tr>}
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan="4" className="empty">
+                <td colSpan={resolvedType === 'leads' ? 7 : 4} className="empty">
                   Loading…
                 </td>
               </tr>
             ) : display.length === 0 ? (
               <tr>
-                <td colSpan="4" className="empty">
+                <td colSpan={resolvedType === 'leads' ? 7 : 4} className="empty">
                   No records found
                 </td>
               </tr>
             ) : (
               display.map((r, i) => (
                 <tr key={i}>
+                  {resolvedType === 'leads' ? <>
+                    <td><b>{r[0]}</b></td>
+                    <td>{r[1]}</td>
+                    <td>{r[2]}</td>
+                    <td>{r[3]}</td>
+                    <td>{r[4]}</td>
+                    <td><span className={`pill ${String(r[5]).toLowerCase() === 'new' ? 'green' : 'blue'}`}>{r[5]}</span></td>
+                    <td>{r[6]}</td>
+                  </> : <>
                   <td>
                     <b>{r[0]}</b>
                     <span>{r[1]}</span>
@@ -252,6 +278,7 @@ const resolvedType =
                     </span>
                   </td>
                   <td>{r[3]}</td>
+                  </>}
                 </tr>
               ))
             )}

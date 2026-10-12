@@ -7,6 +7,7 @@ const createLeadSchema = z.object({
   source: z.string().optional(),
   status: z.string().optional(),
   ownerUserId: z.string().uuid().nullable().optional(),
+  leadTypeId: z.string().uuid().nullable().optional(),
   contactId: z.string().uuid().nullable().optional(),
   accountId: z.string().uuid().nullable().optional(),
   customFields: z.record(z.any()).optional()
@@ -19,6 +20,7 @@ const updateLeadSchema = z.object({
   source: z.string().nullable().optional(),
   status: z.string().optional(),
   ownerUserId: z.string().uuid().nullable().optional(),
+  leadTypeId: z.string().uuid().nullable().optional(),
   customFields: z.record(z.any()).optional()
 });
 
@@ -58,6 +60,7 @@ const createDealSchema = z.object({
 
 const createTaskSchema = z.object({
   title: z.string().min(1),
+  taskCategoryId: z.string().uuid().nullable().optional(),
   description: z.string().nullable().optional(),
   assignedTo: z.string().uuid(),
   createdBy: z.string().uuid(),
@@ -76,6 +79,29 @@ const updateTaskSchema = createTaskSchema.extend({
   status: z.enum(['open', 'in_progress', 'completed']),
 });
 
+const callSchema = z.object({
+  loggedByUserId: z.string().uuid().optional(),
+  contactId: z.string().uuid().nullable().optional(),
+  leadId: z.string().uuid().nullable().optional(),
+  phoneNumber: z.string().max(40).nullable().optional(),
+  entityType: z.enum(['contact', 'lead', 'lead_type']).nullable().optional(),
+  entityId: z.string().uuid().nullable().optional(),
+  startedAt: z.string().datetime(),
+  outcome: z.enum(['Interested', 'No Answer', 'Call Back', 'Not Interested']),
+  durationSeconds: z.coerce.number().int().min(0).max(86400),
+  notes: z.string().max(2000).nullable().optional(),
+});
+
+const callStatusSchema = z.object({
+  isActive: z.coerce.boolean(),
+});
+
+const taskCategorySchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(1000).nullable().optional(),
+  isActive: z.boolean().optional(),
+});
+
 const createActivitySchema = z.object({
   activityType: z.string(),
   entityType: z.string(),
@@ -85,6 +111,17 @@ const createActivitySchema = z.object({
   activityAt: z.string().datetime().optional(),
   metadata: z.record(z.any()).optional()
 });
+
+const followUpSchema = z.object({
+  leadId: z.string().uuid(),
+  assignedTo: z.string().uuid(),
+  scheduledAt: z.string().datetime(),
+  channel: z.enum(['meeting', 'mail', 'call']),
+  priority: z.enum(['high', 'medium', 'low']),
+  status: z.enum(['pending', 'scheduled', 'rescheduled', 'in_progress', 'completed', 'cancelled']),
+});
+
+const followUpStatusSchema = z.object({ isActive: z.coerce.boolean() });
 
 function validate(schema) {
   return (req, res, next) => {
@@ -105,6 +142,11 @@ module.exports = {
   createDealSchema,
   createTaskSchema,
   updateTaskSchema,
+  callSchema,
+  callStatusSchema,
+  taskCategorySchema,
   createActivitySchema,
+  followUpSchema,
+  followUpStatusSchema,
   validate
 };

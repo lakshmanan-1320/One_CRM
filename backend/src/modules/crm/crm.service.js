@@ -7,6 +7,15 @@ async function listEntities(auth, table, visibleClause, visibleParams = []) {
   return r.rows;
 }
 
+async function listLeadTypes(auth) {
+  const result = await crmRepository.listLeadTypes(auth);
+  return result.rows;
+}
+
+async function listCallOptions(auth, contactVisibility, leadVisibility) {
+  return crmRepository.listCallOptions(auth, contactVisibility, leadVisibility);
+}
+
 async function createLead(auth, data) {
   const r = await crmRepository.createLead(auth, data);
   const created = r.rows[0];
@@ -75,11 +84,118 @@ async function deleteTask(auth, id, visibleClause, visibleParams = []) {
   return { deleted: true, id };
 }
 
+async function setTaskActive(auth, id, isActive, visibleClause, visibleParams = []) {
+  const result = await crmRepository.setTaskActive(auth, id, isActive, visibleClause, visibleParams);
+  if (!result.rowCount) throw ApiError.notFound('Task not found or outside your visibility scope', 'TASK_NOT_FOUND');
+  await audit(auth, 'update', 'tasks', 'task', id);
+  return result.rows[0];
+}
+
+async function listTaskCategories(auth) {
+  const result = await crmRepository.listTaskCategories(auth);
+  return result.rows;
+}
+
+async function createTaskCategory(auth, data) {
+  const result = await crmRepository.createTaskCategory(auth, data);
+  const category = result.rows[0];
+  await audit(auth, 'create', 'task_categories', 'task_category', category.id);
+  return category;
+}
+
+async function updateTaskCategory(auth, id, data) {
+  const result = await crmRepository.updateTaskCategory(auth, id, data);
+  if (!result.rowCount) throw ApiError.notFound('Task category not found', 'TASK_CATEGORY_NOT_FOUND');
+  await audit(auth, 'update', 'task_categories', 'task_category', id);
+  return result.rows[0];
+}
+
+async function deleteTaskCategory(auth, id) {
+  const result = await crmRepository.deleteTaskCategory(auth, id);
+  if (!result.rowCount) throw ApiError.notFound('Task category not found', 'TASK_CATEGORY_NOT_FOUND');
+  await audit(auth, 'delete', 'task_categories', 'task_category', id);
+  return { deleted: true, id };
+}
+
+function validateCallRelations(data) {
+  const hasContact = Boolean(data.contactId);
+  const hasLead = Boolean(data.leadId);
+  if (hasContact === hasLead) {
+    throw ApiError.badRequest('Choose one Contact or Lead for this call', 'INVALID_CALL_PARTICIPANT');
+  }
+  if (Boolean(data.entityType) !== Boolean(data.entityId)) {
+    throw ApiError.badRequest('Choose both a linked record type and record', 'INVALID_CALL_LINK');
+  }
+}
+
+async function createCall(auth, data) {
+  validateCallRelations(data);
+  const result = await crmRepository.createCall(auth, data);
+  const created = result.rows[0];
+  await audit(auth, 'create', 'calls', 'call', created.id);
+  return created;
+}
+
+async function updateCall(auth, id, data, visibleClause, visibleParams = []) {
+  validateCallRelations(data);
+  const result = await crmRepository.updateCall(auth, id, data, visibleClause, visibleParams);
+  if (!result.rowCount) throw ApiError.notFound('Call not found or outside your visibility scope', 'CALL_NOT_FOUND');
+  await audit(auth, 'update', 'calls', 'call', id);
+  return result.rows[0];
+}
+
+async function setCallActive(auth, id, isActive, visibleClause, visibleParams = []) {
+  const result = await crmRepository.setCallActive(auth, id, isActive, visibleClause, visibleParams);
+  if (!result.rowCount) throw ApiError.notFound('Call not found or outside your visibility scope', 'CALL_NOT_FOUND');
+  await audit(auth, 'update', 'calls', 'call', id);
+  return result.rows[0];
+}
+
+async function deleteCall(auth, id, visibleClause, visibleParams = []) {
+  const result = await crmRepository.deleteCall(auth, id, visibleClause, visibleParams);
+  if (!result.rowCount) throw ApiError.notFound('Call not found or outside your visibility scope', 'CALL_NOT_FOUND');
+  await audit(auth, 'delete', 'calls', 'call', id);
+  return { deleted: true, id };
+}
+
 async function createActivity(auth, data) {
   const r = await crmRepository.createActivity(auth, data);
   const created = r.rows[0];
   await audit(auth, 'create', 'activities', 'activity', created.id);
   return created;
+}
+
+async function listFollowUps(auth, visibility) {
+  const result = await crmRepository.listFollowUps(auth, visibility);
+  return result.rows;
+}
+
+async function createFollowUp(auth, data) {
+  const result = await crmRepository.createFollowUp(auth, data);
+  const created = result.rows[0];
+  await audit(auth, 'create', 'follow_ups', 'follow_up', created.id);
+  return created;
+}
+
+async function updateFollowUp(auth, id, data, visibility) {
+  const result = await crmRepository.updateFollowUp(auth, id, data, visibility);
+  if (!result.rowCount) throw ApiError.notFound('Follow-up not found or outside your visibility scope', 'FOLLOW_UP_NOT_FOUND');
+  await audit(auth, 'update', 'follow_ups', 'follow_up', id);
+  return result.rows[0];
+}
+
+async function deleteFollowUp(auth, id, visibility) {
+  const result = await crmRepository.deleteFollowUp(auth, id, visibility);
+  if (!result.rowCount) throw ApiError.notFound('Follow-up not found or outside your visibility scope', 'FOLLOW_UP_NOT_FOUND');
+  await audit(auth, 'delete', 'follow_ups', 'follow_up', id);
+  return { deleted: true, id };
+}
+
+async function setFollowUpActive(auth, id, isActive, visibility) {
+  const result = await crmRepository.setFollowUpActive(auth, id, isActive, visibility);
+  if (!result.rowCount) throw ApiError.notFound('Follow-up not found or outside your visibility scope', 'FOLLOW_UP_NOT_FOUND');
+  await audit(auth, 'update', 'follow_ups', 'follow_up', id);
+  return result.rows[0];
 }
 
 async function getTeam(auth) {
@@ -89,6 +205,8 @@ async function getTeam(auth) {
 
 module.exports = {
   listEntities,
+  listLeadTypes,
+  listCallOptions,
   createLead,
   updateLead,
   deleteLead,
@@ -98,6 +216,20 @@ module.exports = {
   createTask,
   updateTask,
   deleteTask,
+  setTaskActive,
+  listTaskCategories,
+  createTaskCategory,
+  updateTaskCategory,
+  deleteTaskCategory,
+  createCall,
+  updateCall,
+  setCallActive,
+  deleteCall,
   createActivity,
+  listFollowUps,
+  createFollowUp,
+  updateFollowUp,
+  deleteFollowUp,
+  setFollowUpActive,
   getTeam
 };

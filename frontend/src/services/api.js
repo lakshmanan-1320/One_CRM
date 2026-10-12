@@ -25,6 +25,7 @@ axiosClient.list = async (type) => {
     clients: '/platform/clients',
     billing: '/platform/plans',
     activities: '/crm/activities',
+    'follow-ups': '/crm/follow-ups',
     // Education
 'education/courses': '/industry/education/courses',
 'education/applications': '/industry/education/applications',

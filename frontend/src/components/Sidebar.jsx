@@ -90,6 +90,12 @@ const CLIENT_ADMIN_MENU = [
       { label: 'Reminders', path: '/module/reminders' },
     ],
   },
+  {
+    key: 'settings', module: 'settings', label: 'Settings', path: '/module/settings/master-data', icon: 'settings', isAlwaysAllowed: true,
+    subItems: [
+      { label: 'Master Data', path: '/module/settings/master-data' },
+    ],
+  },
 ];
 const PLATFORM_MENU = [
   {
@@ -346,6 +352,7 @@ export function Sidebar({
         const suppliedActivities =
           supplied.find((item) => item.key === 'activities') ||
           CLIENT_ADMIN_MENU[2];
+        const suppliedSettings = supplied.find((item) => item.key === 'settings') || CLIENT_ADMIN_MENU[3];
         const userManagement = {
           ...suppliedUsers,
           subItems: [
@@ -357,12 +364,22 @@ export function Sidebar({
             ),
           ],
         };
+        const settings = {
+          ...suppliedSettings,
+          subItems: [
+            ...(suppliedSettings.subItems || []).filter((item) =>
+              item.path !== '/module/settings/master-data' && String(item.label || '').toLowerCase() !== 'master data'
+            ),
+            CLIENT_ADMIN_MENU[3].subItems[0],
+          ],
+        };
         return [
           dashboard,
           userManagement,
           suppliedActivities,
+          settings,
           ...supplied.filter(
-            (item) => !['dashboard', 'users', 'activities'].includes(item.key)
+            (item) => !['dashboard', 'users', 'activities', 'settings'].includes(item.key)
           ),
         ];
       })()

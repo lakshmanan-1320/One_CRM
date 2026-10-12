@@ -1,28 +1,36 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarDays, CircleCheck, Clock3, Filter, ListTodo, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarDays, CircleCheck, Clock3, Filter, ListTodo, Pencil, Plus, RotateCcw, Search, ToggleLeft, ToggleRight, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../hooks/useAuth';
 import './TasksPage.css';
 
-const emptyTask = { title: '', description: '', assignedTo: '', createdBy: '', startDate: '', dueAt: '', priority: 'low', status: 'open' };
+const emptyTask = { title: '', taskCategoryId: '', description: '', assignedTo: '', createdBy: '', startDate: '', dueAt: '', priority: 'low', status: 'open' };
 const unwrap = (response) => response.data?.data ?? response.data;
 const readable = (value) => ({ open: 'Open', in_progress: 'In Progress', completed: 'Completed' }[value] || value || '—');
 const dateLabel = (value) => value ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value).toLocaleDateString() : '—';
 const dateKey = (value) => {
   if (!value) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return String(value);
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
 const localToday = dateKey(new Date());
-const defaultFilters = { search: '', status: '', priority: '', assignedTo: '', date: '' };
+const defaultFilters = { search: '', status: '', priority: '', assignedTo: '', startDate: '' };
 const TASKS_PER_PAGE = 10;
+const isAdminUser = (item) => {
+  const roleCode = String(item.role_code || '').trim().toLowerCase();
+  const roleName = String(item.role_name || item.role || '').trim().toLowerCase();
+  const name = String(item.name || item.user_name || '').trim().toLowerCase();
+  return roleCode === 'client_admin' || roleCode === 'admin' || roleName.includes('admin') || name === 'admin';
+};
 
 export default function TasksPage() {
   const { user } = useAuth();
   const [tasks, setTasks] = useState([]);
   const [users, setUsers] = useState([]);
+  const [taskCategories, setTaskCategories] = useState([]);
   const [form, setForm] = useState(emptyTask);
   const [editingId, setEditingId] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -30,8 +38,10 @@ export default function TasksPage() {
   const [saving, setSaving] = useState(false);
   const [filterDraft, setFilterDraft] = useState(defaultFilters);
   const [filters, setFilters] = useState(defaultFilters);
+  const startDatePickerRef = useRef(null);
   const [taskView, setTaskView] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
+  const assigneeUsers = users.filter((item) => !isAdminUser(item) || item.id === form.assignedTo);
 
   const refresh = useCallback(async () => {
     const response = await axiosClient.get('/crm/tasks');
@@ -39,10 +49,11 @@ export default function TasksPage() {
   }, []);
 
   useEffect(() => {
-    Promise.all([axiosClient.get('/crm/tasks'), axiosClient.get('/users')])
-      .then(([taskResponse, userResponse]) => {
+    Promise.all([axiosClient.get('/crm/tasks'), axiosClient.get('/users'), axiosClient.get('/crm/master-data/task-categories')])
+      .then(([taskResponse, userResponse, categoryResponse]) => {
         setTasks(unwrap(taskResponse) || []);
         setUsers(unwrap(userResponse) || []);
+        setTaskCategories(unwrap(categoryResponse) || []);
       })
       .catch((error) => toast.error(error.response?.data?.error?.message || 'Unable to load tasks and users.'))
       .finally(() => setLoading(false));
@@ -51,7 +62,7 @@ export default function TasksPage() {
   const openCreate = () => {
     const currentUserId = user?.user_id || '';
     setEditingId(null);
-    setForm({ ...emptyTask, assignedTo: currentUserId, createdBy: currentUserId });
+    setForm({ ...emptyTask, createdBy: currentUserId });
     setModalOpen(true);
   };
 
@@ -59,6 +70,7 @@ export default function TasksPage() {
     setEditingId(task.task_id || task.id);
     setForm({
       title: task.title || '',
+      taskCategoryId: task.task_category_id || '',
       description: task.description || '',
       assignedTo: task.assigned_to || '',
       createdBy: task.created_by || '',
@@ -71,6 +83,15 @@ export default function TasksPage() {
   };
 
   const updateField = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
+  const updateTaskCategory = (event) => {
+    const value = event.target.value;
+    const category = taskCategories.find((item) => item.id === value || item.task_category_id === value);
+    setForm((current) => ({
+      ...current,
+      taskCategoryId: value === '__legacy__' ? '' : value,
+      title: category?.name || (value === '__legacy__' ? current.title : ''),
+    }));
+  };
   const updateFilterDraft = (event) => setFilterDraft((current) => ({ ...current, [event.target.name]: event.target.value }));
 
   const filteredTasks = useMemo(() => {
@@ -88,7 +109,7 @@ export default function TasksPage() {
         && (!filters.status || task.status === filters.status)
         && (!filters.priority || task.priority === filters.priority)
         && (!filters.assignedTo || task.assigned_to === filters.assignedTo)
-        && (!filters.date || createdDate === filters.date)
+        && (!filters.startDate || startDate === filters.startDate)
         && (taskView === 'all'
           || (taskView === 'today' && createdDate === localToday)
           || (taskView === 'upcoming' && isUpcoming)
@@ -114,11 +135,22 @@ export default function TasksPage() {
 
   const applyFilters = () => setFilters({ ...filterDraft });
   const resetFilters = () => { setFilterDraft(defaultFilters); setFilters(defaultFilters); setTaskView('all'); };
+  const startDateFilterLabel = filterDraft.startDate ? dateLabel(filterDraft.startDate) : 'Select start date';
+  const openStartDatePicker = () => {
+    const picker = startDatePickerRef.current;
+    if (!picker) return;
+    try {
+      if (typeof picker.showPicker === 'function') picker.showPicker();
+      else picker.click();
+    } catch {
+      picker.click();
+    }
+  };
 
   const submit = async (event) => {
     event.preventDefault();
     setSaving(true);
-    const payload = { ...form, startDate: form.startDate || null, dueAt: form.dueAt ? new Date(`${form.dueAt}T23:59:59`).toISOString() : null };
+    const payload = { ...form, taskCategoryId: form.taskCategoryId || null, startDate: form.startDate || null, dueAt: form.dueAt ? new Date(`${form.dueAt}T23:59:59`).toISOString() : null };
     try {
       if (editingId) await axiosClient.patch(`/crm/tasks/${editingId}`, payload);
       else await axiosClient.post('/crm/tasks', payload);
@@ -132,14 +164,15 @@ export default function TasksPage() {
     }
   };
 
-  const removeTask = async (task) => {
+  const toggleTaskActive = async (task) => {
     const id = task.task_id || task.id;
+    const isActive = !task.is_active;
     try {
-      await axiosClient.delete(`/crm/tasks/${id}`);
-      setTasks((current) => current.filter((item) => (item.task_id || item.id) !== id));
-      toast.success('Task deleted.');
+      await axiosClient.patch(`/crm/tasks/${id}/status`, { isActive });
+      setTasks((current) => current.map((item) => (item.task_id || item.id) === id ? { ...item, is_active: isActive } : item));
+      toast.success(`Task marked ${isActive ? 'active' : 'inactive'}.`);
     } catch (error) {
-      toast.error(error.response?.data?.error?.message || 'Unable to delete the task.');
+      toast.error(error.response?.data?.error?.message || 'Unable to update task status.');
     }
   };
 
@@ -162,7 +195,10 @@ export default function TasksPage() {
         <select name="status" value={filterDraft.status} onChange={updateFilterDraft} aria-label="Filter by status"><option value="">All Status</option><option value="open">Open</option><option value="in_progress">In Progress</option><option value="completed">Completed</option></select>
         <select name="priority" value={filterDraft.priority} onChange={updateFilterDraft} aria-label="Filter by priority"><option value="">All Priority</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
         <select name="assignedTo" value={filterDraft.assignedTo} onChange={updateFilterDraft} aria-label="Filter by assignee"><option value="">All Assignees</option>{users.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-        <label className="tasks-date-filter"><span>Date Range</span><input type="date" name="date" value={filterDraft.date} onChange={updateFilterDraft} aria-label="Filter by date" /></label>
+        <div className="tasks-range-picker">
+          <button type="button" className="tasks-range-trigger" onClick={openStartDatePicker}><CalendarDays size={16} /><span>{startDateFilterLabel}</span></button>
+          <input ref={startDatePickerRef} className="tasks-range-native-input" type="date" name="startDate" value={filterDraft.startDate} onChange={updateFilterDraft} aria-label="Filter by task start date" />
+        </div>
         <button className="tasks-filter-apply" type="button" onClick={applyFilters}><Filter size={15} /> Filter</button>
         <button className="tasks-filter-reset" type="button" onClick={resetFilters}><RotateCcw size={15} /> Reset</button>
       </section>
@@ -187,7 +223,7 @@ export default function TasksPage() {
                 <td>{dateLabel(task.due_at)}</td>
                 <td><span className={`tasks-priority ${task.priority}`}>{task.priority?.[0]?.toUpperCase() + task.priority?.slice(1)}</span></td>
                 <td><span className={`pill ${task.status === 'completed' ? 'green' : 'blue'}`}>{readable(task.status)}</span></td>
-                <td><div className="tasks-actions"><button type="button" aria-label={`Edit ${task.title}`} title="Edit" onClick={() => openEdit(task)}><Pencil size={16} /></button><button type="button" aria-label={`Delete ${task.title}`} title="Delete" onClick={() => removeTask(task)}><Trash2 size={16} /></button></div></td>
+                <td><div className="tasks-actions"><button type="button" aria-label={`Edit ${task.title}`} title="Edit" onClick={() => openEdit(task)}><Pencil size={16} /></button><button type="button" className={task.is_active ? 'tasks-status-active' : 'tasks-status-inactive'} aria-label={task.is_active ? 'Mark inactive' : 'Mark active'} title={task.is_active ? 'Mark inactive' : 'Mark active'} onClick={() => toggleTaskActive(task)}>{task.is_active ? <ToggleRight size={19} /> : <ToggleLeft size={19} />}</button></div></td>
               </tr>
             ))}
           </tbody>
@@ -204,10 +240,10 @@ export default function TasksPage() {
         <section className="tasks-modal" role="dialog" aria-modal="true" aria-labelledby="task-modal-title">
           <header><div><span className="eyebrow">TASK DETAILS</span><h2 id="task-modal-title">{editingId ? 'Edit Task' : 'Add a Task'}</h2></div><button className="tasks-close" type="button" aria-label="Close" onClick={() => setModalOpen(false)}><X size={19} /></button></header>
           <form onSubmit={submit}>
-            <label>Task Title<input name="title" value={form.title} onChange={updateField} required maxLength="240" placeholder="What needs to be done?" /></label>
+            <label>Task Title<select name="taskCategoryId" value={form.taskCategoryId || (editingId && form.title ? '__legacy__' : '')} onChange={updateTaskCategory} required><option value="">Select a task category</option>{editingId && form.title && !form.taskCategoryId && <option value="__legacy__">Keep current title: {form.title}</option>}{taskCategories.filter((category) => category.is_active !== false || category.id === form.taskCategoryId || category.task_category_id === form.taskCategoryId).map((category) => <option key={category.id || category.task_category_id} value={category.id || category.task_category_id}>{category.name}</option>)}</select></label>
             <label>Description<textarea name="description" value={form.description} onChange={updateField} rows="3" placeholder="Add details about this task" /></label>
             <div className="tasks-form-row">
-              <label>Assigned To<select name="assignedTo" value={form.assignedTo} onChange={updateField} required><option value="">Select a user</option>{users.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Assigned To<select name="assignedTo" value={form.assignedTo} onChange={updateField} required><option value="">Select a user</option>{assigneeUsers.map((item) => <option key={item.id} value={item.id}>{item.name}{isAdminUser(item) ? ' (current assignee)' : ''}</option>)}</select></label>
               <label>Created By<select name="createdBy" value={form.createdBy} onChange={updateField} required><option value="">Select a user</option>{users.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
             </div>
             <div className="tasks-form-row">
