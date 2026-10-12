@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Pencil, Trash2, X } from 'lucide-react';
+import { Filter, Pencil, RotateCcw, Search, ShieldCheck, Trash2, UserCheck, Users, UserX, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../../api/axiosClient';
 import './AddTenantUserPage.css';
 
 const initialForm = { name: '', email: '', mobile: '', roleId: '', reportsToUserId: '', password: '', selections: {} };
+const initialFilters = { search: '', role: '', status: '' };
 
 export default function AddTenantUserPage() {
   const location = useLocation();
@@ -20,15 +21,33 @@ export default function AddTenantUserPage() {
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [editingUserId, setEditingUserId] = useState(null);
   const [page, setPage] = useState(1);
+  const [filterDraft, setFilterDraft] = useState(initialFilters);
+  const [filters, setFilters] = useState(initialFilters);
 
   const visibleUsers = useMemo(() => users.filter((item) => {
     const roles = [item.role_code, item.role, item.role_name]
       .map((role) => String(role || '').toLowerCase().replace(/[^a-z]/g, ''));
     return !roles.some((role) => role === 'admin' || role === 'clientadmin');
   }), [users]);
-  const pageCount = Math.max(1, Math.ceil(visibleUsers.length / 10));
-  const pageUsers = visibleUsers.slice((page - 1) * 10, page * 10);
+  const filteredUsers = useMemo(() => {
+    const query = filters.search.trim().toLowerCase();
+    return visibleUsers.filter((item) => {
+      const matchesSearch = !query || [item.name, item.email, item.mobile].some((value) => String(value || '').toLowerCase().includes(query));
+      return matchesSearch
+        && (!filters.role || String(item.role_id) === filters.role)
+        && (!filters.status || item.status === filters.status);
+    });
+  }, [visibleUsers, filters]);
+  const userMetrics = useMemo(() => ({
+    total: visibleUsers.length,
+    active: visibleUsers.filter((item) => item.status === 'active').length,
+    inactive: visibleUsers.filter((item) => item.status !== 'active').length,
+    roles: new Set(visibleUsers.map((item) => item.role_id).filter(Boolean)).size,
+  }), [visibleUsers]);
+  const pageCount = Math.max(1, Math.ceil(filteredUsers.length / 10));
+  const pageUsers = filteredUsers.slice((page - 1) * 10, page * 10);
   useEffect(() => { setPage((current) => Math.min(current, pageCount)); }, [pageCount]);
+  useEffect(() => { setPage(1); }, [filters]);
 
   useEffect(() => { setModalOpen(false); }, [location.pathname]);
 
@@ -50,6 +69,8 @@ export default function AddTenantUserPage() {
   }, []);
 
   const update = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
+  const updateFilterDraft = (event) => setFilterDraft((current) => ({ ...current, [event.target.name]: event.target.value }));
+  const resetFilters = () => { setFilterDraft(initialFilters); setFilters(initialFilters); };
   const submit = async (event) => {
     event.preventDefault();
     setSaving(true);
@@ -218,8 +239,21 @@ export default function AddTenantUserPage() {
       <div><span className="eyebrow">USER MANAGEMENT</span><h1>All Users</h1><p>View and manage users in your client workspace.</p></div>
       <button className="primary" type="button" onClick={openAddModal}>Add User</button>
     </section>
+    <section className="tenant-user-metrics" aria-label="User summary">
+      <article className="tenant-user-metric-card"><span className="tenant-user-metric-icon blue"><Users size={19} /></span><div><strong>{userMetrics.total}</strong><span>Total Users</span></div></article>
+      <article className="tenant-user-metric-card"><span className="tenant-user-metric-icon green"><UserCheck size={19} /></span><div><strong>{userMetrics.active}</strong><span>Active Users</span></div></article>
+      <article className="tenant-user-metric-card"><span className="tenant-user-metric-icon amber"><UserX size={19} /></span><div><strong>{userMetrics.inactive}</strong><span>Inactive Users</span></div></article>
+      <article className="tenant-user-metric-card"><span className="tenant-user-metric-icon violet"><ShieldCheck size={19} /></span><div><strong>{userMetrics.roles}</strong><span>Roles</span></div></article>
+    </section>
+    <section className="tenant-user-filters" aria-label="Filter users">
+      <label className="tenant-user-search"><Search size={17} /><input name="search" value={filterDraft.search} onChange={updateFilterDraft} placeholder="Search name, email, or mobile" aria-label="Search users" /></label>
+      <select name="role" value={filterDraft.role} onChange={updateFilterDraft} aria-label="Filter by role"><option value="">All Roles</option>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select>
+      <select name="status" value={filterDraft.status} onChange={updateFilterDraft} aria-label="Filter by status"><option value="">All Status</option><option value="active">Active</option><option value="suspended">Inactive</option></select>
+      <button className="tenant-user-filter-apply" type="button" onClick={() => setFilters({ ...filterDraft })}><Filter size={15} /> Filter</button>
+      <button className="tenant-user-filter-reset" type="button" onClick={resetFilters}><RotateCcw size={15} /> Reset</button>
+    </section>
     <div className="card table-card"><div style={{ overflowX: 'auto' }}><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Menu Access</th><th>Reports to</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-      {loadingUsers ? <tr><td colSpan="7" className="empty">Loading users...</td></tr> : pageUsers.length === 0 ? <tr><td colSpan="7" className="empty">No data available.</td></tr> : pageUsers.map((user) => <tr key={user.id}><td><b>{user.name}</b></td><td>{user.email}</td><td>{user.role_name} · Level {user.hierarchy_level}</td><td>{accessSummary(user)}</td><td>{user.reports_to_name || '—'}</td><td><button className="ghost" type="button" onClick={() => toggleStatus(user)} aria-label={`Change ${user.name} status`} title="Click to change status">{user.status === 'active' ? 'Active' : user.status === 'suspended' ? 'Inactive' : user.status}</button></td><td style={{ whiteSpace: 'nowrap' }}><button className="ghost" type="button" title="Edit user and access" aria-label={`Edit ${user.name}`} onClick={() => startEdit(user)}><Pencil size={17} /></button><button className="ghost" type="button" title="Delete user" aria-label={`Delete ${user.name}`} onClick={() => deleteUser(user)} style={{ marginLeft: 6, color: '#dc2626' }}><Trash2 size={17} /></button></td></tr>)}
+      {loadingUsers ? <tr><td colSpan="7" className="empty">Loading users...</td></tr> : pageUsers.length === 0 ? <tr><td colSpan="7" className="empty">{visibleUsers.length ? 'No users match these filters.' : 'No data available.'}</td></tr> : pageUsers.map((user) => <tr key={user.id}><td><b>{user.name}</b></td><td>{user.email}</td><td>{user.role_name} · Level {user.hierarchy_level}</td><td>{accessSummary(user)}</td><td>{user.reports_to_name || '—'}</td><td><button className="ghost" type="button" onClick={() => toggleStatus(user)} aria-label={`Change ${user.name} status`} title="Click to change status">{user.status === 'active' ? 'Active' : user.status === 'suspended' ? 'Inactive' : user.status}</button></td><td style={{ whiteSpace: 'nowrap' }}><button className="ghost" type="button" title="Edit user and access" aria-label={`Edit ${user.name}`} onClick={() => startEdit(user)}><Pencil size={17} /></button><button className="ghost" type="button" title="Delete user" aria-label={`Delete ${user.name}`} onClick={() => deleteUser(user)} style={{ marginLeft: 6, color: '#dc2626' }}><Trash2 size={17} /></button></td></tr>)}
     </tbody></table></div>
     {!loadingUsers && <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6, padding: '12px 16px', borderTop: '1px solid var(--line)' }}>
       <span className="muted" style={{ marginRight: 8 }}>Page {page} of {pageCount}</span>
