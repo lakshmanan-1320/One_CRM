@@ -29,7 +29,7 @@ import {
   Sparkles,
   AlertTriangle,
 } from 'lucide-react';
-import { STATUS_BADGES, PRIORITY_BADGES, TicketStatusBadge } from './TicketStatusBadge';
+import { STATUS_BADGES, PRIORITY_BADGES, TicketStatusBadge, TicketSlaBadge } from './TicketStatusBadge';
 import TicketClassification from './TicketClassification';
 import { TicketAttachments, TicketActivityTimeline } from './TicketActivityTimeline';
 import TicketConversationThread from './TicketConversationThread';
@@ -478,8 +478,66 @@ export default function TicketDetailsModal({
                 </div>
               )}
 
-              {/* Unassigned / Escalation Alert Banner */}
-              {!activeTicket.assigned_to && activeTicket.status !== 'CLOSED' && (
+              {/* Level 1 Escalation: Manager Intervention Required */}
+              {activeTicket.escalation_level === 1 && activeTicket.status !== 'CLOSED' && (
+                <div
+                  id="ticket-level-1-escalation-banner"
+                  style={{
+                    background: '#fff7ed',
+                    border: '1px solid #fed7aa',
+                    borderRadius: '12px',
+                    padding: '14px 18px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '12px',
+                  }}
+                >
+                  <AlertTriangle size={20} color="#ea580c" style={{ flexShrink: 0 }} />
+                  <div>
+                    <div style={{ fontSize: '13px', fontWeight: '800', color: '#9a3412' }}>
+                      ⚠️ SLA Breach: Escalated to Manager {activeTicket.escalated_to_manager_name ? `(${activeTicket.escalated_to_manager_name})` : ''}
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#c2410c', marginTop: '2px' }}>
+                      The assigned agent missed the First Response deadline. Manager grace window expires at{' '}
+                      <strong>{activeTicket.manager_response_due_at ? new Date(activeTicket.manager_response_due_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'soon'}</strong>.
+                      A public reply or reassignment will resolve this escalation.
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Level 2 Escalation: Super Admin Concern Queue */}
+              {activeTicket.escalation_level === 2 && activeTicket.status !== 'CLOSED' && (
+                <div
+                  id="ticket-level-2-escalation-banner"
+                  style={{
+                    background: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    borderRadius: '12px',
+                    padding: '14px 18px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '12px',
+                  }}
+                >
+                  <AlertTriangle size={20} color="#dc2626" style={{ flexShrink: 0 }} />
+                  <div>
+                    <div style={{ fontSize: '13px', fontWeight: '800', color: '#991b1b' }}>
+                      🚨 Super Admin Concern Queue: Escalated ({activeTicket.escalation_reason || 'SLA Breached'})
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#b91c1c', marginTop: '2px' }}>
+                      {activeTicket.escalation_reason === 'SLA_MANAGER_GRACE_EXPIRED'
+                        ? 'Manager grace period expired without intervention. Super Admin review or reassignment required.'
+                        : activeTicket.escalation_reason === 'SLA_RESOLUTION_BREACHED'
+                        ? 'Total ticket resolution time exceeded configured SLA policy. Super Admin review required.'
+                        : 'This ticket requires immediate Super Admin intervention.'}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Unassigned / Shift Escalation Alert Banner */}
+              {!activeTicket.assigned_to && activeTicket.escalation_level === 0 && activeTicket.status !== 'CLOSED' && (
                 <div
                   id="ticket-escalation-alert-banner"
                   style={{
@@ -495,18 +553,14 @@ export default function TicketDetailsModal({
                   <AlertTriangle size={20} color="#ea580c" style={{ flexShrink: 0 }} />
                   <div>
                     <div style={{ fontSize: '13px', fontWeight: '800', color: '#9a3412' }}>
-                      {activeTicket.escalation_reason === 'ALL_AGENTS_AT_MAX_WORKLOAD'
-                        ? 'Escalated: All Department Agents At Maximum Workload'
-                        : activeTicket.escalation_reason === 'NO_ON_DUTY_MEMBER'
+                      {activeTicket.escalation_reason === 'NO_ON_DUTY_MEMBER'
                         ? 'Escalated: No Department Agents Currently On Duty'
                         : activeTicket.escalation_reason === 'NO_ELIGIBLE_MEMBER'
                         ? 'Escalated: No Eligible Agents In Department'
                         : 'Unassigned Ticket: Awaiting Agent Assignment'}
                     </div>
                     <div style={{ fontSize: '12px', color: '#c2410c', marginTop: '2px' }}>
-                      {activeTicket.escalation_reason === 'ALL_AGENTS_AT_MAX_WORKLOAD'
-                        ? 'All eligible staff in this department are currently at maximum ticket capacity. Use the Assigned Agent card on the right to assign manually.'
-                        : activeTicket.escalation_reason === 'NO_ON_DUTY_MEMBER'
+                      {activeTicket.escalation_reason === 'NO_ON_DUTY_MEMBER'
                         ? 'This ticket arrived outside scheduled shift hours. The automated queue will assign upon shift start, or you can assign manually on the right.'
                         : 'This ticket requires manual assignment to a department agent or manager.'}
                     </div>
@@ -892,14 +946,14 @@ export default function TicketDetailsModal({
                     >
                       <span style={{ fontSize: '11px', color: '#64748b', fontWeight: '600' }}>Active Workload</span>
                       <span style={{ fontSize: '12px', fontWeight: '800', color: '#1e293b' }}>
-                        {activeTicket.assigned_to_current_workload ?? 0} / {activeTicket.assigned_to_max_workload ?? 5} active
+                        {activeTicket.assigned_to_current_workload ?? 0} active tickets
                       </span>
                     </div>
                   </div>
                 ) : (
                   <div>
                     <div style={{ fontSize: '12px', color: '#b45309', background: '#fffbeb', padding: '10px 12px', borderRadius: '8px', border: '1px solid #fef3c7', marginBottom: '10px' }}>
-                      Currently unassigned (no available agent with capacity).
+                      Currently unassigned.
                     </div>
                     {showAdminActions && activeTicket.status !== 'CLOSED' && (
                       <button
@@ -929,6 +983,111 @@ export default function TicketDetailsModal({
                     )}
                   </div>
                 )}
+              </div>
+
+              {/* SLA & Escalation Hierarchy Card */}
+              <div
+                id="ticket-sla-tracking-card"
+                style={{
+                  background: '#ffffff',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '12px',
+                  padding: '16px',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                  <span style={{ fontSize: '11px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    SLA & Escalation
+                  </span>
+                  <TicketSlaBadge ticket={activeTicket} />
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {/* First Response Clock */}
+                  <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                      <span style={{ fontSize: '11px', fontWeight: '700', color: '#475569' }}>First Response SLA</span>
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          fontWeight: '800',
+                          padding: '2px 6px',
+                          borderRadius: '999px',
+                          color: activeTicket.first_response_sla_status === 'BREACHED' ? '#dc2626' : activeTicket.first_response_sla_status === 'FULFILLED' ? '#16a34a' : '#2563eb',
+                          background: activeTicket.first_response_sla_status === 'BREACHED' ? '#fef2f2' : activeTicket.first_response_sla_status === 'FULFILLED' ? '#f0fdf4' : '#eff6ff',
+                        }}
+                      >
+                        {activeTicket.first_response_sla_status || 'ON_TRACK'}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#0f172a', fontWeight: '600' }}>
+                      {activeTicket.first_responded_at
+                        ? `Responded: ${new Date(activeTicket.first_responded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                        : activeTicket.first_response_due_at
+                        ? `Due by: ${new Date(activeTicket.first_response_due_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                        : 'Pending schedule'}
+                    </div>
+                  </div>
+
+                  {/* Resolution Clock */}
+                  <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                      <span style={{ fontSize: '11px', fontWeight: '700', color: '#475569' }}>Resolution SLA</span>
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          fontWeight: '800',
+                          padding: '2px 6px',
+                          borderRadius: '999px',
+                          color: activeTicket.resolution_sla_status === 'BREACHED' ? '#dc2626' : activeTicket.resolution_sla_status === 'FULFILLED' ? '#16a34a' : '#2563eb',
+                          background: activeTicket.resolution_sla_status === 'BREACHED' ? '#fef2f2' : activeTicket.resolution_sla_status === 'FULFILLED' ? '#f0fdf4' : '#eff6ff',
+                        }}
+                      >
+                        {activeTicket.resolution_sla_status || 'ON_TRACK'}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#0f172a', fontWeight: '600' }}>
+                      {activeTicket.resolved_at
+                        ? `Resolved: ${new Date(activeTicket.resolved_at).toLocaleDateString()}`
+                        : activeTicket.resolution_due_at
+                        ? `Due by: ${new Date(activeTicket.resolution_due_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`
+                        : 'Pending schedule'}
+                    </div>
+                  </div>
+
+                  {/* Manager Grace / Escalation Info if applicable */}
+                  {activeTicket.escalation_level === 1 && (
+                    <div style={{ background: '#fff7ed', padding: '10px 12px', borderRadius: '8px', border: '1px solid #fed7aa' }}>
+                      <div style={{ fontSize: '11px', fontWeight: '700', color: '#c2410c', marginBottom: '3px' }}>
+                        Manager Intervention Window
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#9a3412', fontWeight: '600' }}>
+                        {activeTicket.escalated_to_manager_name ? `Manager: ${activeTicket.escalated_to_manager_name}` : 'Reporting Manager'}
+                      </div>
+                      {activeTicket.manager_response_due_at && (
+                        <div style={{ fontSize: '11px', color: '#ea580c', marginTop: '2px' }}>
+                          Grace expires: {new Date(activeTicket.manager_response_due_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {activeTicket.escalation_level === 2 && (
+                    <div style={{ background: '#fef2f2', padding: '10px 12px', borderRadius: '8px', border: '1px solid #fecaca' }}>
+                      <div style={{ fontSize: '11px', fontWeight: '700', color: '#b91c1c', marginBottom: '3px' }}>
+                        Concern Queue Escalation
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#991b1b', fontWeight: '600' }}>
+                        {activeTicket.escalation_reason === 'SLA_MANAGER_GRACE_EXPIRED'
+                          ? 'Manager Grace Window Expired'
+                          : activeTicket.escalation_reason === 'SLA_RESOLUTION_BREACHED'
+                          ? 'Resolution SLA Deadline Exceeded'
+                          : activeTicket.escalation_reason || 'Escalated to Super Admin'}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* 3. Client Organization & Requester Card */}

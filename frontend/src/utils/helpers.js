@@ -17,11 +17,13 @@ export const slug = (s) => (s ? s.toLowerCase().replace(/[^a-z0-9]+/g, '-') : ''
 
 export const pageTitle = (path, panelTitle = 'Workspace') => {
   if (path === '/' || path === '/dashboard') return 'Dashboard';
+  if (path === '/platform/sla') return 'SLA Policies';
   const parts = path.split('/').filter(Boolean);
   if (parts.length >= 2 && parts[0] === 'module') {
     return parts[1].replace(/-/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
   }
   if (parts.length >= 1) {
+    if (parts[parts.length - 1] === 'sla') return 'SLA Policies';
     return parts[parts.length - 1].replace(/-/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
   }
   return panelTitle;

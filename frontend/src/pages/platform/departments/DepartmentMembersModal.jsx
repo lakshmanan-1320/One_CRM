@@ -302,7 +302,7 @@ export default function DepartmentMembersModal() {
                 border: '1px solid #bfdbfe',
               }}
             >
-              <div style={{ fontSize: '12px', color: '#1e40af', fontWeight: '600' }}>Assignment Eligible</div>
+              <div style={{ fontSize: '12px', color: '#1e40af', fontWeight: '600' }}>Round Robin Active</div>
               <div style={{ fontSize: '18px', fontWeight: '800', color: '#2563eb' }}>{eligibleCount}</div>
             </div>
           </div>
@@ -464,7 +464,7 @@ export default function DepartmentMembersModal() {
                     style={{ width: '16px', height: '16px', accentColor: 'var(--accent, #f26b38)' }}
                   />
                   <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155' }}>
-                    Eligible for automatic ticket assignment (Round Robin / Workload based)
+                    Eligible for automatic True Round Robin ticket assignment
                   </span>
                 </label>
               </form>
@@ -508,9 +508,6 @@ export default function DepartmentMembersModal() {
                     <tr style={{ background: '#f8fafc', borderBottom: '2px solid #cbd5e1' }}>
                       <th style={{ padding: '12px 16px', fontSize: '12px', fontWeight: '800', color: '#000000', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
                         User
-                      </th>
-                      <th style={{ padding: '12px 16px', fontSize: '12px', fontWeight: '800', color: '#000000', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
-                        Max Workload
                       </th>
                       <th style={{ padding: '12px 16px', fontSize: '12px', fontWeight: '800', color: '#000000', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
                         Assignment
@@ -567,92 +564,6 @@ export default function DepartmentMembersModal() {
                             </div>
                           </td>
 
-                          {/* Max Workload Capacity */}
-                          <td style={{ padding: '14px 16px' }}>
-                            {isEditingWorkload ? (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={100}
-                                  value={editingWorkloadVal}
-                                  onChange={(e) => setEditingWorkloadVal(e.target.value)}
-                                  style={{
-                                    width: '65px',
-                                    height: '32px',
-                                    padding: '0 8px',
-                                    borderRadius: '6px',
-                                    border: '1.5px solid #000000',
-                                    fontSize: '13px',
-                                    fontWeight: '800',
-                                    color: '#000000',
-                                  }}
-                                  autoFocus
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleSaveWorkload(member)}
-                                  title="Save Workload"
-                                  style={{
-                                    width: '30px',
-                                    height: '30px',
-                                    borderRadius: '6px',
-                                    background: '#16a34a',
-                                    color: '#ffffff',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    border: 'none',
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  <Check size={15} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingWorkloadId(null)}
-                                  title="Cancel"
-                                  style={{
-                                    width: '30px',
-                                    height: '30px',
-                                    borderRadius: '6px',
-                                    background: '#f1f5f9',
-                                    color: '#000000',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    border: '1px solid #cbd5e1',
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  <X size={15} />
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => handleStartEditWorkload(member)}
-                                title="Click to adjust workload capacity"
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '6px',
-                                  padding: '4px 10px',
-                                  borderRadius: '6px',
-                                  border: '1px solid #94a3b8',
-                                  background: '#ffffff',
-                                  fontSize: '12.5px',
-                                  fontWeight: '800',
-                                  color: '#000000',
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                <span style={{ color: '#000000', fontWeight: '800' }}>{member.max_workload || 5} tickets</span>
-                                <Sliders size={12} color="#000000" />
-                              </button>
-                            )}
-                          </td>
-
                           {/* Eligibility Toggle */}
                           <td style={{ padding: '14px 16px' }}>
                             <button
@@ -660,8 +571,8 @@ export default function DepartmentMembersModal() {
                               onClick={() => handleToggleEligibility(member)}
                               title={
                                 member.is_eligible_for_assignment
-                                  ? 'Click to exclude from automatic assignment'
-                                  : 'Click to make eligible for automatic assignment'
+                                  ? 'Click to switch to Manual Only (Supervisory / Escalations)'
+                                  : 'Click to include in automatic Round Robin routing'
                               }
                               style={{
                                 display: 'inline-flex',
@@ -682,12 +593,12 @@ export default function DepartmentMembersModal() {
                               {member.is_eligible_for_assignment ? (
                                 <>
                                   <CheckCircle2 size={13} color="#16a34a" />
-                                  <span style={{ color: '#000000', fontWeight: '800' }}>Eligible</span>
+                                  <span style={{ color: '#000000', fontWeight: '800' }}>Auto-Assigned</span>
                                 </>
                               ) : (
                                 <>
                                   <XCircle size={13} color="#d97706" />
-                                  <span style={{ color: '#000000', fontWeight: '800' }}>Excluded</span>
+                                  <span style={{ color: '#000000', fontWeight: '800' }}>Manual Only</span>
                                 </>
                               )}
                             </button>

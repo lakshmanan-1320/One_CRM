@@ -476,6 +476,43 @@ export default function TicketMetricsAndFilters({
                 </span>
               )}
             </button>
+
+            {/* Super Admin Tab 5: Concern Queue (Escalated & unassignable tickets) */}
+            <button
+              type="button"
+              id="tab-concern-queue"
+              onClick={() => setActiveTab('CONCERN_QUEUE')}
+              style={{
+                padding: '8px 16px',
+                borderRadius: '8px',
+                border: activeTab === 'CONCERN_QUEUE' ? '1px solid #dc2626' : '1px solid #fecaca',
+                background: activeTab === 'CONCERN_QUEUE' ? '#dc2626' : '#fef2f2',
+                color: activeTab === 'CONCERN_QUEUE' ? '#ffffff' : '#b91c1c',
+                fontSize: '13px',
+                fontWeight: '700',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              <span>🚨 Concern Queue</span>
+              {(stats.concernQueue || 0) > 0 && (
+                <span
+                  style={{
+                    background: activeTab === 'CONCERN_QUEUE' ? '#ffffff' : '#fee2e2',
+                    color: activeTab === 'CONCERN_QUEUE' ? '#dc2626' : '#b91c1c',
+                    padding: '1px 7px',
+                    borderRadius: '999px',
+                    fontSize: '11px',
+                    fontWeight: '800',
+                  }}
+                >
+                  {stats.concernQueue}
+                </span>
+              )}
+            </button>
           </>
         ) : (
           <>
@@ -589,6 +626,43 @@ export default function TicketMetricsAndFilters({
                 </span>
               )}
             </button>
+
+            {/* Department Agent / Manager Tab: Escalated Tickets */}
+            {(stats.managerEscalated || 0) > 0 && (
+              <button
+                type="button"
+                id="tab-manager-escalated"
+                onClick={() => setActiveTab('MANAGER_ESCALATED')}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: '8px',
+                  border: activeTab === 'MANAGER_ESCALATED' ? '1px solid #ea580c' : '1px solid #fed7aa',
+                  background: activeTab === 'MANAGER_ESCALATED' ? '#ea580c' : '#fff7ed',
+                  color: activeTab === 'MANAGER_ESCALATED' ? '#ffffff' : '#c2410c',
+                  fontSize: '13px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                <span>⚠️ Escalated</span>
+                <span
+                  style={{
+                    background: activeTab === 'MANAGER_ESCALATED' ? '#ffffff' : '#ffedd5',
+                    color: activeTab === 'MANAGER_ESCALATED' ? '#ea580c' : '#c2410c',
+                    padding: '1px 7px',
+                    borderRadius: '999px',
+                    fontSize: '11px',
+                    fontWeight: '800',
+                  }}
+                >
+                  {stats.managerEscalated}
+                </span>
+              </button>
+            )}
           </>
         )}
       </div>

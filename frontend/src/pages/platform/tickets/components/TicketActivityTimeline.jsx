@@ -27,7 +27,17 @@ export function TicketActivityTimeline({ activities = [] }) {
       </h4>
       {activities && activities.length > 0 ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {activities.map((act) => (
+          {activities
+            .filter((act) => act.activity_type !== 'TICKET_AUTO_ASSIGNED')
+            .filter((act, idx, arr) => {
+              if (idx === 0) return true;
+              const prev = arr[idx - 1];
+              return !(
+                prev.activity_type === act.activity_type &&
+                Math.abs(new Date(prev.created_at).getTime() - new Date(act.created_at).getTime()) < 2000
+              );
+            })
+            .map((act) => (
             <div
               key={act.activity_id}
               style={{
@@ -179,7 +189,7 @@ export function TicketActivityTimeline({ activities = [] }) {
                     {act.details.workload_at_assignment !== undefined && (
                       <div style={{ fontSize: '11px', color: '#475569', marginTop: '2px' }}>
                         <span style={{ color: '#64748b' }}>Workload at assignment: </span>
-                        <strong>{act.details.workload_at_assignment} / {act.details.max_workload} active tickets</strong>
+                        <strong>{act.details.workload_at_assignment} active tickets</strong>
                       </div>
                     )}
                     {act.details.override_reason && (
@@ -229,7 +239,7 @@ export function TicketActivityTimeline({ activities = [] }) {
                     {act.details.workload_at_assignment !== undefined && (
                       <div style={{ fontSize: '11px', color: '#475569', marginTop: '2px' }}>
                         <span style={{ color: '#64748b' }}>Workload at assignment: </span>
-                        <strong>{act.details.workload_at_assignment} / {act.details.max_workload} active tickets</strong>
+                        <strong>{act.details.workload_at_assignment} active tickets</strong>
                       </div>
                     )}
                     {act.details.override_reason && (

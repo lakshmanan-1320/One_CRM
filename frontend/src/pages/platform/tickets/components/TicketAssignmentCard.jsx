@@ -232,8 +232,7 @@ export function TicketAssignmentCard({
                 <span style={{ color: '#2563eb' }}>
                   {activeTicket.assigned_to_current_workload ?? latestAssignmentActivity?.details?.workload_at_assignment ?? '—'}
                 </span>
-                {' '}/ {activeTicket.assigned_to_max_workload ?? latestAssignmentActivity?.details?.max_workload ?? '5'}
-                <span style={{ fontSize: '11px', fontWeight: '500', color: '#64748b', marginLeft: '4px' }}>active</span>
+                <span style={{ fontSize: '12px', fontWeight: '600', color: '#64748b', marginLeft: '6px' }}>active tickets</span>
               </div>
             </div>
 

@@ -11,6 +11,8 @@ const ApiError = require('../../common/errors/ApiError');
 const ticketsRepository = require('./tickets.repository');
 const notificationsService = require('../notifications/notifications.service');
 const shiftsService = require('../platform/shifts/shifts.service');
+const shiftsRepository = require('../platform/shifts/shifts.repository');
+const slaService = require('../platform/sla/sla.service');
 
 const UPLOADS_DIR = path.join(__dirname, '../../../uploads/tickets');
 
@@ -180,6 +182,9 @@ async function createClientTicket(auth, payload) {
   try {
     await client.query('BEGIN');
 
+    // 3a. Calculate dynamic SLA deadlines based on current active policy
+    const slaDeadlines = await slaService.calculateDynamicSlaDeadlines(derivedPriority);
+
     // Insert core ticket
     const ticket = await ticketsRepository.createTicket(client, {
       tenant_id: tenantId,
@@ -194,6 +199,10 @@ async function createClientTicket(auth, payload) {
       priority: derivedPriority,
       status: 'OPEN',
       needs_triage: needsTriage,
+      first_response_due_at: isOther ? null : slaDeadlines.first_response_due_at,
+      resolution_due_at: isOther ? null : slaDeadlines.resolution_due_at,
+      first_response_sla_status: 'ON_TRACK',
+      resolution_sla_status: 'ON_TRACK',
     });
 
     // Record initial activity
@@ -212,6 +221,8 @@ async function createClientTicket(auth, payload) {
           department_name: category.department_name,
           category_name: category.category_name,
           sub_category_name: subCategory?.category_name || null,
+          first_response_due_at: slaDeadlines.first_response_due_at,
+          resolution_due_at: slaDeadlines.resolution_due_at,
         };
 
     await ticketsRepository.createActivity(client, {
@@ -319,21 +330,51 @@ async function getClientTicketById(auth, ticketId) {
   delete sanitized.assigned_to_name;
   delete sanitized.assigned_to_email;
 
+  // Client Portal isolation: Only show external milestone activities to clients
+  const CLIENT_VISIBLE_ACTIVITIES = new Set([
+    'TICKET_CREATED',
+    'TICKET_ASSIGNED',
+    'TICKET_REASSIGNED',
+    'TICKET_REPLY_SENT',
+    'TICKET_CLIENT_REPLIED',
+    'TICKET_STATUS_CHANGED',
+    'TICKET_RESOLVED',
+    'TICKET_CLOSED',
+    'TICKET_REOPENED',
+    'SLA_TIMER_PAUSED',
+    'SLA_TIMER_RESUMED',
+  ]);
+
   if (Array.isArray(sanitized.activities)) {
-    sanitized.activities = sanitized.activities
-      .filter((a) => a.activity_type !== 'TICKET_ASSIGNMENT_SKIPPED')
-      .map((a) => {
-        if (a.activity_type === 'TICKET_ASSIGNED' || a.activity_type === 'TICKET_REASSIGNED') {
-          return {
-            ...a,
-            actor_name: 'Support Operations',
-            actor_type: 'platform',
-            activity_type: 'TICKET_ASSIGNED',
-            details: {},
-          };
-        }
-        return a;
-      });
+    const mapped = [];
+    for (const a of sanitized.activities) {
+      if (!CLIENT_VISIBLE_ACTIVITIES.has(a.activity_type)) {
+        continue; // Hide internal events (TICKET_AUTO_ASSIGNED, TICKET_ESCALATED_TO_SUPER_ADMIN, SLA metrics, internal notes)
+      }
+      let cleaned = a;
+      if (a.activity_type === 'TICKET_ASSIGNED' || a.activity_type === 'TICKET_REASSIGNED') {
+        cleaned = {
+          ...a,
+          actor_name: 'Support Operations',
+          actor_type: 'platform',
+          activity_type: 'TICKET_ASSIGNED',
+          details: {},
+        };
+      }
+
+      // Deduplicate consecutive identical activities for client stream
+      const prev = mapped[mapped.length - 1];
+      if (
+        prev &&
+        prev.activity_type === cleaned.activity_type &&
+        (prev.created_at === cleaned.created_at ||
+          Math.abs(new Date(prev.created_at).getTime() - new Date(cleaned.created_at).getTime()) < 1000)
+      ) {
+        continue;
+      }
+      mapped.push(cleaned);
+    }
+    sanitized.activities = mapped;
   }
 
   if (Array.isArray(sanitized.attachments)) {
@@ -498,11 +539,18 @@ async function classifyTicket(auth, ticketId, payload) {
   try {
     await client.query('BEGIN');
 
+    // Calculate dynamic SLA deadlines for the classified priority
+    const slaDeadlines = await slaService.calculateDynamicSlaDeadlines(derivedPriority);
+
     await ticketsRepository.updateTicketClassification(client, ticketId, {
       department_id: departmentId,
       category_id: payload.category_id,
       sub_category_id: payload.sub_category_id || null,
       priority: derivedPriority,
+      first_response_due_at: slaDeadlines.first_response_due_at,
+      resolution_due_at: slaDeadlines.resolution_due_at,
+      first_response_sla_status: 'ON_TRACK',
+      resolution_sla_status: 'ON_TRACK',
     });
 
     // If department changed, clear previous department assignment
@@ -624,39 +672,45 @@ async function tryAutoAssignTicket(ticketId) {
     // If department has no active eligible members
     if (ringMembers.length === 0) {
       const reason = 'NO_ELIGIBLE_MEMBER';
-      await ticketsRepository.escalateTicketToSuperAdmin(client, ticketId, {
-        escalation_reason: reason,
-        status: 'OPEN',
-      });
+      const isAlreadyEscalated = ticket.escalated_to_super_admin && ticket.escalation_reason === reason;
 
-      await ticketsRepository.createActivity(client, {
-        ticket_id: ticketId,
-        actor_type: 'system',
-        actor_id: null,
-        actor_name: 'Round Robin Engine',
-        activity_type: 'TICKET_ESCALATED_TO_SUPER_ADMIN',
-        details: {
-          reason,
-          explanation: `No active, assignment-eligible members exist in ${ticket.department_name || 'department'}.`,
-          department_id: ticket.department_id,
-          department_name: ticket.department_name,
-          assignment_method: 'ROUND_ROBIN',
-          assignment_status: 'ESCALATED_TO_SUPER_ADMIN',
-          on_duty_count: 0,
-          total_department_members: 0,
-        },
-      });
+      if (!isAlreadyEscalated) {
+        await ticketsRepository.escalateTicketToSuperAdmin(client, ticketId, {
+          escalation_reason: reason,
+          status: 'OPEN',
+        });
+
+        await ticketsRepository.createActivity(client, {
+          ticket_id: ticketId,
+          actor_type: 'system',
+          actor_id: null,
+          actor_name: 'Round Robin Engine',
+          activity_type: 'TICKET_ESCALATED_TO_SUPER_ADMIN',
+          details: {
+            reason,
+            explanation: `No active, assignment-eligible members exist in ${ticket.department_name || 'department'}.`,
+            department_id: ticket.department_id,
+            department_name: ticket.department_name,
+            assignment_method: 'ROUND_ROBIN',
+            assignment_status: 'ESCALATED_TO_SUPER_ADMIN',
+            on_duty_count: 0,
+            total_department_members: 0,
+          },
+        });
+      }
 
       // COMMIT TRANSACTION BEFORE EMITTING NOTIFICATIONS
       await client.query('COMMIT');
 
-      // Post-commit notification emission
-      await notificationsService
-        .notifyTicketEscalatedToSuperAdmin({
-          ticket,
-          reason,
-        })
-        .catch((err) => console.error('[tryAutoAssignTicket] Escalation notification error:', err));
+      // Post-commit notification emission (only on new escalation)
+      if (!isAlreadyEscalated) {
+        await notificationsService
+          .notifyTicketEscalatedToSuperAdmin({
+            ticket,
+            reason,
+          })
+          .catch((err) => console.error('[tryAutoAssignTicket] Escalation notification error:', err));
+      }
 
       return { success: false, reason, escalated: true };
     }
@@ -688,11 +742,7 @@ async function tryAutoAssignTicket(ticketId) {
 
       onDutyCount++;
 
-      // B. WORKLOAD = CAPACITY (Initial screening check)
-      if (candidate.current_workload >= candidate.max_workload) {
-        continue; // Full capacity, skip in rotation
-      }
-
+      // Pure True Round Robin: Next on-duty member in ring receives ticket
       // C. Pre-assignment atomic concurrency lock & live workload re-check
       const lockedCandidate = await ticketsRepository.recheckMemberWorkloadUnderLock(
         client,
@@ -729,28 +779,7 @@ async function tryAutoAssignTicket(ticketId) {
         winningCandidate.department_member_id
       );
 
-      // Audit log: TICKET_AUTO_ASSIGNED
-      await ticketsRepository.createActivity(client, {
-        ticket_id: ticketId,
-        actor_type: 'system',
-        actor_id: null,
-        actor_name: 'Round Robin Engine',
-        activity_type: 'TICKET_AUTO_ASSIGNED',
-        details: {
-          assignment_method: 'ROUND_ROBIN',
-          department_id: ticket.department_id,
-          department_name: ticket.department_name,
-          assigned_to: winningCandidate.platform_user_id,
-          assigned_to_name: winningCandidate.name,
-          assigned_to_email: winningCandidate.email,
-          department_member_id: winningCandidate.department_member_id,
-          workload_at_assignment: winningCandidateLiveInfo.live_workload + 1,
-          max_workload: winningCandidate.max_workload,
-          shift_status: 'ON_DUTY',
-        },
-      });
-
-      // Backward-compatible TICKET_ASSIGNED event
+      // Single canonical assignment event (prevent duplicate TICKET_AUTO_ASSIGNED)
       await ticketsRepository.createActivity(client, {
         ticket_id: ticketId,
         actor_type: 'system',
@@ -765,8 +794,10 @@ async function tryAutoAssignTicket(ticketId) {
           assigned_to: winningCandidate.platform_user_id,
           assigned_to_name: winningCandidate.name,
           assigned_to_email: winningCandidate.email,
+          department_member_id: winningCandidate.department_member_id,
           workload_at_assignment: winningCandidateLiveInfo.live_workload + 1,
           max_workload: winningCandidate.max_workload,
+          shift_status: 'ON_DUTY',
         },
       });
 
@@ -790,46 +821,46 @@ async function tryAutoAssignTicket(ticketId) {
     }
 
     // NO AGENT CAN ACCEPT: Route to Super Admin Concern Queue
-    // Determine the precise failure reason:
-    // If ring had members but zero were on duty -> NO_ON_DUTY_MEMBER
-    // If at least one member was on duty, but all were at capacity -> ALL_AGENTS_AT_MAX_WORKLOAD
-    const reason = onDutyCount === 0 ? 'NO_ON_DUTY_MEMBER' : 'ALL_AGENTS_AT_MAX_WORKLOAD';
+    const reason = onDutyCount === 0 ? 'NO_ON_DUTY_MEMBER' : 'NO_ELIGIBLE_MEMBER';
+    const isAlreadyEscalated = ticket.escalated_to_super_admin && ticket.escalation_reason === reason;
 
-    await ticketsRepository.escalateTicketToSuperAdmin(client, ticketId, {
-      escalation_reason: reason,
-      status: 'OPEN',
-    });
+    if (!isAlreadyEscalated) {
+      await ticketsRepository.escalateTicketToSuperAdmin(client, ticketId, {
+        escalation_reason: reason,
+        status: 'OPEN',
+      });
 
-    // DO NOT advance the Round Robin cursor!
-
-    // Audit log: TICKET_ESCALATED_TO_SUPER_ADMIN
-    await ticketsRepository.createActivity(client, {
-      ticket_id: ticketId,
-      actor_type: 'system',
-      actor_id: null,
-      actor_name: 'Round Robin Engine',
-      activity_type: 'TICKET_ESCALATED_TO_SUPER_ADMIN',
-      details: {
-        reason,
-        department_id: ticket.department_id,
-        department_name: ticket.department_name,
-        assignment_method: 'ROUND_ROBIN',
-        assignment_status: 'ESCALATED_TO_SUPER_ADMIN',
-        on_duty_count: onDutyCount,
-        total_department_members: ringSize,
-      },
-    });
+      // Audit log: TICKET_ESCALATED_TO_SUPER_ADMIN
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'system',
+        actor_id: null,
+        actor_name: 'Round Robin Engine',
+        activity_type: 'TICKET_ESCALATED_TO_SUPER_ADMIN',
+        details: {
+          reason,
+          department_id: ticket.department_id,
+          department_name: ticket.department_name,
+          assignment_method: 'ROUND_ROBIN',
+          assignment_status: 'ESCALATED_TO_SUPER_ADMIN',
+          on_duty_count: onDutyCount,
+          total_department_members: ringSize,
+        },
+      });
+    }
 
     // COMMIT TRANSACTION BEFORE EMITTING NOTIFICATIONS
     await client.query('COMMIT');
 
-    // Post-commit notification emission
-    await notificationsService
-      .notifyTicketEscalatedToSuperAdmin({
-        ticket,
-        reason,
-      })
-      .catch((err) => console.error('[tryAutoAssignTicket] Escalation notification error:', err));
+    // Post-commit notification emission (only if newly escalated)
+    if (!isAlreadyEscalated) {
+      await notificationsService
+        .notifyTicketEscalatedToSuperAdmin({
+          ticket,
+          reason,
+        })
+        .catch((err) => console.error('[tryAutoAssignTicket] Escalation notification error:', err));
+    }
 
     return {
       success: false,
@@ -903,17 +934,7 @@ async function manualAssignTicket(auth, ticketId, payload) {
     );
   }
 
-  // 3. Capacity Check & Admin Override
-  // Supervisory staff (Managers) taking manual escalations are exempt from frontline auto-assign capacity limits
-  const isAtCapacity = !isTargetManager && targetMember.current_workload >= targetMember.max_workload;
-  if (isAtCapacity && !override_capacity) {
-    throw ApiError.badRequest(
-      `User ${targetMember.name} has reached maximum workload (${targetMember.current_workload}/${targetMember.max_workload}). Enable Admin Override to proceed.`,
-      'CAPACITY_EXCEEDED'
-    );
-  }
-
-  const hasOverride = (isAtCapacity && override_capacity) || (isOffDuty && (override_shift || override_capacity));
+  const hasOverride = isOffDuty && (override_shift || override_capacity);
   const assignmentMethod = hasOverride ? 'ADMIN_OVERRIDE' : 'MANUAL';
   const isReassignment = Boolean(ticket.assigned_to);
   const previousAssigneeId = ticket.assigned_to;
@@ -937,6 +958,26 @@ async function manualAssignTicket(auth, ticketId, payload) {
 
     const actorId = auth.platformUserId || auth.userId || null;
     const actorName = auth.user?.platform_user_name || auth.user?.user_name || 'Super Admin';
+
+    // If ticket was in Level 1 Manager Escalation, this assignment/reassignment de-escalates the ticket
+    if (ticket.escalation_level === 1) {
+      await ticketsRepository.updateTicketSlaState(client, ticketId, {
+        escalation_level: 0,
+        manager_response_due_at: null,
+      });
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'platform_user',
+        actor_id: actorId,
+        actor_name: actorName,
+        activity_type: 'ESCALATION_RESOLVED',
+        details: {
+          reason: 'MANAGER_REASSIGNED_TICKET',
+          new_assigned_to: platform_user_id,
+          new_assigned_to_name: targetMember.name,
+        },
+      });
+    }
 
     await ticketsRepository.createActivity(client, {
       ticket_id: ticketId,
@@ -1152,8 +1193,35 @@ async function updatePlatformTicketStatus(auth, ticketId, payload) {
 
     const actorId = auth.platformUserId || auth.userId || null;
     const actorName = auth.user?.platform_user_name || auth.user?.user_name || 'Super Admin';
+    const now = new Date();
 
     if (targetStatus === 'RESOLVED') {
+      // 1. Resolution SLA evaluation & stop active escalations
+      let resStatus = ticket.resolution_sla_status;
+      const isLate = ticket.resolution_due_at && now > new Date(ticket.resolution_due_at);
+      if (ticket.resolution_sla_status !== 'BREACHED') {
+        resStatus = isLate ? 'BREACHED' : 'FULFILLED';
+      }
+
+      await ticketsRepository.updateTicketSlaState(client, ticketId, {
+        resolution_sla_status: resStatus,
+        escalation_level: 0,
+        manager_response_due_at: null,
+      });
+
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'platform_user',
+        actor_id: actorId,
+        actor_name: actorName,
+        activity_type: resStatus === 'BREACHED' ? 'SLA_RESOLUTION_BREACHED' : 'SLA_RESOLUTION_FULFILLED',
+        details: {
+          resolved_at: now,
+          resolution_due_at: ticket.resolution_due_at,
+          outcome: resStatus,
+        },
+      });
+
       await ticketsRepository.createActivity(client, {
         ticket_id: ticketId,
         actor_type: 'platform_user',
@@ -1164,7 +1232,100 @@ async function updatePlatformTicketStatus(auth, ticketId, payload) {
           from_status: currentStatus,
           to_status: 'RESOLVED',
           resolution_notes: payload.resolution_notes.trim(),
-          resolved_at: new Date(),
+          resolved_at: now,
+        },
+      });
+    } else if (targetStatus === 'PENDING_CLIENT') {
+      // 2. Selective Pause for waiting on client
+      const pauseUpdates = { sla_paused_at: now };
+      if (['ON_TRACK', 'AT_RISK'].includes(ticket.first_response_sla_status) && !ticket.first_responded_at) {
+        pauseUpdates.first_response_sla_status = 'PAUSED';
+      }
+      if (['ON_TRACK', 'AT_RISK'].includes(ticket.resolution_sla_status)) {
+        pauseUpdates.resolution_sla_status = 'PAUSED';
+      }
+      await ticketsRepository.updateTicketSlaState(client, ticketId, pauseUpdates);
+
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'platform_user',
+        actor_id: actorId,
+        actor_name: actorName,
+        activity_type: 'SLA_TIMER_PAUSED',
+        details: { paused_at: now, reason: 'WAITING_FOR_CLIENT' },
+      });
+
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'platform_user',
+        actor_id: actorId,
+        actor_name: actorName,
+        activity_type: 'TICKET_STATUS_CHANGED',
+        details: {
+          from_status: currentStatus,
+          to_status: 'PENDING_CLIENT',
+          reason: payload.reason || 'WAITING_FOR_CLIENT',
+        },
+      });
+    } else if (currentStatus === 'PENDING_CLIENT' && targetStatus === 'IN_PROGRESS') {
+      // 3. Unified Resume when ticket returns to IN_PROGRESS
+      if (ticket.sla_paused_at) {
+        const diffSeconds = Math.max(0, Math.floor((now.getTime() - new Date(ticket.sla_paused_at).getTime()) / 1000));
+        const totalPaused = (Number(ticket.total_paused_seconds) || 0) + diffSeconds;
+        const resumeUpdates = { sla_paused_at: null, total_paused_seconds: totalPaused };
+
+        const policy = await slaService.getPolicy(ticket.priority).catch(() => null);
+        const frtTotalSec = ((policy?.first_response_time_minutes || 60) * 60);
+        const resTotalSec = ((policy?.resolution_time_minutes || 240) * 60);
+        const defaultShift = await shiftsRepository.getDefaultActiveShift().catch(() => null);
+
+        if (ticket.first_response_sla_status === 'PAUSED' && !ticket.first_responded_at && ticket.first_response_due_at) {
+          const remMins = Math.max(1, Math.round((new Date(ticket.first_response_due_at).getTime() - new Date(ticket.sla_paused_at).getTime()) / 60000));
+          const newFrtDue = slaService.addBusinessMinutes(now, remMins, defaultShift);
+          resumeUpdates.first_response_due_at = newFrtDue;
+          const remSec = (newFrtDue.getTime() - now.getTime()) / 1000;
+          if (remSec <= 0) resumeUpdates.first_response_sla_status = 'BREACHED';
+          else if (remSec <= 0.25 * frtTotalSec) resumeUpdates.first_response_sla_status = 'AT_RISK';
+          else resumeUpdates.first_response_sla_status = 'ON_TRACK';
+        }
+
+        if (ticket.resolution_sla_status === 'PAUSED' && ticket.resolution_due_at) {
+          const remMins = Math.max(1, Math.round((new Date(ticket.resolution_due_at).getTime() - new Date(ticket.sla_paused_at).getTime()) / 60000));
+          const newResDue = slaService.addBusinessMinutes(now, remMins, defaultShift);
+          resumeUpdates.resolution_due_at = newResDue;
+          const remSec = (newResDue.getTime() - now.getTime()) / 1000;
+          if (remSec <= 0) resumeUpdates.resolution_sla_status = 'BREACHED';
+          else if (remSec <= 0.25 * resTotalSec) resumeUpdates.resolution_sla_status = 'AT_RISK';
+          else resumeUpdates.resolution_sla_status = 'ON_TRACK';
+        }
+
+        if (ticket.escalation_level === 1 && ticket.manager_response_due_at) {
+          const remMins = Math.max(1, Math.round((new Date(ticket.manager_response_due_at).getTime() - new Date(ticket.sla_paused_at).getTime()) / 60000));
+          resumeUpdates.manager_response_due_at = slaService.addBusinessMinutes(now, remMins, defaultShift);
+        }
+
+        await ticketsRepository.updateTicketSlaState(client, ticketId, resumeUpdates);
+
+        await ticketsRepository.createActivity(client, {
+          ticket_id: ticketId,
+          actor_type: 'platform_user',
+          actor_id: actorId,
+          actor_name: actorName,
+          activity_type: 'SLA_TIMER_RESUMED',
+          details: { paused_seconds: diffSeconds, total_paused_seconds: totalPaused },
+        });
+      }
+
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'platform_user',
+        actor_id: actorId,
+        actor_name: actorName,
+        activity_type: 'TICKET_STATUS_CHANGED',
+        details: {
+          from_status: currentStatus,
+          to_status: targetStatus,
+          reason: payload.reason || 'RESUMED_IN_PROGRESS',
         },
       });
     } else if (targetStatus === 'CLOSED') {
@@ -1177,7 +1338,7 @@ async function updatePlatformTicketStatus(auth, ticketId, payload) {
         details: {
           from_status: currentStatus,
           to_status: 'CLOSED',
-          closed_at: new Date(),
+          closed_at: now,
         },
       });
     } else if (targetStatus === 'IN_PROGRESS' && currentStatus === 'RESOLVED') {
@@ -1203,7 +1364,7 @@ async function updatePlatformTicketStatus(auth, ticketId, payload) {
         details: {
           from_status: currentStatus,
           to_status: targetStatus,
-          reason: payload.reason || (targetStatus === 'PENDING_CLIENT' ? 'WAITING_FOR_CLIENT' : null),
+          reason: payload.reason || null,
         },
       });
     }
@@ -1436,11 +1597,80 @@ async function addPlatformTicketMessage(auth, ticketId, payload) {
       createdFiles.push(...files);
     }
 
-    // 3. If markWaiting is true and current status is IN_PROGRESS:
+    const now = new Date();
+
+    // 3. First Response SLA tracking & Level 1 de-escalation on staff public reply
+    if (!isInternal) {
+      const slaUpdates = {};
+
+      if (!ticket.first_responded_at) {
+        slaUpdates.first_responded_at = now;
+        const isLate = ticket.first_response_due_at && now > new Date(ticket.first_response_due_at);
+        const frtStatus = isLate ? 'BREACHED' : 'FULFILLED';
+        slaUpdates.first_response_sla_status = frtStatus;
+
+        await ticketsRepository.createActivity(client, {
+          ticket_id: ticketId,
+          actor_type: 'platform_user',
+          actor_id: actorId,
+          actor_name: actorName,
+          activity_type: isLate ? 'SLA_FIRST_RESPONSE_BREACHED' : 'SLA_FIRST_RESPONSE_FULFILLED',
+          details: {
+            first_responded_at: now,
+            first_response_due_at: ticket.first_response_due_at,
+            outcome: frtStatus,
+          },
+        });
+      }
+
+      // If ticket was in Level 1 Manager Escalation, public reply de-escalates the ticket
+      if (ticket.escalation_level === 1) {
+        slaUpdates.escalation_level = 0;
+        slaUpdates.manager_response_due_at = null;
+
+        await ticketsRepository.createActivity(client, {
+          ticket_id: ticketId,
+          actor_type: 'platform_user',
+          actor_id: actorId,
+          actor_name: actorName,
+          activity_type: 'ESCALATION_RESOLVED',
+          details: {
+            reason: 'STAFF_REPLY_SENT',
+            actor_name: actorName,
+          },
+        });
+      }
+
+      if (Object.keys(slaUpdates).length > 0) {
+        await ticketsRepository.updateTicketSlaState(client, ticketId, slaUpdates);
+      }
+    }
+
+    // 4. If markWaiting is true and current status is IN_PROGRESS:
     if (markWaiting && ticket.status === 'IN_PROGRESS') {
       await ticketsRepository.updateTicketStatus(client, ticketId, {
         status: 'PENDING_CLIENT',
       });
+
+      // Selective Pause for active clocks
+      const pauseUpdates = { sla_paused_at: now };
+      if (['ON_TRACK', 'AT_RISK'].includes(ticket.first_response_sla_status) && !ticket.first_responded_at) {
+        pauseUpdates.first_response_sla_status = 'PAUSED';
+      }
+      if (['ON_TRACK', 'AT_RISK'].includes(ticket.resolution_sla_status)) {
+        pauseUpdates.resolution_sla_status = 'PAUSED';
+      }
+      await ticketsRepository.updateTicketSlaState(client, ticketId, pauseUpdates);
+
+      await ticketsRepository.createActivity(client, {
+        ticket_id: ticketId,
+        actor_type: 'platform_user',
+        actor_id: actorId,
+        actor_name: actorName,
+        activity_type: 'SLA_TIMER_PAUSED',
+        details: { paused_at: now, reason: 'WAITING_FOR_CLIENT' },
+      });
+
       await ticketsRepository.createActivity(client, {
         ticket_id: ticketId,
         actor_type: 'platform_user',
@@ -1455,7 +1685,7 @@ async function addPlatformTicketMessage(auth, ticketId, payload) {
       });
     }
 
-    // 4. Record note/reply activity
+    // 5. Record note/reply activity
     await ticketsRepository.createActivity(client, {
       ticket_id: ticketId,
       actor_type: 'platform_user',
@@ -1549,11 +1779,60 @@ async function addClientTicketReply(auth, ticketId, payload) {
       createdFiles.push(...files);
     }
 
-    // 3. Automatic transition: PENDING_CLIENT -> IN_PROGRESS on client reply
+    // 3. Automatic transition: PENDING_CLIENT -> IN_PROGRESS on client reply + Resume SLA timers
     if (ticket.status === 'PENDING_CLIENT') {
       await ticketsRepository.updateTicketStatus(client, ticketId, {
         status: 'IN_PROGRESS',
       });
+
+      if (ticket.sla_paused_at) {
+        const now = new Date();
+        const diffSeconds = Math.max(0, Math.floor((now.getTime() - new Date(ticket.sla_paused_at).getTime()) / 1000));
+        const totalPaused = (Number(ticket.total_paused_seconds) || 0) + diffSeconds;
+        const resumeUpdates = { sla_paused_at: null, total_paused_seconds: totalPaused };
+
+        const policy = await slaService.getPolicy(ticket.priority).catch(() => null);
+        const frtTotalSec = ((policy?.first_response_time_minutes || 60) * 60);
+        const resTotalSec = ((policy?.resolution_time_minutes || 240) * 60);
+        const defaultShift = await shiftsRepository.getDefaultActiveShift().catch(() => null);
+
+        if (ticket.first_response_sla_status === 'PAUSED' && !ticket.first_responded_at && ticket.first_response_due_at) {
+          const remMins = Math.max(1, Math.round((new Date(ticket.first_response_due_at).getTime() - new Date(ticket.sla_paused_at).getTime()) / 60000));
+          const newFrtDue = slaService.addBusinessMinutes(now, remMins, defaultShift);
+          resumeUpdates.first_response_due_at = newFrtDue;
+          const remSec = (newFrtDue.getTime() - now.getTime()) / 1000;
+          if (remSec <= 0) resumeUpdates.first_response_sla_status = 'BREACHED';
+          else if (remSec <= 0.25 * frtTotalSec) resumeUpdates.first_response_sla_status = 'AT_RISK';
+          else resumeUpdates.first_response_sla_status = 'ON_TRACK';
+        }
+
+        if (ticket.resolution_sla_status === 'PAUSED' && ticket.resolution_due_at) {
+          const remMins = Math.max(1, Math.round((new Date(ticket.resolution_due_at).getTime() - new Date(ticket.sla_paused_at).getTime()) / 60000));
+          const newResDue = slaService.addBusinessMinutes(now, remMins, defaultShift);
+          resumeUpdates.resolution_due_at = newResDue;
+          const remSec = (newResDue.getTime() - now.getTime()) / 1000;
+          if (remSec <= 0) resumeUpdates.resolution_sla_status = 'BREACHED';
+          else if (remSec <= 0.25 * resTotalSec) resumeUpdates.resolution_sla_status = 'AT_RISK';
+          else resumeUpdates.resolution_sla_status = 'ON_TRACK';
+        }
+
+        if (ticket.escalation_level === 1 && ticket.manager_response_due_at) {
+          const remMins = Math.max(1, Math.round((new Date(ticket.manager_response_due_at).getTime() - new Date(ticket.sla_paused_at).getTime()) / 60000));
+          resumeUpdates.manager_response_due_at = slaService.addBusinessMinutes(now, remMins, defaultShift);
+        }
+
+        await ticketsRepository.updateTicketSlaState(client, ticketId, resumeUpdates);
+
+        await ticketsRepository.createActivity(client, {
+          ticket_id: ticketId,
+          actor_type: 'client_user',
+          actor_id: actorId,
+          actor_name: actorName,
+          activity_type: 'SLA_TIMER_RESUMED',
+          details: { paused_seconds: diffSeconds, total_paused_seconds: totalPaused },
+        });
+      }
+
       await ticketsRepository.createActivity(client, {
         ticket_id: ticketId,
         actor_type: 'client_user',

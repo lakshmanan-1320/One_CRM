@@ -6,6 +6,7 @@ const departmentMembersRoutes = require('./department-members/departmentMembers.
 const ticketCategoriesRoutes = require('./ticket-categories/ticketCategories.routes');
 const hierarchyRoutes = require('./hierarchy/hierarchy.routes');
 const shiftsRoutes = require('./shifts/shifts.routes');
+const slaRoutes = require('./sla/sla.routes');
 const { platformTicketsRouter } = require('../tickets');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
 const {
@@ -299,5 +300,8 @@ router.put(
 
 // Platform department members (Super Admin only).
 router.use('/departments', departmentMembersRoutes);
+
+// Platform dynamic SLA configuration (Super Admin only).
+router.use('/sla', slaRoutes);
 
 module.exports = router;

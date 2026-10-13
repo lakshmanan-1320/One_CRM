@@ -173,6 +173,7 @@ const PLATFORM_MENU = [
     subItems: [
       { label: 'All Tickets', path: '/platform/tickets' },
       { label: 'Ticket Categories', path: '/platform/ticket-categories' },
+      { label: 'SLA Policies', path: '/platform/sla' },
     ],
   },
   {

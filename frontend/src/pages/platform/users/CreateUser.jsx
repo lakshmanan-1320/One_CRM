@@ -487,29 +487,53 @@ export default function CreateUser() {
                         {activeDept ? (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                             <span style={{ fontWeight: 600, color: '#0f172a' }}>{activeDept.department_name}</span>
-                            {activeDept.is_eligible_for_assignment === false || Number(activeDept.max_workload) === 0 ? (
+                            {activeDept.is_eligible_for_assignment === false || user.role === 'manager' ? (
                               <span
                                 style={{
                                   fontSize: 11,
-                                  padding: '2px 6px',
+                                  padding: '2px 8px',
                                   borderRadius: 4,
-                                  background: '#fff1f2',
-                                  color: '#be123c',
-                                  border: '1px solid #fecdd3',
-                                  fontWeight: 600,
+                                  background: '#f3e8ff',
+                                  color: '#7e22ce',
+                                  border: '1px solid #e9d5ff',
+                                  fontWeight: 700,
                                 }}
-                                title="Excluded from automatic ticket assignment (Supervisor / Ineligible)"
+                                title="Supervisory role — tickets assigned manually or via escalation"
                               >
-                                Ineligible (Cap: {activeDept.max_workload ?? 0})
+                                Supervisor (Manual Only)
                               </span>
                             ) : (
-                              <span style={{ fontSize: 11, padding: '2px 6px', borderRadius: 4, background: '#f1f5f9', color: '#64748b', fontWeight: 600 }}>
-                                Cap: {activeDept.max_workload ?? 5}
+                              <span
+                                style={{
+                                  fontSize: 11,
+                                  padding: '2px 8px',
+                                  borderRadius: 4,
+                                  background: '#ecfdf5',
+                                  color: '#047857',
+                                  border: '1px solid #a7f3d0',
+                                  fontWeight: 700,
+                                }}
+                                title="Active queue participant — receives tickets in automatic Round Robin rotation"
+                              >
+                                Round Robin Active
                               </span>
                             )}
                           </div>
                         ) : (
-                          <span className="muted" style={{ fontSize: 12 }}>Unassigned</span>
+                          <span
+                            style={{
+                              fontSize: 11,
+                              padding: '2px 8px',
+                              borderRadius: 4,
+                              background: '#f1f5f9',
+                              color: '#64748b',
+                              border: '1px solid #e2e8f0',
+                              fontWeight: 600,
+                            }}
+                            title="General platform account without department queue routing"
+                          >
+                            No Department
+                          </span>
                         )}
                       </td>
                       <td>
@@ -785,7 +809,7 @@ export default function CreateUser() {
                   onChange={(event) => setForm({ ...form, department_id: event.target.value })}
                   style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, background: '#ffffff' }}
                 >
-                  <option value="">Unassigned (no ticket routing)</option>
+                  <option value="">None (General Platform Access)</option>
                   {departments.length === 0 && (
                     <option disabled>
                       {isSuperAdmin
@@ -802,18 +826,7 @@ export default function CreateUser() {
               </label>
 
               {form.department_id && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginTop: 14 }}>
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                    Maximum open tickets
-                    <input
-                      type="number"
-                      min="1"
-                      max="100"
-                      value={form.max_workload}
-                      onChange={(event) => setForm({ ...form, max_workload: event.target.value })}
-                      style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5 }}
-                    />
-                  </label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 14, marginTop: 14 }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, marginTop: 24, cursor: 'pointer' }}>
                     <input
                       type="checkbox"
@@ -823,7 +836,12 @@ export default function CreateUser() {
                       }
                       style={{ width: 16, height: 16 }}
                     />
-                    Eligible for automatic ticket assignment
+                    <div>
+                      <div>Include in automatic Round Robin ticket routing</div>
+                      <div style={{ fontSize: 11.5, fontWeight: 400, color: '#64748b', marginTop: 2 }}>
+                        Uncheck for Managers, Supervisors, or staff who only handle manual escalations.
+                      </div>
+                    </div>
                   </label>
                 </div>
               )}

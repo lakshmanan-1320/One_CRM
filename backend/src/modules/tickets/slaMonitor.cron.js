@@ -1,0 +1,298 @@
+/**
+ * backend/src/modules/tickets/slaMonitor.cron.js
+ *
+ * Background Cron Job: Hierarchy-Based SLA Watchdog Monitor.
+ *
+ * Runs periodically (default: every 60s) to evaluate SLA deadlines:
+ *   1. First Response SLA Breaches:
+ *      - Computes manager grace deadline: (first_response_due_at + manager_grace_time_minutes).
+ *      - Escalates ticket to assigned employee's Reporting Manager (Level 1).
+ *      - Sends reliable in-app & live socket notification to the Manager.
+ *      - If no reporting manager is configured, escalates directly to Super Admin Concern Queue.
+ *
+ *   2. Manager Grace Expiration:
+ *      - If manager does not intervene before manager_response_due_at, escalates ticket
+ *        to Super Admin Concern Queue (Level 2).
+ *      - Sends in-app & live socket notification to Super Admins.
+ *
+ *   3. Resolution SLA Breaches:
+ *      - If total resolution deadline passes, marks status BREACHED and escalates directly
+ *        to Super Admin Concern Queue (Level 2).
+ *      - Notifies Super Admins and the Reporting Manager.
+ *
+ *   4. At-Risk Status Updates:
+ *      - Tickets with < 25% remaining time transition to 'AT_RISK'.
+ *
+ * Idempotency & Safety:
+ *   - Atomic conditional SQL updates ensure each escalation and notification triggers strictly ONCE.
+ *   - Honors paused status (skips tickets in 'PENDING_CLIENT' / 'PAUSED').
+ */
+
+const masterDb = require('../../infrastructure/masterDb');
+const ticketsRepository = require('./tickets.repository');
+const slaRepository = require('../platform/sla/sla.repository');
+const slaService = require('../platform/sla/sla.service');
+const shiftsRepository = require('../platform/shifts/shifts.repository');
+const notificationsService = require('../notifications/notifications.service');
+
+let intervalId = null;
+let isProcessing = false;
+
+/**
+ * Executes a single evaluation cycle of all SLA rules.
+ */
+async function processSlaEvaluations() {
+  if (isProcessing) {
+    return; // Prevent overlapping runs
+  }
+
+  isProcessing = true;
+
+  try {
+    // 0. Load active SLA policies into a priority map
+    const policiesList = await slaRepository.findAllPolicies();
+    const policyMap = new Map();
+    for (const p of policiesList) {
+      if (p.is_active) {
+        policyMap.set(p.priority.toLowerCase(), p);
+      }
+    }
+
+    // Helper to get manager grace minutes for a given ticket priority
+    const getManagerGraceMinutes = (priority) => {
+      const p = policyMap.get((priority || 'medium').toLowerCase());
+      return p ? p.manager_grace_time_minutes : 60;
+    };
+
+    // ── 1. EVALUATE FIRST RESPONSE BREACHES (Escalate to Reporting Manager) ──
+    const frtBreaches = await ticketsRepository.findTicketsBreachingFirstResponse();
+    if (frtBreaches.length > 0) {
+      console.log(`[SlaMonitorCron] Found ${frtBreaches.length} ticket(s) breaching First Response SLA.`);
+
+      for (const ticket of frtBreaches) {
+        try {
+          const graceMinutes = getManagerGraceMinutes(ticket.priority);
+
+          // Shift-aware calculation: original SLA breach deadline + configured grace period in working minutes
+          const defaultShift = await shiftsRepository.getDefaultActiveShift().catch(() => null);
+          const managerResponseDueAt = slaService.addBusinessMinutes(
+            ticket.first_response_due_at,
+            graceMinutes,
+            defaultShift
+          );
+
+          // Find active reporting manager via recursive CTE
+          let manager = null;
+          if (ticket.assigned_to) {
+            manager = await ticketsRepository.findActiveReportingManager(masterDb, ticket.assigned_to);
+          }
+
+          if (manager) {
+            // Case A: Reporting Manager exists -> Escalate to Manager (Level 1)
+            const updated = await ticketsRepository.atomicEscalateToManager(masterDb, ticket.ticket_id, {
+              managerId: manager.platform_user_id,
+              managerResponseDueAt,
+            });
+
+            // If atomic update returned a row, this tick won the transition (prevents duplicate alerts)
+            if (updated) {
+              await ticketsRepository.createActivity(masterDb, {
+                ticket_id: ticket.ticket_id,
+                actor_type: 'system',
+                actor_id: null,
+                actor_name: 'SLA Watchdog',
+                activity_type: 'SLA_FIRST_RESPONSE_BREACHED',
+                details: {
+                  first_response_due_at: ticket.first_response_due_at,
+                  escalated_to_manager_id: manager.platform_user_id,
+                  escalated_to_manager_name: manager.platform_user_name,
+                  manager_response_due_at: managerResponseDueAt,
+                  grace_minutes: graceMinutes,
+                },
+              });
+
+              // Dispatch real-time notification to Manager
+              await notificationsService.notifySlaFirstResponseEscalatedToManager({
+                ticket,
+                managerUserId: manager.platform_user_id,
+                assignedUserName: ticket.assigned_user_name,
+                graceMinutes,
+              });
+
+              console.log(
+                `[SlaMonitorCron] ⚠️ Ticket ${ticket.ticket_number} escalated to Manager ${manager.platform_user_name} (Grace: ${graceMinutes}m)`
+              );
+            }
+          } else {
+            // Case B: No Reporting Manager configured -> Escalate directly to Super Admin Concern Queue
+            const updated = await ticketsRepository.atomicEscalateToSuperAdmin(masterDb, ticket.ticket_id, {
+              escalationReason: 'SLA_FIRST_RESPONSE_BREACHED_NO_MANAGER',
+              previousLevel: 0,
+            });
+
+            if (updated) {
+              await ticketsRepository.createActivity(masterDb, {
+                ticket_id: ticket.ticket_id,
+                actor_type: 'system',
+                actor_id: null,
+                actor_name: 'SLA Watchdog',
+                activity_type: 'SLA_FIRST_RESPONSE_BREACHED',
+                details: {
+                  reason: 'NO_ACTIVE_REPORTING_MANAGER',
+                  escalated_to: 'Super Admin Concern Queue',
+                },
+              });
+
+              await notificationsService.notifySlaSuperAdminEscalation({
+                ticket,
+                reason: 'SLA_FIRST_RESPONSE_BREACHED_NO_MANAGER',
+                assignedUserName: ticket.assigned_user_name,
+              });
+
+              console.log(
+                `[SlaMonitorCron] 🚨 Ticket ${ticket.ticket_number} has no manager; escalated directly to Super Admin Concern Queue.`
+              );
+            }
+          }
+        } catch (err) {
+          console.error(`[SlaMonitorCron] Error processing FRT breach for ticket ${ticket.ticket_number}:`, err.message);
+        }
+      }
+    }
+
+    // ── 2. EVALUATE MANAGER GRACE EXPIRATIONS (Level 1 -> Level 2 Concern Queue) ──
+    const graceExpiredTickets = await ticketsRepository.findTicketsWithExpiredManagerGrace();
+    if (graceExpiredTickets.length > 0) {
+      console.log(`[SlaMonitorCron] Found ${graceExpiredTickets.length} ticket(s) with expired Manager Grace.`);
+
+      for (const ticket of graceExpiredTickets) {
+        try {
+          const updated = await ticketsRepository.atomicEscalateToSuperAdmin(masterDb, ticket.ticket_id, {
+            escalationReason: 'SLA_MANAGER_GRACE_EXPIRED',
+            previousLevel: 1,
+          });
+
+          // Strictly one alert
+          if (updated) {
+            await ticketsRepository.createActivity(masterDb, {
+              ticket_id: ticket.ticket_id,
+              actor_type: 'system',
+              actor_id: null,
+              actor_name: 'SLA Watchdog',
+              activity_type: 'SLA_MANAGER_GRACE_EXPIRED',
+              details: {
+                manager_id: ticket.escalated_to_manager_id,
+                manager_name: ticket.manager_user_name,
+                manager_response_due_at: ticket.manager_response_due_at,
+                escalated_to: 'Super Admin Concern Queue',
+              },
+            });
+
+            await notificationsService.notifySlaSuperAdminEscalation({
+              ticket,
+              reason: 'SLA_MANAGER_GRACE_EXPIRED',
+              assignedUserName: ticket.assigned_user_name,
+              managerUserName: ticket.manager_user_name,
+            });
+
+            console.log(
+              `[SlaMonitorCron] 🚨 Ticket ${ticket.ticket_number} manager grace expired; moved to Super Admin Concern Queue.`
+            );
+          }
+        } catch (err) {
+          console.error(`[SlaMonitorCron] Error expiring manager grace for ticket ${ticket.ticket_number}:`, err.message);
+        }
+      }
+    }
+
+    // ── 3. EVALUATE RESOLUTION SLA BREACHES (Direct to Super Admin Concern Queue) ──
+    const resBreaches = await ticketsRepository.findTicketsBreachingResolution();
+    if (resBreaches.length > 0) {
+      console.log(`[SlaMonitorCron] Found ${resBreaches.length} ticket(s) breaching Resolution SLA.`);
+
+      for (const ticket of resBreaches) {
+        try {
+          const updated = await ticketsRepository.atomicMarkResolutionBreached(masterDb, ticket.ticket_id);
+
+          if (updated) {
+            await ticketsRepository.createActivity(masterDb, {
+              ticket_id: ticket.ticket_id,
+              actor_type: 'system',
+              actor_id: null,
+              actor_name: 'SLA Watchdog',
+              activity_type: 'SLA_RESOLUTION_BREACHED',
+              details: {
+                resolution_due_at: ticket.resolution_due_at,
+                escalated_to: 'Super Admin Concern Queue',
+              },
+            });
+
+            // Find manager if assigned agent exists to keep manager informed as well
+            let manager = null;
+            if (ticket.assigned_to) {
+              manager = await ticketsRepository.findActiveReportingManager(masterDb, ticket.assigned_to);
+            }
+
+            await notificationsService.notifySlaSuperAdminEscalation({
+              ticket,
+              reason: 'SLA_RESOLUTION_BREACHED',
+              assignedUserName: ticket.assigned_user_name,
+              managerUserId: manager ? manager.platform_user_id : null,
+              managerUserName: manager ? manager.platform_user_name : null,
+            });
+
+            console.log(
+              `[SlaMonitorCron] 🚨 Ticket ${ticket.ticket_number} Resolution SLA breached; moved to Super Admin Concern Queue.`
+            );
+          }
+        } catch (err) {
+          console.error(`[SlaMonitorCron] Error processing resolution breach for ticket ${ticket.ticket_number}:`, err.message);
+        }
+      }
+    }
+
+    // ── 4. UPDATE AT_RISK STATUSES (< 25% remaining time) ──
+    await ticketsRepository.updateAtRiskSlaStatuses(masterDb);
+  } catch (err) {
+    console.error('[SlaMonitorCron] Error during SLA evaluation cycle:', err.message);
+  } finally {
+    isProcessing = false;
+  }
+}
+
+/**
+ * Starts the periodic SLA watchdog cron worker.
+ *
+ * @param {number} [intervalMs=60000] Default: 60 seconds (1 minute)
+ */
+function startSlaMonitorCron(intervalMs = 60000) {
+  if (intervalId) return;
+
+  console.log(`[SlaMonitorCron] Background worker initialized (interval: ${intervalMs / 1000}s)`);
+
+  // Initial delayed execution (10 seconds after startup)
+  setTimeout(() => {
+    processSlaEvaluations().catch(() => {});
+  }, 10000);
+
+  intervalId = setInterval(() => {
+    processSlaEvaluations().catch(() => {});
+  }, intervalMs);
+}
+
+/**
+ * Stops the periodic SLA watchdog cron worker cleanly during graceful shutdown.
+ */
+function stopSlaMonitorCron() {
+  if (intervalId) {
+    clearInterval(intervalId);
+    intervalId = null;
+    console.log('[SlaMonitorCron] Background worker stopped.');
+  }
+}
+
+module.exports = {
+  startSlaMonitorCron,
+  stopSlaMonitorCron,
+  processSlaEvaluations,
+};

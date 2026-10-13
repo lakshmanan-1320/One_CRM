@@ -142,6 +142,127 @@ async function notifyTicketEscalatedToSuperAdmin({ ticket, reason, dbClient = nu
 }
 
 /**
+ * SLA Event: First Response SLA breached -> Notify Reporting Manager (Sukumar).
+ */
+async function notifySlaFirstResponseEscalatedToManager({
+  ticket,
+  managerUserId,
+  assignedUserName,
+  graceMinutes,
+  dbClient = null,
+}) {
+  if (!managerUserId) return null;
+  const db = dbClient || masterDb;
+
+  const notification = await notificationsRepository.createNotification(db, {
+    recipient_type: 'platform_user',
+    recipient_id: managerUserId,
+    tenant_id: null,
+    ticket_id: ticket.ticket_id,
+    ticket_number: ticket.ticket_number,
+    notification_type: 'SLA_MANAGER_ESCALATION',
+    title: 'SLA Breach: Action Required',
+    message: `Ticket ${ticket.ticket_number} (assigned to ${assignedUserName || 'team member'}) has breached First Response SLA. Grace period: ${graceMinutes} mins.`,
+    metadata: {
+      priority: ticket.priority,
+      subject: ticket.subject,
+      assigned_user_name: assignedUserName,
+      grace_minutes: graceMinutes,
+      escalation_level: 1,
+    },
+  });
+
+  const targetRoom = getPlatformUserRoom(managerUserId);
+  socketEmitter.emitToRoom(targetRoom, NOTIFICATION_NEW, notification);
+
+  return notification;
+}
+
+/**
+ * SLA Event: Ticket escalated to Super Admin Concern Queue
+ * (Manager grace expired, Resolution SLA breached, or First Response breached without manager).
+ */
+async function notifySlaSuperAdminEscalation({
+  ticket,
+  reason,
+  assignedUserName = null,
+  managerUserId = null,
+  managerUserName = null,
+  dbClient = null,
+}) {
+  const db = dbClient || masterDb;
+  const superAdminIds = await notificationsRepository.findActiveSuperAdminIds();
+  if (!superAdminIds || superAdminIds.length === 0) return [];
+
+  const reasonTitles = {
+    SLA_MANAGER_GRACE_EXPIRED: 'SLA Escalation: Manager Grace Expired',
+    SLA_RESOLUTION_BREACHED: 'SLA Escalation: Resolution Breached',
+    SLA_FIRST_RESPONSE_BREACHED_NO_MANAGER: 'SLA Escalation: No Reporting Manager',
+  };
+
+  const reasonMessages = {
+    SLA_MANAGER_GRACE_EXPIRED: `Ticket ${ticket.ticket_number} (assigned to ${assignedUserName || 'agent'}) exceeded manager grace period and is now in Super Admin Concern Queue.`,
+    SLA_RESOLUTION_BREACHED: `Ticket ${ticket.ticket_number} has breached Resolution SLA and is now in Super Admin Concern Queue.`,
+    SLA_FIRST_RESPONSE_BREACHED_NO_MANAGER: `Ticket ${ticket.ticket_number} breached First Response SLA with no reporting manager configured.`,
+  };
+
+  const title = reasonTitles[reason] || 'Ticket Escalated to Concern Queue';
+  const message = reasonMessages[reason] || `${ticket.ticket_number} has escalated: ${reason}.`;
+
+  const items = superAdminIds.map((adminId) => ({
+    recipient_type: 'platform_user',
+    recipient_id: adminId,
+    tenant_id: null,
+    ticket_id: ticket.ticket_id,
+    ticket_number: ticket.ticket_number,
+    notification_type: 'SLA_SUPER_ADMIN_ESCALATION',
+    title,
+    message,
+    metadata: {
+      reason,
+      priority: ticket.priority,
+      subject: ticket.subject,
+      assigned_user_name: assignedUserName,
+      manager_user_name: managerUserName,
+      escalation_level: 2,
+    },
+  }));
+
+  const createdNotifications = await notificationsRepository.createBatchNotifications(db, items);
+
+  if (createdNotifications.length > 0) {
+    socketEmitter.emitToRoom(getSuperAdminRoom(), NOTIFICATION_NEW, createdNotifications[0]);
+  }
+
+  // Also notify manager if Resolution SLA breached so the manager is kept informed
+  if (reason === 'SLA_RESOLUTION_BREACHED' && managerUserId) {
+    try {
+      const managerNotif = await notificationsRepository.createNotification(db, {
+        recipient_type: 'platform_user',
+        recipient_id: managerUserId,
+        tenant_id: null,
+        ticket_id: ticket.ticket_id,
+        ticket_number: ticket.ticket_number,
+        notification_type: 'SLA_RESOLUTION_BREACHED_MANAGER',
+        title: 'SLA Resolution Breached',
+        message: `Ticket ${ticket.ticket_number} (assigned to ${assignedUserName || 'team member'}) has breached Resolution SLA.`,
+        metadata: {
+          priority: ticket.priority,
+          subject: ticket.subject,
+          assigned_user_name: assignedUserName,
+          escalation_level: 2,
+        },
+      });
+      socketEmitter.emitToRoom(getPlatformUserRoom(managerUserId), NOTIFICATION_NEW, managerNotif);
+    } catch (err) {
+      console.error('[notifySlaSuperAdminEscalation] Error notifying manager of resolution breach:', err.message);
+    }
+  }
+
+  return createdNotifications;
+}
+
+/**
  * Event C: Super Admin classifies ticket and auto-assigns to an agent.
  */
 async function notifyTicketClassifiedAndAssigned({ ticket, assignedToUserId, dbClient = null }) {
@@ -397,6 +518,8 @@ module.exports = {
   notifyTicketResolved,
   notifyTicketReopened,
   notifyTicketClosed,
+  notifySlaFirstResponseEscalatedToManager,
+  notifySlaSuperAdminEscalation,
   listUserNotifications,
   getUnreadCount,
   markNotificationAsRead,

@@ -50,6 +50,9 @@ export const ENDPOINTS = {
     SHIFT_DEPARTMENTS: '/platform/shifts/departments',
     SHIFT_DEPARTMENT_MEMBERS: (deptId) => `/platform/shifts/departments/${deptId}/members`,
     SHIFT_ASSIGN_DEPARTMENT: (shiftId) => `/platform/shifts/${shiftId}/assign-department`,
+    SLA_POLICIES: '/platform/sla/policies',
+    SLA_POLICY_DETAIL: (priority) => `/platform/sla/policies/${priority}`,
+    SLA_RESET_DEFAULTS: '/platform/sla/policies/reset-defaults',
   },
   TENANT: {
     TICKETS: '/tenant/tickets',

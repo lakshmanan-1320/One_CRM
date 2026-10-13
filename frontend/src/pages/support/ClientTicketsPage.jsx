@@ -49,6 +49,20 @@ const PRIORITY_BADGES = {
   urgent: { label: 'Urgent', color: '#dc2626', bg: '#fef2f2', border: '#fecaca' },
 };
 
+const CLIENT_ACTIVITY_FORMATS = {
+  TICKET_CREATED: { title: 'Ticket Created', iconColor: '#2563eb', iconBg: '#eff6ff' },
+  TICKET_ASSIGNED: { title: 'Ticket Assigned to Support', iconColor: '#059669', iconBg: '#ecfdf5' },
+  TICKET_REASSIGNED: { title: 'Ticket Assigned to Support', iconColor: '#059669', iconBg: '#ecfdf5' },
+  TICKET_REPLY_SENT: { title: 'Support Reply Sent', iconColor: '#0284c7', iconBg: '#f0f9ff' },
+  TICKET_CLIENT_REPLIED: { title: 'Client Reply Added', iconColor: '#6366f1', iconBg: '#eef2ff' },
+  TICKET_STATUS_CHANGED: { title: 'Ticket Status Updated', iconColor: '#d97706', iconBg: '#fffbeb' },
+  TICKET_RESOLVED: { title: 'Ticket Resolved', iconColor: '#16a34a', iconBg: '#f0fdf4' },
+  TICKET_CLOSED: { title: 'Ticket Closed', iconColor: '#475569', iconBg: '#f1f5f9' },
+  TICKET_REOPENED: { title: 'Ticket Reopened', iconColor: '#ea580c', iconBg: '#fff7ed' },
+  SLA_TIMER_PAUSED: { title: 'Awaiting Client Response', iconColor: '#d97706', iconBg: '#fffbeb' },
+  SLA_TIMER_RESUMED: { title: 'Ticket In Progress', iconColor: '#0284c7', iconBg: '#f0f9ff' },
+};
+
 export default function ClientTicketsPage() {
   const navigate = useNavigate();
   const {
@@ -1103,50 +1117,61 @@ export default function ClientTicketsPage() {
 
                 {/* Activity Timeline */}
                 <div>
-                  <h4 style={{ margin: '0 0 12px', fontSize: '13px', fontWeight: '700', color: '#475569', textTransform: 'uppercase' }}>
+                  <h4 style={{ margin: '0 0 12px', fontSize: '13px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
                     Activity Timeline
                   </h4>
                   {activeTicket?.activities && activeTicket.activities.length > 0 ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                      {activeTicket.activities.map((act) => (
-                        <div
-                          key={act.activity_id}
-                          style={{
-                            display: 'flex',
-                            gap: '12px',
-                            alignItems: 'flex-start',
-                            padding: '10px 14px',
-                            borderRadius: '8px',
-                            background: '#f8fafc',
-                            border: '1px solid #f1f5f9',
-                          }}
-                        >
-                          <div
-                            style={{
-                              width: '28px',
-                              height: '28px',
-                              borderRadius: '50%',
-                              background: '#eff6ff',
-                              color: '#2563eb',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0,
-                            }}
-                          >
-                            <Clock size={15} />
-                          </div>
-                          <div>
-                            <div style={{ fontSize: '13px', fontWeight: '700', color: '#1e293b' }}>
-                              {act.activity_type.replace(/_/g, ' ')}
+                      {activeTicket.activities
+                        .filter((act) => !['TICKET_AUTO_ASSIGNED', 'TICKET_ASSIGNMENT_SKIPPED', 'TICKET_ESCALATED_TO_SUPER_ADMIN', 'TICKET_NOTE_ADDED'].includes(act.activity_type) && !act.activity_type?.startsWith('SLA_FIRST_RESPONSE') && !act.activity_type?.startsWith('SLA_RESOLUTION'))
+                        .map((act) => {
+                          const fmt = CLIENT_ACTIVITY_FORMATS[act.activity_type] || {
+                            title: act.activity_type.replace(/_/g, ' '),
+                            iconColor: '#2563eb',
+                            iconBg: '#eff6ff',
+                          };
+                          const actorDisplay = act.actor_name === 'Round Robin Engine' ? 'Support Operations' : (act.actor_name || 'System');
+
+                          return (
+                            <div
+                              key={act.activity_id}
+                              style={{
+                                display: 'flex',
+                                gap: '12px',
+                                alignItems: 'flex-start',
+                                padding: '10px 14px',
+                                borderRadius: '8px',
+                                background: '#f8fafc',
+                                border: '1px solid #e2e8f0',
+                              }}
+                            >
+                              <div
+                                style={{
+                                  width: '28px',
+                                  height: '28px',
+                                  borderRadius: '50%',
+                                  background: fmt.iconBg,
+                                  color: fmt.iconColor,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <Clock size={15} />
+                              </div>
+                              <div>
+                                <div style={{ fontSize: '13.5px', fontWeight: '700', color: '#0f172a' }}>
+                                  {fmt.title}
+                                </div>
+                                <div style={{ fontSize: '12px', color: '#475569', fontWeight: '500' }}>
+                                  By {actorDisplay} •{' '}
+                                  {act.created_at ? new Date(act.created_at).toLocaleString() : ''}
+                                </div>
+                              </div>
                             </div>
-                            <div style={{ fontSize: '12px', color: '#64748b' }}>
-                              By {act.actor_name || 'System'} •{' '}
-                              {act.created_at ? new Date(act.created_at).toLocaleString() : ''}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
+                          );
+                        })}
                     </div>
                   ) : (
                     <p style={{ margin: 0, fontSize: '12px', color: '#94a3b8' }}>No activity records.</p>

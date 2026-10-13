@@ -365,6 +365,21 @@ async function isUserCurrentlyOnShift(userId, referenceDate = new Date()) {
     }
   }
 
+  // Fallback: If no custom shift schedule is assigned, fall back to default active platform shift
+  if (!assignment) {
+    const defaultShift = await shiftsRepository.getDefaultActiveShift();
+    if (defaultShift) {
+      assignment = {
+        ...defaultShift,
+        platform_user_id: userId,
+        platform_user_name: "Platform Member",
+        platform_user_email: "",
+        effective_from: null,
+        effective_to: null,
+      };
+    }
+  }
+
   if (!assignment) {
     return {
       on_duty: false,
