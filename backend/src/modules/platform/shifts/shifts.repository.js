@@ -760,6 +760,36 @@ async function getRosterData({ departmentId, shiftId, search } = {}) {
   }));
 }
 
+
+/**
+ * Get default active platform shift (fallback for employees without custom shift schedule).
+ */
+async function getDefaultActiveShift() {
+  const query = `
+    SELECT 
+      shift_id,
+      shift_name,
+      shift_code,
+      start_time,
+      end_time,
+      timezone,
+      working_days,
+      is_active,
+      is_active AS shift_is_active
+    FROM platform_shifts
+    WHERE is_active = true
+    ORDER BY created_at DESC
+    LIMIT 1
+  `;
+  const { rows } = await masterDb.query(query);
+  if (!rows[0]) return null;
+  const r = rows[0];
+  return {
+    ...r,
+    working_days: Array.isArray(r.working_days) ? r.working_days : (typeof r.working_days === 'string' ? JSON.parse(r.working_days) : []),
+  };
+}
+
 module.exports = {
   listShifts,
   findShiftById,
@@ -777,6 +807,7 @@ module.exports = {
   updateUserShift,
   deleteUserShift,
   getUserActiveShiftAssignment,
+  getDefaultActiveShift,
   getAllActiveShiftAssignmentsOnDate,
   listDepartmentsForShiftAssignment,
   listDepartmentMembersForShift,

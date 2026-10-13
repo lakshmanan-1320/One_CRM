@@ -36,6 +36,7 @@ INSERT INTO platform_navigation_submenus(menu_key, submenu_key, submenu_label, s
   ('hierarchy', 'hierarchy_tree', 'Hierarchy Tree', '/platform/hierarchy', 10),
   ('ticket_management', 'all_tickets', 'All Tickets', '/platform/tickets', 10),
   ('ticket_management', 'ticket_categories', 'Ticket Categories', '/platform/ticket-categories', 20),
+  ('ticket_management', 'sla_policies', 'SLA Policies', '/platform/sla', 30),
   ('subscription', 'all_subscriptions', 'All Subscriptions', '/platform/subscriptions', 10),
   ('subscription', 'create_subscription', 'Create Subscription', '/platform/subscriptions/create', 20),
   ('subscription', 'payments_billing', 'Payments & Billing', '/platform/subscriptions/billing', 30),

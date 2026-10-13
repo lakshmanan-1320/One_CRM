@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { Loader2, LifeBuoy, Layers, Eye } from 'lucide-react';
-import { STATUS_BADGES, PRIORITY_BADGES } from './TicketStatusBadge';
+import { STATUS_BADGES, PRIORITY_BADGES, TicketSlaBadge } from './TicketStatusBadge';
 
 export default function TicketTable({
   isLoading,
@@ -74,6 +74,7 @@ export default function TicketTable({
                 <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569' }}>Department</th>
                 <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569' }}>Priority</th>
                 <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569' }}>Status</th>
+                <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569' }}>SLA</th>
                 <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569' }}>Assigned To</th>
                 <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569' }}>Created</th>
                 <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569', textAlign: 'right' }}>Actions</th>
@@ -261,6 +262,11 @@ export default function TicketTable({
                       )}
                     </td>
 
+                    {/* SLA Status */}
+                    <td style={{ padding: '14px 16px' }}>
+                      <TicketSlaBadge ticket={t} />
+                    </td>
+
                     {/* Assigned To */}
                     <td style={{ padding: '14px 16px' }}>
                       {t.assigned_to_name ? (
@@ -317,11 +323,7 @@ export default function TicketTable({
                           }}
                         >
                           <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#ef4444' }} />
-                          {t.escalation_reason === 'ALL_AGENTS_AT_MAX_WORKLOAD'
-                            ? 'Concern: Capacity Full'
-                            : t.escalation_reason === 'NO_ON_DUTY_MEMBER'
-                            ? 'Concern: Off Duty'
-                            : 'Concern: No Staff'}
+                          {t.escalation_reason === 'NO_ON_DUTY_MEMBER' ? 'Concern: Off Duty' : 'Concern: Unstaffed'}
                         </span>
                       ) : (
                         <span

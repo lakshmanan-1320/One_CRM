@@ -38,17 +38,10 @@ export default function TicketAssignModal({
     selectedMember && (selectedMember.role === 'manager' || selectedMember.department_role === 'manager')
   );
   // Managers are exempt from frontline capacity thresholds for intentional manual escalations
-  const isSelectedMemberAtCapacity = Boolean(
-    selectedMember && !isSelectedMemberManager && selectedMember.current_workload >= selectedMember.max_workload
-  );
   const isSelectedMemberOffDuty = Boolean(
     selectedMember && !selectedMember.is_on_duty
   );
-  const requiresOverride = isSelectedMemberAtCapacity || isSelectedMemberOffDuty;
-  const isConfirmDisabled =
-    !selectedAssigneeId ||
-    isAssigning ||
-    (requiresOverride && !overrideCapacity);
+  const isConfirmDisabled = !selectedAssigneeId || isAssigning;
 
   return (
     <div
@@ -176,7 +169,6 @@ export default function TicketAssignModal({
                 const isSelected = selectedAssigneeId === member.platform_user_id;
                 const isManager = member.role === 'manager' || member.department_role === 'manager';
                 const isAccountActive = member.is_active && member.user_status === 'active';
-                const isAtCapacity = !isManager && member.current_workload >= member.max_workload;
                 // Managers and active department members can be manually assigned for escalations
                 const isAssignable = isAccountActive;
                 const isCurrent = activeTicket?.assigned_to === member.platform_user_id;
@@ -188,9 +180,6 @@ export default function TicketAssignModal({
                     onClick={() => {
                       if (isAssignable) {
                         setSelectedAssigneeId(member.platform_user_id);
-                        if (!isAtCapacity) {
-                          setOverrideCapacity(false);
-                        }
                       }
                     }}
                     style={{
@@ -201,8 +190,6 @@ export default function TicketAssignModal({
                       borderRadius: '10px',
                       border: isSelected
                         ? '2px solid #2563eb'
-                        : isAtCapacity
-                        ? '1px solid #fed7aa'
                         : isManager
                         ? '1px solid #e9d5ff'
                         : '1px solid #e2e8f0',
@@ -226,7 +213,6 @@ export default function TicketAssignModal({
                         disabled={!isAssignable}
                         onChange={() => {
                           setSelectedAssigneeId(member.platform_user_id);
-                          if (!isAtCapacity) setOverrideCapacity(false);
                         }}
                         style={{ cursor: isAssignable ? 'pointer' : 'not-allowed' }}
                       />
@@ -323,142 +309,19 @@ export default function TicketAssignModal({
                       </div>
                     </div>
 
-                    {/* Capacity Pill & Workload Indicator */}
+                    {/* Workload Indicator */}
                     <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                      {isManager ? (
-                        <div style={{ fontSize: '12px', fontWeight: '700', color: '#7c3aed' }}>
-                          {member.current_workload} active {member.current_workload === 1 ? 'ticket' : 'tickets'}
-                        </div>
-                      ) : (
-                        <>
-                          <div style={{ fontSize: '12px', fontWeight: '700', color: isAtCapacity ? '#c2410c' : '#15803d' }}>
-                            {member.current_workload} / {member.max_workload} active
-                          </div>
-                          <div>
-                            {!member.is_eligible_for_assignment ? (
-                              <span style={{ fontSize: '11px', color: '#94a3b8', fontStyle: 'italic' }}>
-                                Ineligible
-                              </span>
-                            ) : isAtCapacity ? (
-                              <span
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  padding: '1px 6px',
-                                  borderRadius: '4px',
-                                  fontSize: '10px',
-                                  fontWeight: '700',
-                                  background: '#ffedd5',
-                                  color: '#c2410c',
-                                  border: '1px solid #fed7aa',
-                                }}
-                              >
-                                Full Capacity
-                              </span>
-                            ) : (
-                              <span
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  padding: '1px 6px',
-                                  borderRadius: '4px',
-                                  fontSize: '10px',
-                                  fontWeight: '700',
-                                  background: '#dcfce7',
-                                  color: '#15803d',
-                                  border: '1px solid #bbf7d0',
-                                }}
-                              >
-                                {member.available_capacity} free slot{member.available_capacity > 1 ? 's' : ''}
-                              </span>
-                            )}
-                          </div>
-                        </>
-                      )}
+                      <div style={{ fontSize: '13px', fontWeight: '800', color: isManager ? '#7c3aed' : '#0f172a' }}>
+                        {member.current_workload} active {member.current_workload === 1 ? 'ticket' : 'tickets'}
+                      </div>
+                      <div style={{ fontSize: '11px', color: member.is_on_duty ? '#047857' : '#94a3b8', marginTop: '2px', fontWeight: '600' }}>
+                        {member.is_on_duty ? '● On Shift' : '○ Outside Shift'}
+                      </div>
                     </div>
                   </div>
                 );
               })}
             </div>
-
-            {/* Admin Override Section if selected member is at capacity or off-duty */}
-            {selectedMember && requiresOverride && (
-              <div
-                style={{
-                  background: '#fff7ed',
-                  border: '1px solid #fed7aa',
-                  borderRadius: '10px',
-                  padding: '14px 16px',
-                  marginBottom: '18px',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                  <AlertTriangle size={18} color="#ea580c" />
-                  <span style={{ fontSize: '13px', fontWeight: '700', color: '#9a3412' }}>
-                    {isSelectedMemberAtCapacity && isSelectedMemberOffDuty
-                      ? `Capacity Limit Reached (${selectedMember.current_workload}/${selectedMember.max_workload}) & Agent is OFF DUTY`
-                      : isSelectedMemberAtCapacity
-                      ? `Capacity Limit Reached (${selectedMember.current_workload} / ${selectedMember.max_workload})`
-                      : 'Agent is Currently OFF DUTY (Outside Shift Hours)'}
-                  </span>
-                </div>
-                <p style={{ margin: '0 0 10px', fontSize: '12px', color: '#9a3412', lineHeight: 1.5 }}>
-                  {isSelectedMemberAtCapacity && isSelectedMemberOffDuty
-                    ? `${selectedMember.name} has reached maximum ticket capacity and is currently outside scheduled working hours. Check the box below to assign anyway.`
-                    : isSelectedMemberAtCapacity
-                    ? `${selectedMember.name} is currently handling ${selectedMember.current_workload} active tickets (limit: ${selectedMember.max_workload}). Check the box below to assign anyway.`
-                    : `${selectedMember.name} is currently outside scheduled shift hours. Check the box below to assign anyway.`}
-                </p>
-
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    cursor: 'pointer',
-                    fontSize: '13px',
-                    fontWeight: '700',
-                    color: '#7c2d12',
-                    marginBottom: '10px',
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    id="checkbox-override-capacity"
-                    checked={overrideCapacity}
-                    onChange={(e) => setOverrideCapacity(e.target.checked)}
-                  />
-                  <span>
-                    {isSelectedMemberAtCapacity && isSelectedMemberOffDuty
-                      ? 'Assign beyond capacity limits and outside shift hours'
-                      : isSelectedMemberAtCapacity
-                      ? 'Assign beyond maximum capacity limit'
-                      : 'Assign outside scheduled shift hours'}
-                  </span>
-                </label>
-
-                {overrideCapacity && (
-                  <div>
-                    <input
-                      type="text"
-                      id="input-override-reason"
-                      placeholder="Reason for override (e.g. urgent escalation, VIP client)..."
-                      value={overrideReason}
-                      onChange={(e) => setOverrideReason(e.target.value)}
-                      style={{
-                        width: '100%',
-                        padding: '8px 12px',
-                        borderRadius: '6px',
-                        border: '1px solid #fdba74',
-                        fontSize: '12px',
-                        outline: 'none',
-                        background: '#ffffff',
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
 
             {/* Footer Buttons */}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>

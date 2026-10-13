@@ -29,6 +29,7 @@ import ReportsPage from '../pages/ReportsPage';
 import DepartmentManagement from '../pages/platform/departments/DepartmentManagement';
 import ShiftManagement from '../pages/platform/shifts/ShiftManagement';
 import TicketCategoryManagement from '../pages/platform/ticket-categories/TicketCategoryManagement';
+import SlaPoliciesPage from '../pages/platform/sla/SlaPoliciesPage';
 import SuperAdminTicketsPage from '../pages/platform/tickets/SuperAdminTicketsPage';
 import ClientTicketsPage from '../pages/support/ClientTicketsPage';
 import CreateTicketPage from '../pages/support/CreateTicketPage';
@@ -90,6 +91,7 @@ export function AppRoutes() {
           {/* Platform — Ticket Management */}
           <Route path="/platform/tickets" element={<SuperAdminTicketsPage />} />
           <Route path="/platform/ticket-categories" element={<TicketCategoryManagement />} />
+          <Route path="/platform/sla" element={<SlaPoliciesPage />} />
 
           {/* Client Admin — Support Tickets */}
           <Route path="/support/tickets" element={<ClientTicketsPage />} />

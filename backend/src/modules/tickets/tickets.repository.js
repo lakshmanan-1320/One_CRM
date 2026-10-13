@@ -80,6 +80,10 @@ async function createTicket(dbClient, ticketData) {
     priority,
     status = 'OPEN',
     needs_triage = false,
+    first_response_due_at = null,
+    resolution_due_at = null,
+    first_response_sla_status = 'ON_TRACK',
+    resolution_sla_status = 'ON_TRACK',
   } = ticketData;
 
   const res = await dbClient.query(
@@ -95,8 +99,12 @@ async function createTicket(dbClient, ticketData) {
        description,
        priority,
        status,
-       needs_triage
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+       needs_triage,
+       first_response_due_at,
+       resolution_due_at,
+       first_response_sla_status,
+       resolution_sla_status
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
      RETURNING
        ticket_id,
        ticket_number,
@@ -112,6 +120,10 @@ async function createTicket(dbClient, ticketData) {
        priority,
        status,
        needs_triage,
+       first_response_due_at,
+       resolution_due_at,
+       first_response_sla_status,
+       resolution_sla_status,
        assigned_to,
        created_at,
        updated_at`,
@@ -128,6 +140,10 @@ async function createTicket(dbClient, ticketData) {
       priority,
       status,
       Boolean(needs_triage),
+      first_response_due_at,
+      resolution_due_at,
+      first_response_sla_status,
+      resolution_sla_status,
     ]
   );
 
@@ -252,6 +268,19 @@ async function findTicketById(ticketId, tenantId = null) {
        t.closed_at,
        t.resolution_notes,
        t.resolution_notes AS resolution_summary,
+       t.first_response_due_at,
+       t.first_responded_at,
+       t.first_response_sla_status,
+       t.resolution_due_at,
+       t.resolution_sla_status,
+       t.escalation_level,
+       t.escalated_to_manager_id,
+       mgr.platform_user_name AS escalated_to_manager_name,
+       t.manager_escalated_at,
+       t.manager_response_due_at,
+       t.super_admin_escalated_at,
+       t.sla_paused_at,
+       t.total_paused_seconds,
        t.created_at,
        t.updated_at
      FROM platform_tickets t
@@ -260,6 +289,7 @@ async function findTicketById(ticketId, tenantId = null) {
      LEFT JOIN platform_ticket_categories cat ON cat.category_id = t.category_id
      LEFT JOIN platform_ticket_categories sub ON sub.category_id = t.sub_category_id
      LEFT JOIN platform_users u ON u.platform_user_id = t.assigned_to
+     LEFT JOIN platform_users mgr ON mgr.platform_user_id = t.escalated_to_manager_id
      LEFT JOIN platform_department_members pdm ON pdm.platform_user_id = t.assigned_to AND pdm.department_id = t.department_id
      WHERE t.ticket_id = $1 ${tenantFilter}`,
     params
@@ -273,7 +303,7 @@ async function findTicketById(ticketId, tenantId = null) {
     `SELECT activity_id, ticket_id, actor_type, actor_id, actor_name, activity_type, details, created_at
      FROM platform_ticket_activities
      WHERE ticket_id = $1
-     ORDER BY created_at ASC`,
+     ORDER BY created_at ASC, activity_id ASC`,
     [ticketId]
   );
   ticket.activities = actRes.rows;
@@ -423,7 +453,9 @@ async function findPlatformTickets(options = {}) {
 
   // Handle Tab-based filtering: all | needs_review | unassigned | assigned | concern_queue
   if (tab === 'concern_queue') {
-    conditions.push(`t.escalation_reason IS NOT NULL AND t.assigned_to IS NULL`);
+    conditions.push(`(t.escalation_level >= 2 OR t.escalation_reason IS NOT NULL)`);
+  } else if (tab === 'manager_escalated') {
+    conditions.push(`t.escalation_level = 1`);
   } else if (tab === 'needs_review' || (needs_triage !== undefined && String(needs_triage).toLowerCase() === 'true')) {
     conditions.push(`t.needs_triage = true`);
   } else if (tab === 'unassigned' || assigned === 'unassigned') {
@@ -475,6 +507,20 @@ async function findPlatformTickets(options = {}) {
       t.needs_triage,
       t.assigned_to,
       u.platform_user_name AS assigned_to_name,
+      t.first_response_due_at,
+      t.first_responded_at,
+      t.first_response_sla_status,
+      t.resolution_due_at,
+      t.resolution_sla_status,
+      t.escalation_level,
+      t.escalated_to_manager_id,
+      mgr.platform_user_name AS escalated_to_manager_name,
+      t.manager_escalated_at,
+      t.manager_response_due_at,
+      t.super_admin_escalated_at,
+      t.sla_paused_at,
+      t.total_paused_seconds,
+      t.escalation_reason,
       t.created_at,
       t.updated_at
     FROM platform_tickets t
@@ -483,6 +529,7 @@ async function findPlatformTickets(options = {}) {
     LEFT JOIN platform_ticket_categories cat ON cat.category_id = t.category_id
     LEFT JOIN platform_ticket_categories sub ON sub.category_id = t.sub_category_id
     LEFT JOIN platform_users u ON u.platform_user_id = t.assigned_to
+    LEFT JOIN platform_users mgr ON mgr.platform_user_id = t.escalated_to_manager_id
     ${whereClause}
     ORDER BY t.created_at DESC
     LIMIT $${pIdx++} OFFSET $${pIdx++}
@@ -501,7 +548,16 @@ async function findPlatformTickets(options = {}) {
  * Updates a ticket with classified Category, Sub-Category, Department, and Priority.
  * Resets needs_triage to false atomically.
  */
-async function updateTicketClassification(dbClient, ticketId, { department_id, category_id, sub_category_id, priority }) {
+async function updateTicketClassification(dbClient, ticketId, {
+  department_id,
+  category_id,
+  sub_category_id,
+  priority,
+  first_response_due_at = null,
+  resolution_due_at = null,
+  first_response_sla_status = null,
+  resolution_sla_status = null,
+}) {
   const res = await dbClient.query(
     `UPDATE platform_tickets
      SET
@@ -510,6 +566,10 @@ async function updateTicketClassification(dbClient, ticketId, { department_id, c
        sub_category_id = $3,
        priority = $4,
        needs_triage = false,
+       first_response_due_at = COALESCE($6, first_response_due_at),
+       resolution_due_at = COALESCE($7, resolution_due_at),
+       first_response_sla_status = COALESCE($8, first_response_sla_status),
+       resolution_sla_status = COALESCE($9, resolution_sla_status),
        updated_at = NOW()
      WHERE ticket_id = $5
      RETURNING
@@ -522,8 +582,22 @@ async function updateTicketClassification(dbClient, ticketId, { department_id, c
        priority,
        status,
        needs_triage,
+       first_response_due_at,
+       resolution_due_at,
+       first_response_sla_status,
+       resolution_sla_status,
        updated_at`,
-    [department_id, category_id, sub_category_id, priority, ticketId]
+    [
+      department_id,
+      category_id,
+      sub_category_id,
+      priority,
+      ticketId,
+      first_response_due_at,
+      resolution_due_at,
+      first_response_sla_status,
+      resolution_sla_status,
+    ]
   );
 
   return res.rows[0];
@@ -690,7 +764,7 @@ async function getMemberWorkloadUnderLock(dbClient, departmentId, platformUserId
     max_workload: maxWorkload,
     live_workload: liveWorkload,
     available_capacity: Math.max(0, maxWorkload - liveWorkload),
-    has_capacity: liveWorkload < maxWorkload,
+    has_capacity: true,
   };
 }
 
@@ -837,8 +911,7 @@ async function getDepartmentMembersForAssignmentRing(dbClientOrPool, departmentI
      WHERE m.department_id = $1
        AND m.is_active = true
        AND m.is_eligible_for_assignment = true
-       AND m.max_workload > 0
-       AND u.platform_user_status = 'active'
+              AND u.platform_user_status = 'active'
      ORDER BY m.created_at ASC, m.department_member_id ASC`,
     [departmentId]
   );
@@ -918,8 +991,7 @@ async function recheckMemberWorkloadUnderLock(dbClient, departmentId, platformUs
     is_available:
       Boolean(member.is_active) &&
       Boolean(member.is_eligible_for_assignment) &&
-      member.platform_user_status === 'active' &&
-      liveWorkload < maxWorkload,
+      member.platform_user_status === 'active',
   };
 }
 
@@ -961,6 +1033,114 @@ async function findAttachmentById(attachmentId) {
     [attachmentId]
   );
   return res.rows[0] || null;
+}
+
+/**
+ * Safely looks up the active reporting manager for an employee using a cycle-proof recursive CTE.
+ * Prevents circular reporting loops and caps depth to 5.
+ *
+ * @param {object|null} dbClient
+ * @param {string} employeeUserId
+ * @returns {Promise<object|null>}
+ */
+async function findActiveReportingManager(dbClient, employeeUserId) {
+  if (!employeeUserId) return null;
+  const client = dbClient || masterDb;
+
+  const query = `
+    WITH RECURSIVE hierarchy AS (
+      SELECT 
+        u.platform_user_id,
+        u.reports_to_id,
+        u.platform_user_name,
+        u.platform_user_email,
+        u.role,
+        u.platform_user_status,
+        1 AS depth,
+        ARRAY[u.platform_user_id] AS path
+      FROM platform_users u
+      WHERE u.platform_user_id = $1
+
+      UNION ALL
+
+      SELECT 
+        m.platform_user_id,
+        m.reports_to_id,
+        m.platform_user_name,
+        m.platform_user_email,
+        m.role,
+        m.platform_user_status,
+        h.depth + 1,
+        h.path || m.platform_user_id
+      FROM platform_users m
+      JOIN hierarchy h ON m.platform_user_id = h.reports_to_id
+      WHERE NOT (m.platform_user_id = ANY(h.path))
+        AND h.depth <= 5
+    )
+    SELECT platform_user_id, platform_user_name, platform_user_email, role, platform_user_status
+    FROM hierarchy
+    WHERE depth > 1 AND platform_user_status = 'active'
+    ORDER BY depth ASC
+    LIMIT 1;
+  `;
+
+  const res = await client.query(query, [employeeUserId]);
+  return res.rows[0] || null;
+}
+
+/**
+ * Atomically updates SLA dates, statuses, pause tracking, and escalation levels for a ticket.
+ *
+ * @param {object} dbClient
+ * @param {string} ticketId
+ * @param {object} updates
+ * @returns {Promise<object>}
+ */
+async function updateTicketSlaState(dbClient, ticketId, updates = {}) {
+  const allowedCols = [
+    'first_responded_at',
+    'first_response_due_at',
+    'first_response_sla_status',
+    'resolution_due_at',
+    'resolution_sla_status',
+    'escalation_level',
+    'escalated_to_manager_id',
+    'manager_escalated_at',
+    'manager_response_due_at',
+    'super_admin_escalated_at',
+    'sla_paused_at',
+    'total_paused_seconds',
+    'escalation_reason',
+    'status',
+  ];
+
+  const setClauses = [];
+  const values = [];
+  let pIdx = 1;
+
+  for (const col of allowedCols) {
+    if (updates[col] !== undefined) {
+      setClauses.push(`${col} = $${pIdx++}`);
+      values.push(updates[col]);
+    }
+  }
+
+  if (setClauses.length === 0) {
+    return null;
+  }
+
+  setClauses.push(`updated_at = NOW()`);
+  values.push(ticketId);
+
+  const query = `
+    UPDATE platform_tickets
+    SET ${setClauses.join(', ')}
+    WHERE ticket_id = $${pIdx}
+    RETURNING *
+  `;
+
+  const res = await dbClient.query(query, values);
+  return res.rows[0];
 }
 
 /**
@@ -1060,6 +1240,216 @@ async function findTicketMessages(ticketId, includeInternal = true) {
   return res.rows;
 }
 
+/**
+ * Finds all active tickets that have breached First Response SLA and have not yet been escalated to a manager.
+ * Respects pauses (excludes PAUSED) and ignores resolved/closed tickets.
+ */
+async function findTicketsBreachingFirstResponse(dbClient = null) {
+  const db = dbClient || masterDb;
+  const res = await db.query(
+    `SELECT 
+       t.ticket_id,
+       t.ticket_number,
+       t.subject,
+       t.priority,
+       t.status,
+       t.assigned_to,
+       t.department_id,
+       t.first_response_due_at,
+       t.first_response_sla_status,
+       t.escalation_level,
+       t.manager_escalated_at,
+       u.platform_user_name AS assigned_user_name,
+       u.reports_to_id
+     FROM platform_tickets t
+     LEFT JOIN platform_users u ON t.assigned_to = u.platform_user_id
+     WHERE t.status NOT IN ('RESOLVED', 'CLOSED', 'PENDING_CLIENT')
+       AND t.first_response_sla_status NOT IN ('FULFILLED', 'PAUSED')
+       AND t.first_responded_at IS NULL
+       AND t.first_response_due_at IS NOT NULL
+       AND t.first_response_due_at <= NOW()
+       AND t.escalation_level = 0
+       AND t.manager_escalated_at IS NULL
+     ORDER BY t.first_response_due_at ASC
+     LIMIT 50`
+  );
+  return res.rows;
+}
+
+/**
+ * Finds all active tickets currently in Level 1 Manager Escalation whose manager grace period has expired.
+ */
+async function findTicketsWithExpiredManagerGrace(dbClient = null) {
+  const db = dbClient || masterDb;
+  const res = await db.query(
+    `SELECT 
+       t.ticket_id,
+       t.ticket_number,
+       t.subject,
+       t.priority,
+       t.status,
+       t.assigned_to,
+       t.department_id,
+       t.escalation_level,
+       t.escalated_to_manager_id,
+       t.manager_escalated_at,
+       t.manager_response_due_at,
+       t.super_admin_escalated_at,
+       u.platform_user_name AS assigned_user_name,
+       m.platform_user_name AS manager_user_name
+     FROM platform_tickets t
+     LEFT JOIN platform_users u ON t.assigned_to = u.platform_user_id
+     LEFT JOIN platform_users m ON t.escalated_to_manager_id = m.platform_user_id
+     WHERE t.status NOT IN ('RESOLVED', 'CLOSED', 'PENDING_CLIENT')
+       AND t.escalation_level = 1
+       AND t.first_responded_at IS NULL
+       AND t.manager_response_due_at IS NOT NULL
+       AND t.manager_response_due_at <= NOW()
+       AND t.super_admin_escalated_at IS NULL
+     ORDER BY t.manager_response_due_at ASC
+     LIMIT 50`
+  );
+  return res.rows;
+}
+
+/**
+ * Finds all active tickets that have breached Resolution SLA and have not yet been marked as BREACHED.
+ */
+async function findTicketsBreachingResolution(dbClient = null) {
+  const db = dbClient || masterDb;
+  const res = await db.query(
+    `SELECT 
+       t.ticket_id,
+       t.ticket_number,
+       t.subject,
+       t.priority,
+       t.status,
+       t.assigned_to,
+       t.department_id,
+       t.resolution_due_at,
+       t.resolution_sla_status,
+       t.escalation_level,
+       t.super_admin_escalated_at,
+       u.platform_user_name AS assigned_user_name,
+       u.reports_to_id
+     FROM platform_tickets t
+     LEFT JOIN platform_users u ON t.assigned_to = u.platform_user_id
+     WHERE t.status NOT IN ('RESOLVED', 'CLOSED', 'PENDING_CLIENT')
+       AND t.resolution_due_at IS NOT NULL
+       AND t.resolution_due_at <= NOW()
+       AND t.resolution_sla_status NOT IN ('BREACHED', 'FULFILLED', 'PAUSED')
+     ORDER BY t.resolution_due_at ASC
+     LIMIT 50`
+  );
+  return res.rows;
+}
+
+/**
+ * Atomically marks First Response breached and escalates ticket to manager (Level 1).
+ * Safe against concurrent ticks (ensures manager_escalated_at was NULL).
+ */
+async function atomicEscalateToManager(dbClient, ticketId, { managerId, managerResponseDueAt }) {
+  const res = await dbClient.query(
+    `UPDATE platform_tickets
+     SET
+       first_response_sla_status = 'BREACHED',
+       escalation_level = 1,
+       escalated_to_manager_id = $1,
+       manager_escalated_at = NOW(),
+       manager_response_due_at = $2,
+       escalation_reason = 'SLA_FIRST_RESPONSE_BREACHED',
+       updated_at = NOW()
+     WHERE ticket_id = $3
+       AND escalation_level = 0
+       AND manager_escalated_at IS NULL
+     RETURNING *`,
+    [managerId, managerResponseDueAt, ticketId]
+  );
+  return res.rows[0] || null;
+}
+
+/**
+ * Atomically escalates ticket to Super Admin Concern Queue (Level 2).
+ * Safe against concurrent ticks (ensures super_admin_escalated_at was NULL).
+ */
+async function atomicEscalateToSuperAdmin(dbClient, ticketId, { escalationReason, previousLevel = null }) {
+  let whereExtra = '';
+  const params = [escalationReason, ticketId];
+
+  if (previousLevel !== null) {
+    whereExtra = `AND escalation_level = $3`;
+    params.push(previousLevel);
+  }
+
+  const res = await dbClient.query(
+    `UPDATE platform_tickets
+     SET
+       escalation_level = 2,
+       super_admin_escalated_at = NOW(),
+       escalation_reason = $1,
+       updated_at = NOW()
+     WHERE ticket_id = $2
+       AND super_admin_escalated_at IS NULL
+       ${whereExtra}
+     RETURNING *`,
+    params
+  );
+  return res.rows[0] || null;
+}
+
+/**
+ * Atomically marks ticket resolution SLA as BREACHED and escalates to Level 2 (Super Admin).
+ */
+async function atomicMarkResolutionBreached(dbClient, ticketId) {
+  const res = await dbClient.query(
+    `UPDATE platform_tickets
+     SET
+       resolution_sla_status = 'BREACHED',
+       escalation_level = 2,
+       super_admin_escalated_at = COALESCE(super_admin_escalated_at, NOW()),
+       escalation_reason = 'SLA_RESOLUTION_BREACHED',
+       updated_at = NOW()
+     WHERE ticket_id = $1
+       AND resolution_sla_status NOT IN ('BREACHED', 'FULFILLED')
+     RETURNING *`,
+    [ticketId]
+  );
+  return res.rows[0] || null;
+}
+
+/**
+ * Sets AT_RISK status for active tickets whose deadlines have < 25% remaining time.
+ */
+async function updateAtRiskSlaStatuses(dbClient = null) {
+  const db = dbClient || masterDb;
+  // First Response at risk
+  await db.query(
+    `UPDATE platform_tickets t
+     SET first_response_sla_status = 'AT_RISK', updated_at = NOW()
+     FROM platform_sla_policies p
+     WHERE LOWER(t.priority) = LOWER(p.priority)
+       AND t.status NOT IN ('RESOLVED', 'CLOSED', 'PENDING_CLIENT')
+       AND t.first_responded_at IS NULL
+       AND t.first_response_sla_status = 'ON_TRACK'
+       AND t.first_response_due_at IS NOT NULL
+       AND t.first_response_due_at > NOW()
+       AND (EXTRACT(EPOCH FROM (t.first_response_due_at - NOW())) <= (p.first_response_time_minutes * 60 * 0.25))`
+  );
+
+  // Resolution at risk
+  await db.query(
+    `UPDATE platform_tickets t
+     SET resolution_sla_status = 'AT_RISK', updated_at = NOW()
+     FROM platform_sla_policies p
+     WHERE LOWER(t.priority) = LOWER(p.priority)
+       AND t.status NOT IN ('RESOLVED', 'CLOSED', 'PENDING_CLIENT')
+       AND t.resolution_sla_status = 'ON_TRACK'
+       AND t.resolution_due_at IS NOT NULL
+       AND t.resolution_due_at > NOW()
+       AND (EXTRACT(EPOCH FROM (t.resolution_due_at - NOW())) <= (p.resolution_time_minutes * 60 * 0.25))`
+  );
+}
+
 module.exports = {
   findActiveClassification,
   createTicket,
@@ -1083,5 +1473,14 @@ module.exports = {
   recheckMemberWorkloadUnderLock,
   escalateTicketToSuperAdmin,
   lockTicketForAssignment,
+  findActiveReportingManager,
+  updateTicketSlaState,
+  findTicketsBreachingFirstResponse,
+  findTicketsWithExpiredManagerGrace,
+  findTicketsBreachingResolution,
+  atomicEscalateToManager,
+  atomicEscalateToSuperAdmin,
+  atomicMarkResolutionBreached,
+  updateAtRiskSlaStatuses,
 };
 

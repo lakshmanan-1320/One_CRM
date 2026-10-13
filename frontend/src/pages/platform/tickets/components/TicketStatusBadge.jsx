@@ -72,4 +72,83 @@ export function TicketPriorityBadge({ priority, style = {} }) {
   );
 }
 
+export function TicketSlaBadge({ ticket, style = {} }) {
+  if (!ticket) return null;
+
+  let label = 'On Track';
+  let color = '#15803d';
+  let bg = '#f0fdf4';
+  let border = '#bbf7d0';
+  let dotColor = '#22c55e';
+
+  if (ticket.status === 'RESOLVED' || ticket.status === 'CLOSED') {
+    label = 'Fulfilled';
+    color = '#15803d';
+    bg = '#f0fdf4';
+    border = '#bbf7d0';
+    dotColor = '#22c55e';
+  } else if (ticket.resolution_sla_status === 'BREACHED') {
+    label = 'Resolution Breached';
+    color = '#dc2626';
+    bg = '#fef2f2';
+    border = '#fecaca';
+    dotColor = '#ef4444';
+  } else if (ticket.first_response_sla_status === 'BREACHED') {
+    label = 'Response Breached';
+    color = '#dc2626';
+    bg = '#fef2f2';
+    border = '#fecaca';
+    dotColor = '#ef4444';
+  } else if (ticket.escalation_level === 2) {
+    label = 'Concern Queue';
+    color = '#b91c1c';
+    bg = '#fef2f2';
+    border = '#fecaca';
+    dotColor = '#ef4444';
+  } else if (ticket.escalation_level === 1) {
+    label = ticket.escalated_to_manager_name
+      ? `Escalated: ${ticket.escalated_to_manager_name}`
+      : 'Escalated to Manager';
+    color = '#c2410c';
+    bg = '#fff7ed';
+    border = '#fed7aa';
+    dotColor = '#f97316';
+  } else if (ticket.status === 'PENDING_CLIENT' || ticket.first_response_sla_status === 'PAUSED' || ticket.resolution_sla_status === 'PAUSED') {
+    label = 'Paused (Client)';
+    color = '#6b21a8';
+    bg = '#f3e8ff';
+    border = '#e9d5ff';
+    dotColor = '#a855f7';
+  } else if (ticket.first_response_sla_status === 'AT_RISK' || ticket.resolution_sla_status === 'AT_RISK') {
+    label = 'SLA At Risk';
+    color = '#b45309';
+    bg = '#fffbeb';
+    border = '#fef3c7';
+    dotColor = '#f59e0b';
+  }
+
+  return (
+    <span
+      id={`badge-sla-${ticket.ticket_id}`}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '5px',
+        padding: '3px 8px',
+        borderRadius: '999px',
+        fontSize: '11px',
+        fontWeight: '700',
+        color,
+        background: bg,
+        border: `1px solid ${border}`,
+        whiteSpace: 'nowrap',
+        ...style,
+      }}
+    >
+      <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: dotColor, flexShrink: 0 }} />
+      <span>{label}</span>
+    </span>
+  );
+}
+
 export default TicketStatusBadge;

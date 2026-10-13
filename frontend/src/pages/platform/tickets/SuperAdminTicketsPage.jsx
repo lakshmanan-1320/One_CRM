@@ -283,14 +283,6 @@ export default function SuperAdminTicketsPage() {
       return;
     }
 
-    const isSelectedManager = selectedMember.role === 'manager' || selectedMember.department_role === 'manager';
-    if (!isSelectedManager && selectedMember.current_workload >= selectedMember.max_workload && !overrideCapacity) {
-      toast.error(
-        `${selectedMember.name} has reached maximum ticket capacity (${selectedMember.current_workload}/${selectedMember.max_workload}). Please check the box to allow assignment beyond capacity.`
-      );
-      return;
-    }
-
     setIsAssigning(true);
     try {
       await assignTicket(activeTicket.ticket_id, {
@@ -421,6 +413,12 @@ export default function SuperAdminTicketsPage() {
       const activeUrgentOrHigh = platformTickets.filter(
         (t) => ((t.priority || '').toLowerCase() === 'urgent' || (t.priority || '').toLowerCase() === 'high') && isActive(t)
       ).length;
+      const concernQueue = platformTickets.filter(
+        (t) => (t.escalation_level >= 2 || Boolean(t.escalation_reason)) && isActive(t)
+      ).length;
+      const managerEscalated = platformTickets.filter(
+        (t) => t.escalation_level === 1 && isActive(t)
+      ).length;
       const uniqueTenants = new Set(platformTickets.map((t) => t.tenant_id)).size;
       setQueueStats({
         total,
@@ -434,6 +432,8 @@ export default function SuperAdminTicketsPage() {
         open,
         urgentOrHigh,
         activeUrgentOrHigh,
+        concernQueue,
+        managerEscalated,
         uniqueTenants,
       });
     }
@@ -461,6 +461,12 @@ export default function SuperAdminTicketsPage() {
     const liveActiveUrgentOrHigh = platformTickets.filter(
       (t) => ((t.priority || '').toLowerCase() === 'urgent' || (t.priority || '').toLowerCase() === 'high') && isActive(t)
     ).length;
+    const liveConcernQueue = platformTickets.filter(
+      (t) => (t.escalation_level >= 2 || Boolean(t.escalation_reason)) && isActive(t)
+    ).length;
+    const liveManagerEscalated = platformTickets.filter(
+      (t) => t.escalation_level === 1 && isActive(t)
+    ).length;
     const liveUniqueTenants = new Set(platformTickets.map((t) => t.tenant_id)).size;
 
     if (!queueStats) {
@@ -476,6 +482,8 @@ export default function SuperAdminTicketsPage() {
         open: liveOpen,
         urgentOrHigh: liveUrgentOrHigh,
         activeUrgentOrHigh: liveActiveUrgentOrHigh,
+        concernQueue: liveConcernQueue,
+        managerEscalated: liveManagerEscalated,
         uniqueTenants: liveUniqueTenants,
       };
     }
@@ -492,6 +500,8 @@ export default function SuperAdminTicketsPage() {
       open: queueStats.open,
       urgentOrHigh: queueStats.urgentOrHigh,
       activeUrgentOrHigh: queueStats.activeUrgentOrHigh,
+      concernQueue: queueStats.concernQueue ?? liveConcernQueue,
+      managerEscalated: queueStats.managerEscalated ?? liveManagerEscalated,
       uniqueTenants: queueStats.uniqueTenants,
     };
   }, [queueStats, platformTickets, currentUserId]);
