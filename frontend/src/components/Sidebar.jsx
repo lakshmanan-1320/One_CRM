@@ -96,6 +96,13 @@ const CLIENT_ADMIN_MENU = [
       { label: 'Master Data', path: '/module/settings/master-data' },
     ],
   },
+  {
+    key: 'support', module: 'support', label: 'Support Tickets', path: '/support/tickets', icon: 'support', isAlwaysAllowed: true,
+    subItems: [
+      { label: 'All Tickets', path: '/support/tickets' },
+      { label: 'Create Ticket', path: '/support/tickets/create' },
+    ],
+  },
 ];
 const PLATFORM_MENU = [
   {
@@ -382,6 +389,7 @@ export function Sidebar({
           ...supplied.filter(
             (item) => !['dashboard', 'users', 'activities', 'settings'].includes(item.key)
           ),
+          ...(supplied.some((item) => item.key === 'support') ? [] : [CLIENT_ADMIN_MENU[4]]),
         ];
       })()
     : Array.isArray(navigation) && navigation.length > 0

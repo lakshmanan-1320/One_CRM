@@ -676,7 +676,12 @@ async function getRoleNavigation(auth) {
       continue;
     }
 
-    if (!allowedModuleScopes.has(modKey)) {
+    // Always-allowed modules (e.g. support) don't need a role permission row,
+    // so they still appear for tenants whose navigation catalog is missing.
+    if (
+      !allowedModuleScopes.has(modKey) &&
+      !MODULE_META[modKey]?.isAlwaysAllowed
+    ) {
       continue;
     }
 
