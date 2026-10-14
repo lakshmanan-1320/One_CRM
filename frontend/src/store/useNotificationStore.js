@@ -5,10 +5,15 @@
  * Synchronizes PostgreSQL persistence with Socket.IO real-time events.
  */
 
+import React from 'react';
 import { create } from 'zustand';
+import { toast } from 'react-toastify';
 import { axiosClient } from '../api/axiosClient';
 import { ENDPOINTS } from '../api/endpoints';
 import { initSocketClient, disconnectSocketClient } from '../realtime/socketClient';
+import { playNotificationSound } from '../utils/soundNotification';
+import { useTicketStore } from '../features/tickets/store/useTicketStore';
+import { useSupportChatStore } from '../features/chat/store/useSupportChatStore';
 
 export const useNotificationStore = create((set, get) => ({
   notifications: [],
@@ -121,6 +126,59 @@ export const useNotificationStore = create((set, get) => ({
       notifications: [notification, ...currentList],
       unreadCount: get().unreadCount + 1,
     });
+
+    // 1. Play audible notification chime
+    playNotificationSound();
+
+    // 2. Synchronize ticket list and unread badge in stores
+    const ticketId = notification.ticket_id;
+    if (ticketId) {
+      if (notification.notification_type === 'TICKET_CLIENT_REPLIED') {
+        useTicketStore.getState().updateTicketInList(ticketId, { status: 'IN_PROGRESS' });
+      }
+      useSupportChatStore.getState().incrementUnread(ticketId);
+    }
+
+    // 3. Show high-priority Toast notification for employee awareness
+    const title = notification.title || 'New Notification';
+    const message = notification.message || '';
+    const ticketNumber = notification.ticket_number;
+
+    toast.info(
+      React.createElement(
+        'div',
+        {
+          id: `toast-notification-${notification.notification_id}`,
+          style: { display: 'flex', flexDirection: 'column', gap: '3px', cursor: 'pointer' },
+          onClick: () => {
+            if (ticketId) {
+              const isPlatform = !notification.tenant_id;
+              const targetPath = isPlatform
+                ? `/platform/tickets?openTicketId=${ticketId}`
+                : `/support/tickets?openTicketId=${ticketId}`;
+              window.location.href = targetPath;
+            }
+          },
+        },
+        React.createElement(
+          'div',
+          { style: { fontWeight: 800, fontSize: '13px', color: '#0f172a' } },
+          ticketNumber ? `[${ticketNumber}] ${title}` : title
+        ),
+        React.createElement(
+          'div',
+          { style: { fontSize: '12px', color: '#334155', lineHeight: '1.4' } },
+          message
+        )
+      ),
+      {
+        position: 'top-right',
+        autoClose: 6000,
+        hideProgressBar: false,
+        closeOnClick: true,
+        pauseOnHover: true,
+      }
+    );
   },
 
   /**

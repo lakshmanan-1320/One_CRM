@@ -29,10 +29,12 @@ import {
   User,
   Check,
   RotateCcw,
+  MessageSquare,
+  LayoutList,
 } from 'lucide-react';
 import { useTicketStore } from '../../features/tickets/store/useTicketStore';
 import TicketAttachments from '../platform/tickets/components/TicketAttachments';
-import TicketConversationThread from '../platform/tickets/components/TicketConversationThread';
+import useSupportChatStore from '../../features/chat/store/useSupportChatStore';
 
 const STATUS_BADGES = {
   OPEN: { label: 'Open', color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
@@ -91,6 +93,9 @@ export default function ClientTicketsPage() {
 
   const [searchParams] = useSearchParams();
   const openTicketId = searchParams.get('openTicketId');
+  const urlTicketId = searchParams.get('ticketId');
+
+  const { openChat, unreadCounts, setInitialUnreadCounts } = useSupportChatStore();
 
   useEffect(() => {
     fetchClientTickets({
@@ -99,12 +104,38 @@ export default function ClientTicketsPage() {
     });
   }, [fetchClientTickets, statusFilter]);
 
+  // Sync initial unread counts from tickets list
+  useEffect(() => {
+    if (Array.isArray(clientTickets) && clientTickets.length > 0) {
+      const counts = {};
+      clientTickets.forEach((t) => {
+        counts[t.ticket_id] = t.unread_count || 0;
+      });
+      setInitialUnreadCounts(counts);
+    }
+  }, [clientTickets, setInitialUnreadCounts]);
+
+  const totalUnreadChat = useMemo(() => {
+    if (!Array.isArray(clientTickets)) return 0;
+    return clientTickets.reduce((sum, t) => {
+      const count = unreadCounts[t.ticket_id] !== undefined ? unreadCounts[t.ticket_id] : (t.unread_count || 0);
+      return sum + count;
+    }, 0);
+  }, [clientTickets, unreadCounts]);
+
   // Open ticket directly when navigated from notification
   useEffect(() => {
     if (openTicketId) {
       handleOpenDetail(openTicketId);
     }
   }, [openTicketId]);
+
+  // Open chat directly if ticketId specified in URL
+  useEffect(() => {
+    if (urlTicketId) {
+      openChat(urlTicketId, true);
+    }
+  }, [urlTicketId, openChat]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -201,29 +232,31 @@ export default function ClientTicketsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          id="btn-create-ticket"
-          onClick={() => navigate('/support/tickets/create')}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '10px 20px',
-            borderRadius: '10px',
-            background: 'var(--accent, #f26b38)',
-            color: '#ffffff',
-            fontSize: '14px',
-            fontWeight: '700',
-            border: 'none',
-            boxShadow: '0 4px 14px rgba(242, 107, 56, 0.25)',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-          }}
-        >
-          <Plus size={18} />
-          <span>Create Support Ticket</span>
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <button
+            type="button"
+            id="btn-create-ticket"
+            onClick={() => navigate('/support/tickets/create')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '10px 20px',
+              borderRadius: '10px',
+              background: 'var(--accent, #f26b38)',
+              color: '#ffffff',
+              fontSize: '14px',
+              fontWeight: '700',
+              border: 'none',
+              boxShadow: '0 4px 14px rgba(242, 107, 56, 0.25)',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            <Plus size={18} />
+            <span>Create Support Ticket</span>
+          </button>
+        </div>
       </div>
 
       {/* Metrics Cards */}
@@ -717,27 +750,91 @@ export default function ClientTicketsPage() {
 
                       {/* Actions */}
                       <td style={{ padding: '14px 18px', textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          id={`btn-view-ticket-${t.ticket_id}`}
-                          onClick={() => handleOpenDetail(t.ticket_id)}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            padding: '6px 12px',
-                            borderRadius: '6px',
-                            border: '1px solid #cbd5e1',
-                            background: '#ffffff',
-                            color: '#334155',
-                            fontSize: '12px',
-                            fontWeight: '600',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <Eye size={14} />
-                          <span>View</span>
-                        </button>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                          {(() => {
+                            const unread = unreadCounts[t.ticket_id] !== undefined
+                              ? unreadCounts[t.ticket_id]
+                              : (t.unread_count || 0);
+                            const hasSupportReply = unread > 0 || t.status === 'PENDING_CLIENT' || t.has_unread_support_reply;
+                            return (
+                              <button
+                                type="button"
+                                id={`btn-chat-ticket-${t.ticket_id}`}
+                                onClick={() => openChat(t.ticket_id, true)}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                  padding: '6px 12px',
+                                  borderRadius: '6px',
+                                  border: hasSupportReply ? '1px solid #fca5a5' : '1px solid #fed7aa',
+                                  background: hasSupportReply ? '#fef2f2' : '#fff7ed',
+                                  color: hasSupportReply ? '#dc2626' : '#ea580c',
+                                  fontSize: '12px',
+                                  fontWeight: '700',
+                                  cursor: 'pointer',
+                                  transition: 'all 0.15s ease',
+                                  boxShadow: hasSupportReply ? '0 1px 4px rgba(239,68,68,0.18)' : 'none',
+                                }}
+                                title={hasSupportReply ? 'Support responded! Click to open live chat' : 'Open Support Chat'}
+                              >
+                                <MessageSquare size={13} color={hasSupportReply ? '#dc2626' : '#ea580c'} />
+                                <span>Chat</span>
+                                {unread > 0 ? (
+                                  <span
+                                    id={`badge-unread-chat-${t.ticket_id}`}
+                                    style={{
+                                      backgroundColor: '#ef4444',
+                                      color: '#ffffff',
+                                      fontSize: '10px',
+                                      fontWeight: '800',
+                                      padding: '1px 6px',
+                                      borderRadius: '8px',
+                                      boxShadow: '0 0 6px rgba(239, 68, 68, 0.45)',
+                                    }}
+                                  >
+                                    {unread} New
+                                  </span>
+                                ) : hasSupportReply ? (
+                                  <span
+                                    style={{
+                                      backgroundColor: '#ef4444',
+                                      color: '#ffffff',
+                                      fontSize: '9.5px',
+                                      fontWeight: '800',
+                                      padding: '1px 5px',
+                                      borderRadius: '8px',
+                                    }}
+                                  >
+                                    Reply
+                                  </span>
+                                ) : null}
+                              </button>
+                            );
+                          })()}
+
+                          <button
+                            type="button"
+                            id={`btn-view-ticket-${t.ticket_id}`}
+                            onClick={() => handleOpenDetail(t.ticket_id)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              padding: '6px 12px',
+                              borderRadius: '6px',
+                              border: '1px solid #cbd5e1',
+                              background: '#ffffff',
+                              color: '#334155',
+                              fontSize: '12px',
+                              fontWeight: '600',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Eye size={13} />
+                            <span>View</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1103,16 +1200,103 @@ export default function ClientTicketsPage() {
                   />
                 )}
 
-                {/* Ticket Conversation Thread */}
-                <div style={{ marginBottom: '24px' }}>
-                  <TicketConversationThread
-                    ticketId={activeTicket.ticket_id}
-                    ticketStatus={activeTicket.status}
-                    messages={activeTicket.messages || []}
-                    isPlatform={false}
-                    onSendMessage={handleClientReply}
-                    isSubmitting={isSubmitting}
-                  />
+                {/* Live Support Chat Action Card */}
+                <div
+                  id="card-view-modal-live-chat"
+                  style={{
+                    background: '#fff7ed',
+                    border: '1px solid #fed7aa',
+                    borderRadius: '12px',
+                    padding: '16px 20px',
+                    marginBottom: '24px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '14px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                    <div
+                      style={{
+                        width: '42px',
+                        height: '42px',
+                        borderRadius: '10px',
+                        background: 'linear-gradient(135deg, #ea580c 0%, #f97316 100%)',
+                        color: '#ffffff',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                        boxShadow: '0 2px 8px rgba(234, 88, 12, 0.25)',
+                      }}
+                    >
+                      <MessageSquare size={22} />
+                    </div>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span style={{ fontSize: '15px', fontWeight: '800', color: '#0f172a' }}>
+                          Support Conversation & Live Chat
+                        </span>
+                        {(unreadCounts[activeTicket?.ticket_id] > 0 || activeTicket?.status === 'PENDING_CLIENT') && (
+                          <span
+                            style={{
+                              backgroundColor: '#ef4444',
+                              color: '#ffffff',
+                              fontSize: '11px',
+                              fontWeight: '800',
+                              padding: '2px 8px',
+                              borderRadius: '12px',
+                              boxShadow: '0 0 6px rgba(239,68,68,0.4)',
+                            }}
+                          >
+                            {unreadCounts[activeTicket?.ticket_id] > 0
+                              ? `${unreadCounts[activeTicket?.ticket_id]} New Messages`
+                              : 'Support Replied'}
+                          </span>
+                        )}
+                        {Array.isArray(activeTicket?.messages) && activeTicket.messages.length > 0 && (
+                          <span style={{ fontSize: '12px', color: '#64748b', fontWeight: '600' }}>
+                            ({activeTicket.messages.length} {activeTicket.messages.length === 1 ? 'message' : 'messages'})
+                          </span>
+                        )}
+                      </div>
+                      <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#9a3412', lineHeight: 1.4 }}>
+                        {activeTicket?.status === 'PENDING_CLIENT'
+                          ? '⚡ Support team responded and is waiting for your reply. Click below to continue in live chat.'
+                          : 'Chat in real-time with technical specialists, view full conversation history, and exchange files.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    id="btn-modal-open-live-chat"
+                    onClick={() => {
+                      handleCloseDetail();
+                      openChat(activeTicket.ticket_id, true);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '10px 18px',
+                      borderRadius: '8px',
+                      background: 'linear-gradient(135deg, #ea580c 0%, #f97316 100%)',
+                      color: '#ffffff',
+                      fontSize: '13.5px',
+                      fontWeight: '700',
+                      border: 'none',
+                      cursor: 'pointer',
+                      boxShadow: '0 2px 8px rgba(234,88,12,0.3)',
+                      transition: 'all 0.15s ease',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.filter = 'brightness(0.92)')}
+                    onMouseLeave={(e) => (e.currentTarget.style.filter = 'none')}
+                  >
+                    <MessageSquare size={16} />
+                    <span>Open Live Chat</span>
+                  </button>
                 </div>
 
                 {/* Activity Timeline */}

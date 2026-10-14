@@ -11,8 +11,13 @@ CREATE TABLE IF NOT EXISTS platform_ticket_messages (
     sender_email     VARCHAR(320),
     message          TEXT NOT NULL,
     is_internal      BOOLEAN NOT NULL DEFAULT false,
+    read_at          TIMESTAMPTZ DEFAULT NULL,
     created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Idempotent column check in case table already existed
+ALTER TABLE platform_ticket_messages
+    ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ DEFAULT NULL;
 
 -- Link attachments to specific messages (NULL for original ticket submission attachments)
 ALTER TABLE platform_ticket_attachments
@@ -23,6 +28,10 @@ CREATE INDEX IF NOT EXISTS idx_platform_ticket_messages_ticket
 
 CREATE INDEX IF NOT EXISTS idx_platform_ticket_messages_internal
     ON platform_ticket_messages (ticket_id, is_internal);
+
+CREATE INDEX IF NOT EXISTS idx_platform_ticket_messages_unread
+    ON platform_ticket_messages (ticket_id, sender_type, read_at)
+    WHERE read_at IS NULL;
 
 CREATE INDEX IF NOT EXISTS idx_ticket_attachments_message
     ON platform_ticket_attachments (message_id);

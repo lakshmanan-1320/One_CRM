@@ -8,14 +8,16 @@
  */
 
 import React from 'react';
-import { Loader2, LifeBuoy, Layers, Eye } from 'lucide-react';
+import { Loader2, LifeBuoy, Layers, Eye, MessageSquare } from 'lucide-react';
 import { STATUS_BADGES, PRIORITY_BADGES, TicketSlaBadge } from './TicketStatusBadge';
+import useSupportChatStore from '../../../../features/chat/store/useSupportChatStore';
 
 export default function TicketTable({
   isLoading,
   platformTickets = [],
   onOpenReview,
 }) {
+  const { openChat, unreadCounts } = useSupportChatStore();
   return (
     <div
       style={{
@@ -351,27 +353,66 @@ export default function TicketTable({
 
                     {/* Actions */}
                     <td style={{ padding: '14px 16px', textAlign: 'right' }}>
-                      <button
-                        type="button"
-                        id={`btn-review-ticket-${t.ticket_id}`}
-                        onClick={() => onOpenReview(t.ticket_id)}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '5px',
-                          padding: '6px 12px',
-                          borderRadius: '6px',
-                          border: t.needs_triage ? '1px solid #fde68a' : '1px solid #cbd5e1',
-                          background: t.needs_triage ? '#fef3c7' : '#ffffff',
-                          color: t.needs_triage ? '#92400e' : '#334155',
-                          fontSize: '12px',
-                          fontWeight: '700',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <Eye size={14} />
-                        <span>{t.needs_triage ? 'Classify' : 'Review'}</span>
-                      </button>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                        <button
+                          type="button"
+                          id={`btn-chat-platform-ticket-${t.ticket_id}`}
+                          onClick={() => openChat(t.ticket_id, false)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            padding: '6px 12px',
+                            borderRadius: '6px',
+                            border: '1px solid #fed7aa',
+                            background: '#fff7ed',
+                            color: '#ea580c',
+                            fontSize: '12px',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                            transition: 'all 0.15s ease',
+                          }}
+                        >
+                          <MessageSquare size={13} color="#ea580c" />
+                          <span>Chat</span>
+                          {unreadCounts[t.ticket_id] > 0 && (
+                            <span
+                              style={{
+                                backgroundColor: '#ea580c',
+                                color: '#ffffff',
+                                fontSize: '10px',
+                                fontWeight: '800',
+                                padding: '1px 5px',
+                                borderRadius: '8px',
+                              }}
+                            >
+                              {unreadCounts[t.ticket_id]}
+                            </span>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          id={`btn-review-ticket-${t.ticket_id}`}
+                          onClick={() => onOpenReview(t.ticket_id)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            padding: '6px 12px',
+                            borderRadius: '6px',
+                            border: t.needs_triage ? '1px solid #fde68a' : '1px solid #cbd5e1',
+                            background: t.needs_triage ? '#fef3c7' : '#ffffff',
+                            color: t.needs_triage ? '#92400e' : '#334155',
+                            fontSize: '12px',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <Eye size={14} />
+                          <span>{t.needs_triage ? 'Classify' : 'Review'}</span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

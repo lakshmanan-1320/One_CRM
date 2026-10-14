@@ -59,6 +59,10 @@ export const ticketService = {
     return response.data?.data || response.data;
   },
 
+  async getClientTicket(ticketId) {
+    return this.getClientTicketById(ticketId);
+  },
+
   /**
    * Closes a resolved ticket as Client Admin.
    *
@@ -121,6 +125,10 @@ export const ticketService = {
   async getSuperAdminTicketById(ticketId) {
     const response = await axiosClient.get(ENDPOINTS.PLATFORM.TICKET_DETAIL(ticketId));
     return response.data?.data || response.data;
+  },
+
+  async getPlatformTicket(ticketId) {
+    return this.getSuperAdminTicketById(ticketId);
   },
 
   /**
@@ -240,6 +248,20 @@ export const ticketService = {
     const contentType = response.headers['content-type'] || 'application/octet-stream';
     const blob = new Blob([response.data], { type: contentType });
     return window.URL.createObjectURL(blob);
+  },
+
+  /**
+   * Marks unread messages as read on a ticket.
+   *
+   * @param {string} ticketId
+   * @param {boolean} isTenant
+   */
+  async markTicketAsRead(ticketId, isTenant = false) {
+    const url = isTenant
+      ? ENDPOINTS.TENANT.TICKET_READ(ticketId)
+      : ENDPOINTS.PLATFORM.TICKET_READ(ticketId);
+    const response = await axiosClient.patch(url);
+    return response.data?.data || response.data;
   },
 };
 

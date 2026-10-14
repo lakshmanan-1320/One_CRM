@@ -19,14 +19,21 @@ export function useAuth() {
   const logout = useAuthStore((state) => state.logout);
   const clearError = useAuthStore((state) => state.clearError);
 
-  const isSuperAdmin = user?.role === 'super_admin';
+  const isSuperAdmin = user?.role === 'super_admin' || panel === 'super_admin';
+  const isPlatform =
+    isSuperAdmin ||
+    user?.type === 'platform' ||
+    panel === 'platform_user' ||
+    panel === 'platform';
+
+  const isTenant = !isPlatform;
 
   const panelTitle =
     isSuperAdmin
       ? 'Super Admin'
       : panel === 'client_admin'
         ? 'Client Admin'
-        : panel === 'platform_user' || user?.type === 'platform' || (!user?.tenant_id && user)
+        : isPlatform
           ? 'Platform Portal'
           : panel
             ? panel.charAt(0).toUpperCase() + panel.slice(1)
@@ -34,10 +41,16 @@ export function useAuth() {
 
   return {
     user,
-    tenant: isSuperAdmin ? { name: 'Platform Master' } : null,
+    tenant: isSuperAdmin
+      ? { name: 'Platform Master' }
+      : {
+          tenant_id: user?.tenant_id || (isTenant ? 'tenant' : null),
+          name: user?.tenant_name || 'Client Workspace',
+        },
     panel,
     panelTitle,
     isSuperAdmin,
+    isTenant,
     navigation,
     isAuthenticated,
     isCheckingAuth,

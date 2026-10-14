@@ -943,7 +943,10 @@ async function getMe(auth) {
       name: auth.user.name,
       email: auth.user.email,
       mobile: auth.user.mobile,
+      tenant_id: auth.tenantId || null,
     },
+
+    tenant: auth.tenantId ? { tenant_id: auth.tenantId } : null,
 
     panel: auth.panel,
 

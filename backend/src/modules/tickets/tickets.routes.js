@@ -41,6 +41,7 @@ tenantTicketsRouter.get('/:id', ticketsController.getClientTicket);
 tenantTicketsRouter.post('/:id/close', ticketsController.closeClientTicket);
 tenantTicketsRouter.post('/:id/reopen', validate(clientReopenTicketSchema), ticketsController.reopenClientTicket);
 tenantTicketsRouter.post('/:id/reply', validate(addClientTicketReplySchema), ticketsController.addClientTicketReply);
+tenantTicketsRouter.patch('/:id/read', ticketsController.markClientTicketRead);
 
 // ── 2. Super Admin / Platform Tickets Router ────────────────────────────────
 const platformTicketsRouter = express.Router();
@@ -91,6 +92,12 @@ platformTicketsRouter.post(
   requirePlatformNavigationPermission('ticket_management', 'all_tickets', 'edit'),
   validate(addPlatformTicketMessageSchema),
   ticketsController.addPlatformTicketMessage
+);
+
+platformTicketsRouter.patch(
+  '/:id/read',
+  requirePlatformNavigationPermission('ticket_management', 'all_tickets', 'view'),
+  ticketsController.markPlatformTicketRead
 );
 
 // Administrative ticket actions use the same per-user action grants as the UI.

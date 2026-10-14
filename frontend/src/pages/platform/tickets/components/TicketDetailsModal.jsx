@@ -32,7 +32,7 @@ import {
 import { STATUS_BADGES, PRIORITY_BADGES, TicketStatusBadge, TicketSlaBadge } from './TicketStatusBadge';
 import TicketClassification from './TicketClassification';
 import { TicketAttachments, TicketActivityTimeline } from './TicketActivityTimeline';
-import TicketConversationThread from './TicketConversationThread';
+import useSupportChatStore from '../../../../features/chat/store/useSupportChatStore';
 
 export default function TicketDetailsModal({
   isOpen,
@@ -71,7 +71,7 @@ export default function TicketDetailsModal({
   latestAssignmentActivity,
   latestSkippedActivity,
 }) {
-  const [activeTab, setActiveTab] = useState('conversation'); // 'conversation' | 'activity'
+  const { openChat, unreadCounts } = useSupportChatStore();
   const [isResolveModalOpen, setIsResolveModalOpen] = useState(false);
   const [resolutionNotes, setResolutionNotes] = useState('');
   const [isResolving, setIsResolving] = useState(false);
@@ -215,6 +215,50 @@ export default function TicketDetailsModal({
 
           {/* Right: Quick Action Buttons & Modal Close */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+
+            {/* Live Chat Action Button */}
+            {activeTicket && (
+              <button
+                type="button"
+                id="btn-modal-header-live-chat"
+                onClick={() => {
+                  onClose();
+                  openChat(activeTicket.ticket_id, false);
+                }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '7px 14px',
+                  borderRadius: '8px',
+                  border: '1px solid #fed7aa',
+                  background: '#fff7ed',
+                  color: '#ea580c',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease',
+                }}
+                title="Open Live Chat for this ticket"
+              >
+                <MessageSquare size={14} color="#ea580c" />
+                <span>Live Chat</span>
+                {unreadCounts[activeTicket.ticket_id] > 0 && (
+                  <span
+                    style={{
+                      backgroundColor: '#ea580c',
+                      color: '#ffffff',
+                      fontSize: '10px',
+                      fontWeight: '800',
+                      padding: '1px 6px',
+                      borderRadius: '8px',
+                    }}
+                  >
+                    {unreadCounts[activeTicket.ticket_id]}
+                  </span>
+                )}
+              </button>
+            )}
 
 
             {/* IN_PROGRESS -> Mark Waiting for Client */}
@@ -669,104 +713,141 @@ export default function TicketDetailsModal({
                 )}
               </div>
 
-              {/* View Tabs: Conversation vs Activity Timeline */}
+              {/* Live Support Chat Action Card */}
               <div
+                id="card-platform-modal-live-chat"
                 style={{
+                  background: '#fff7ed',
+                  border: '1px solid #fed7aa',
+                  borderRadius: '12px',
+                  padding: '16px 20px',
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '24px',
-                  borderBottom: '1px solid #e2e8f0',
-                  marginTop: '4px',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '14px',
                 }}
               >
-                <button
-                  type="button"
-                  id="tab-ticket-conversation"
-                  onClick={() => setActiveTab('conversation')}
-                  style={{
-                    padding: '10px 0',
-                    background: 'transparent',
-                    border: 'none',
-                    borderBottom: activeTab === 'conversation' ? '2px solid #2563eb' : '2px solid transparent',
-                    color: activeTab === 'conversation' ? '#2563eb' : '#64748b',
-                    fontWeight: '700',
-                    fontSize: '13px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  <MessageSquare size={16} />
-                  <span>Conversation Thread</span>
-                  <span
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                  <div
                     style={{
-                      background: activeTab === 'conversation' ? '#eff6ff' : '#f1f5f9',
-                      color: activeTab === 'conversation' ? '#2563eb' : '#64748b',
-                      padding: '1px 8px',
-                      borderRadius: '999px',
-                      fontSize: '11px',
-                      fontWeight: '800',
+                      width: '42px',
+                      height: '42px',
+                      borderRadius: '10px',
+                      background: 'linear-gradient(135deg, #ea580c 0%, #f97316 100%)',
+                      color: '#ffffff',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      boxShadow: '0 2px 8px rgba(234, 88, 12, 0.25)',
                     }}
                   >
-                    {activeTicket.messages?.length || 0}
-                  </span>
-                </button>
+                    <MessageSquare size={22} />
+                  </div>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{ fontSize: '15px', fontWeight: '800', color: '#0f172a' }}>
+                        Support Conversation & Live Chat
+                      </span>
+                      {unreadCounts[activeTicket?.ticket_id] > 0 && (
+                        <span
+                          style={{
+                            backgroundColor: '#ef4444',
+                            color: '#ffffff',
+                            fontSize: '11px',
+                            fontWeight: '800',
+                            padding: '2px 8px',
+                            borderRadius: '12px',
+                            boxShadow: '0 0 6px rgba(239,68,68,0.4)',
+                          }}
+                        >
+                          {unreadCounts[activeTicket?.ticket_id]} New Messages
+                        </span>
+                      )}
+                      {Array.isArray(activeTicket?.messages) && activeTicket.messages.length > 0 && (
+                        <span style={{ fontSize: '12px', color: '#64748b', fontWeight: '600' }}>
+                          ({activeTicket.messages.length} {activeTicket.messages.length === 1 ? 'message' : 'messages'})
+                        </span>
+                      )}
+                    </div>
+                    <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#9a3412', lineHeight: 1.4 }}>
+                      Real-time messaging, file attachments, and communication with the client are managed through Live Chat.
+                    </p>
+                  </div>
+                </div>
 
                 <button
                   type="button"
-                  id="tab-ticket-activity"
-                  onClick={() => setActiveTab('activity')}
+                  id="btn-modal-open-live-chat"
+                  onClick={() => {
+                    onClose();
+                    openChat(activeTicket.ticket_id, false);
+                  }}
                   style={{
-                    padding: '10px 0',
-                    background: 'transparent',
-                    border: 'none',
-                    borderBottom: activeTab === 'activity' ? '2px solid #2563eb' : '2px solid transparent',
-                    color: activeTab === 'activity' ? '#2563eb' : '#64748b',
-                    fontWeight: '700',
-                    fontSize: '13px',
-                    cursor: 'pointer',
-                    display: 'flex',
+                    display: 'inline-flex',
                     alignItems: 'center',
                     gap: '8px',
+                    padding: '10px 18px',
+                    borderRadius: '8px',
+                    background: 'linear-gradient(135deg, #ea580c 0%, #f97316 100%)',
+                    color: '#ffffff',
+                    fontSize: '13.5px',
+                    fontWeight: '700',
+                    border: 'none',
+                    cursor: 'pointer',
+                    boxShadow: '0 2px 8px rgba(234,88,12,0.3)',
                     transition: 'all 0.15s ease',
                   }}
+                  onMouseEnter={(e) => (e.currentTarget.style.filter = 'brightness(0.92)')}
+                  onMouseLeave={(e) => (e.currentTarget.style.filter = 'none')}
                 >
-                  <History size={16} />
-                  <span>Activity Timeline</span>
-                  <span
-                    style={{
-                      background: activeTab === 'activity' ? '#eff6ff' : '#f1f5f9',
-                      color: activeTab === 'activity' ? '#2563eb' : '#64748b',
-                      padding: '1px 8px',
-                      borderRadius: '999px',
-                      fontSize: '11px',
-                      fontWeight: '800',
-                    }}
-                  >
-                    {activeTicket.activities?.length || 0}
-                  </span>
+                  <MessageSquare size={16} />
+                  <span>Open Live Chat</span>
                 </button>
               </div>
 
-              {/* Tab Content Display */}
-              {activeTab === 'conversation' ? (
-                <div style={{ flex: 1 }}>
-                  <TicketConversationThread
-                    ticketId={activeTicket.ticket_id}
-                    ticketStatus={activeTicket.status}
-                    messages={activeTicket.messages || []}
-                    isPlatform={true}
-                    onSendMessage={onSendMessage}
-                    isSubmitting={isSendingMessage}
-                  />
+              {/* Activity Timeline Card */}
+              <div
+                style={{
+                  background: '#ffffff',
+                  borderRadius: '12px',
+                  border: '1px solid #e2e8f0',
+                  padding: '18px 20px',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    marginBottom: '16px',
+                    paddingBottom: '12px',
+                    borderBottom: '1px solid #f1f5f9',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <History size={16} color="#2563eb" />
+                    <span style={{ fontSize: '14px', fontWeight: '800', color: '#0f172a' }}>
+                      Activity Timeline
+                    </span>
+                    <span
+                      style={{
+                        background: '#eff6ff',
+                        color: '#2563eb',
+                        padding: '1px 8px',
+                        borderRadius: '999px',
+                        fontSize: '11px',
+                        fontWeight: '800',
+                      }}
+                    >
+                      {activeTicket.activities?.length || 0}
+                    </span>
+                  </div>
                 </div>
-              ) : (
-                <div style={{ flex: 1, background: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0', padding: '18px' }}>
-                  <TicketActivityTimeline activities={activeTicket.activities} />
-                </div>
-              )}
+
+                <TicketActivityTimeline activities={activeTicket.activities} />
+              </div>
             </div>
 
             {/* =====================================================

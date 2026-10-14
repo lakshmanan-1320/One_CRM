@@ -9,4 +9,10 @@ module.exports = {
   NOTIFICATION_UNREAD_COUNT: 'notification:unread_count',
   NOTIFICATION_READ: 'notification:read',
   NOTIFICATION_READ_ALL: 'notification:read_all',
+
+  // Ticket Chat Real-Time Events
+  TICKET_MESSAGE_NEW: 'ticket:message:new',
+  TICKET_MESSAGE_READ: 'ticket:message:read',
+  TICKET_TYPING: 'ticket:typing',
 };
+
