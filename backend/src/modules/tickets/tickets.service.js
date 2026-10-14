@@ -13,6 +13,9 @@ const notificationsService = require('../notifications/notifications.service');
 const shiftsService = require('../platform/shifts/shifts.service');
 const shiftsRepository = require('../platform/shifts/shifts.repository');
 const slaService = require('../platform/sla/sla.service');
+const socketEmitter = require('../../realtime/socket.emitter');
+const { getTicketRoom, getPlatformUserRoom, getTenantUserRoom } = require('../../realtime/socket.rooms');
+const { TICKET_MESSAGE_NEW, TICKET_MESSAGE_READ } = require('../../realtime/socket.events');
 
 const UPLOADS_DIR = path.join(__dirname, '../../../uploads/tickets');
 
@@ -1731,7 +1734,35 @@ async function addPlatformTicketMessage(auth, ticketId, payload) {
     client.release();
   }
 
-  return await getSuperAdminTicketById(auth, ticketId);
+  const updatedTicket = await getSuperAdminTicketById(auth, ticketId);
+
+  // Broadcast to ticket room for real-time live chat (only for public messages)
+  try {
+    if (!isInternal) {
+      const fullMsg = updatedTicket.messages?.find((m) => m.message_id === msg.message_id) || msg;
+      const chatPayload = {
+        ticket_id: ticketId,
+        message: fullMsg,
+        ticket_status: updatedTicket.status,
+      };
+
+      // 1. Broadcast to ticket room for any open widgets
+      socketEmitter.emitToRoom(getTicketRoom(ticketId), TICKET_MESSAGE_NEW, chatPayload);
+
+      // 2. Also emit directly to client user room so client chat badges update
+      if (ticket.tenant_id && ticket.requester_tenant_user_id) {
+        socketEmitter.emitToRoom(
+          getTenantUserRoom(ticket.tenant_id, ticket.requester_tenant_user_id),
+          TICKET_MESSAGE_NEW,
+          chatPayload
+        );
+      }
+    }
+  } catch (emitErr) {
+    console.error('[addPlatformTicketMessage] Socket emission failed:', emitErr.message);
+  }
+
+  return updatedTicket;
 }
 
 /**
@@ -1860,15 +1891,13 @@ async function addClientTicketReply(auth, ticketId, payload) {
       },
     });
 
-    // Event E: Notify assigned agent that client replied
-    if (ticket.assigned_to) {
-      await notificationsService.notifyClientReplied({
-        ticket: { ...ticket, status: 'IN_PROGRESS' },
-        clientName: actorName,
-        preview: payload.message,
-        dbClient: client,
-      });
-    }
+    // Event E: Notify assigned employee or department members that client replied
+    await notificationsService.notifyClientReplied({
+      ticket: { ...ticket, status: 'IN_PROGRESS' },
+      clientName: actorName,
+      preview: payload.message,
+      dbClient: client,
+    });
 
     await client.query('COMMIT');
   } catch (err) {
@@ -1883,7 +1912,111 @@ async function addClientTicketReply(auth, ticketId, payload) {
     client.release();
   }
 
-  return await getClientTicketById(auth, ticketId);
+  const updatedTicket = await getClientTicketById(auth, ticketId);
+
+  // Broadcast to ticket room and assigned employee / department rooms for real-time live chat & badge updates
+  try {
+    const fullMsg = updatedTicket.messages?.find((m) => m.message_id === msg.message_id) || msg;
+    const chatPayload = {
+      ticket_id: ticketId,
+      message: fullMsg,
+      ticket_status: updatedTicket.status,
+    };
+
+    // 1. Broadcast to ticket room for any active chat widgets
+    socketEmitter.emitToRoom(getTicketRoom(ticketId), TICKET_MESSAGE_NEW, chatPayload);
+
+    // 2. Also emit to assigned employee's personal room
+    if (ticket.assigned_to) {
+      socketEmitter.emitToRoom(getPlatformUserRoom(ticket.assigned_to), TICKET_MESSAGE_NEW, chatPayload);
+    } else if (ticket.department_id) {
+      // If unassigned in department, emit to active department members
+      try {
+        const memRes = await masterDb.query(
+          `SELECT platform_user_id FROM platform_department_members WHERE department_id = $1 AND is_active = true`,
+          [ticket.department_id]
+        );
+        memRes.rows.forEach((r) => {
+          socketEmitter.emitToRoom(getPlatformUserRoom(r.platform_user_id), TICKET_MESSAGE_NEW, chatPayload);
+        });
+      } catch (memErr) {
+        console.error('[addClientTicketReply] Failed to emit to department members:', memErr.message);
+      }
+    }
+  } catch (emitErr) {
+    console.error('[addClientTicketReply] Socket emission failed:', emitErr.message);
+  }
+
+  return updatedTicket;
+}
+
+/**
+ * Client marks all support messages on a ticket as read.
+ */
+async function markClientTicketAsRead(auth, ticketId) {
+  const tenantId = auth.tenantId;
+  if (!tenantId) {
+    throw ApiError.unauthorized('Authenticated client context is required.', 'NO_TENANT_CONTEXT');
+  }
+
+  const ticket = await ticketsRepository.findTicketById(ticketId, tenantId);
+  if (!ticket) {
+    throw ApiError.notFound('Ticket not found or access denied.', 'TICKET_NOT_FOUND');
+  }
+
+  const updatedMessages = await ticketsRepository.markTicketMessagesAsRead(null, ticketId, 'client_user');
+  if (updatedMessages.length > 0) {
+    socketEmitter.emitToRoom(getTicketRoom(ticketId), TICKET_MESSAGE_READ, {
+      ticket_id: ticketId,
+      reader_type: 'client_user',
+      read_at: new Date().toISOString(),
+      message_ids: updatedMessages.map((m) => m.message_id),
+    });
+  }
+
+  return { success: true, count: updatedMessages.length };
+}
+
+/**
+ * Platform staff marks all client messages on a ticket as read.
+ */
+async function markPlatformTicketAsRead(auth, ticketId) {
+  const ticket = await ticketsRepository.findTicketById(ticketId);
+  if (!ticket) {
+    throw ApiError.notFound('Ticket not found.', 'TICKET_NOT_FOUND');
+  }
+
+  // Authorization check
+  if (auth.user?.role !== 'super_admin') {
+    const isAssignee = ticket.assigned_to === auth.platformUserId;
+    let isDeptMember = false;
+    if (ticket.department_id) {
+      const memCheck = await masterDb.query(
+        `SELECT 1 FROM platform_department_members
+         WHERE platform_user_id = $1 AND department_id = $2 AND is_active = true`,
+        [auth.platformUserId, ticket.department_id]
+      );
+      isDeptMember = memCheck.rowCount > 0;
+    }
+    if (!isAssignee && !isDeptMember) {
+      throw ApiError.forbidden(
+        'You are not authorized to access tickets in another department.',
+        'FORBIDDEN_TICKET_ACCESS'
+      );
+    }
+  }
+
+  const updatedMessages = await ticketsRepository.markTicketMessagesAsRead(null, ticketId, 'platform_user');
+  if (updatedMessages.length > 0) {
+    socketEmitter.emitToRoom(getTicketRoom(ticketId), TICKET_MESSAGE_READ, {
+      ticket_id: ticketId,
+      reader_type: 'platform_user',
+      read_at: new Date().toISOString(),
+      message_ids: updatedMessages.map((m) => m.message_id),
+    });
+  }
+
+  return { success: true, count: updatedMessages.length };
 }
 
 module.exports = {
@@ -1903,5 +2036,7 @@ module.exports = {
   reopenClientTicket,
   addPlatformTicketMessage,
   addClientTicketReply,
+  markClientTicketAsRead,
+  markPlatformTicketAsRead,
 };
 

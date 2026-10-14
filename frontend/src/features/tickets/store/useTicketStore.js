@@ -30,6 +30,25 @@ export const useTicketStore = create((set, get) => ({
   clearErrors: () => set({ error: null, fieldErrors: {} }),
   clearActiveTicket: () => set({ activeTicket: null }),
 
+  /**
+   * Optimistically updates a ticket in local state (both platform & client arrays).
+   */
+  updateTicketInList: (ticketId, patch) => {
+    if (!ticketId || !patch) return;
+    set((state) => ({
+      platformTickets: state.platformTickets.map((t) =>
+        t.ticket_id === ticketId ? { ...t, ...patch } : t
+      ),
+      clientTickets: state.clientTickets.map((t) =>
+        t.ticket_id === ticketId ? { ...t, ...patch } : t
+      ),
+      activeTicket:
+        state.activeTicket?.ticket_id === ticketId
+          ? { ...state.activeTicket, ...patch }
+          : state.activeTicket,
+    }));
+  },
+
   // ── Client Admin Actions ───────────────────────────────────────────────────
 
   /**

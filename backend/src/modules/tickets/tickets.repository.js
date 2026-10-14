@@ -384,7 +384,22 @@ async function findTicketsByTenant(tenantId, options = {}) {
       u.platform_user_name AS assigned_to_name,
       t.escalation_reason,
       t.created_at,
-      t.updated_at
+      t.updated_at,
+      COALESCE((
+        SELECT COUNT(*)::int
+        FROM platform_ticket_messages msg
+        WHERE msg.ticket_id = t.ticket_id
+          AND msg.sender_type IN ('platform_user', 'system')
+          AND msg.is_internal = false
+          AND msg.read_at IS NULL
+      ), 0) AS unread_count,
+      EXISTS (
+        SELECT 1
+        FROM platform_ticket_messages msg
+        WHERE msg.ticket_id = t.ticket_id
+          AND msg.sender_type = 'platform_user'
+          AND msg.read_at IS NULL
+      ) AS has_unread_support_reply
     FROM platform_tickets t
     LEFT JOIN platform_users u ON u.platform_user_id = t.assigned_to
     LEFT JOIN platform_departments dept ON dept.department_id = t.department_id
@@ -522,7 +537,14 @@ async function findPlatformTickets(options = {}) {
       t.total_paused_seconds,
       t.escalation_reason,
       t.created_at,
-      t.updated_at
+      t.updated_at,
+      COALESCE((
+        SELECT COUNT(*)::int
+        FROM platform_ticket_messages msg
+        WHERE msg.ticket_id = t.ticket_id
+          AND msg.sender_type = 'client_user'
+          AND msg.read_at IS NULL
+      ), 0) AS unread_count
     FROM platform_tickets t
     INNER JOIN tenants ten ON ten.tenant_id = t.tenant_id
     LEFT JOIN platform_departments dept ON dept.department_id = t.department_id
@@ -1215,6 +1237,7 @@ async function findTicketMessages(ticketId, includeInternal = true) {
        m.message,
        m.is_internal,
        m.created_at,
+       m.read_at,
        COALESCE(
          JSON_AGG(
            JSON_BUILD_OBJECT(
@@ -1238,6 +1261,48 @@ async function findTicketMessages(ticketId, includeInternal = true) {
     [ticketId]
   );
   return res.rows;
+}
+
+/**
+ * Marks unread incoming messages as read for a ticket.
+ * If readerType is 'platform_user', marks client_user messages as read.
+ * If readerType is 'client_user', marks platform_user messages (and system messages) as read.
+ */
+async function markTicketMessagesAsRead(dbClient, ticketId, readerType) {
+  const db = dbClient || masterDb;
+  const senderTypeCondition = readerType === 'platform_user'
+    ? "sender_type = 'client_user'"
+    : "sender_type IN ('platform_user', 'system') AND is_internal = false";
+
+  const res = await db.query(
+    `UPDATE platform_ticket_messages
+     SET read_at = NOW()
+     WHERE ticket_id = $1
+       AND ${senderTypeCondition}
+       AND read_at IS NULL
+     RETURNING message_id, read_at`,
+    [ticketId]
+  );
+  return res.rows;
+}
+
+/**
+ * Returns unread count of messages for a ticket.
+ */
+async function getTicketUnreadCount(ticketId, viewerType) {
+  const senderTypeCondition = viewerType === 'platform_user'
+    ? "sender_type = 'client_user'"
+    : "sender_type IN ('platform_user', 'system') AND is_internal = false";
+
+  const res = await masterDb.query(
+    `SELECT COUNT(*)::int AS unread_count
+     FROM platform_ticket_messages
+     WHERE ticket_id = $1
+       AND ${senderTypeCondition}
+       AND read_at IS NULL`,
+    [ticketId]
+  );
+  return res.rows[0]?.unread_count || 0;
 }
 
 /**
@@ -1467,6 +1532,8 @@ module.exports = {
   updateTicketStatus,
   createMessage,
   findTicketMessages,
+  markTicketMessagesAsRead,
+  getTicketUnreadCount,
   acquireDepartmentAssignmentLock,
   updateDepartmentAssignmentState,
   getDepartmentMembersForAssignmentRing,

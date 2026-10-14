@@ -288,28 +288,65 @@ async function notifyTicketClassifiedAndAssigned({ ticket, assignedToUserId, dbC
 }
 
 /**
- * Event E: Client replies while ticket was Waiting for Client (PENDING_CLIENT).
+ * Event E: Client replies in a ticket conversation thread.
+ * Notifies the assigned employee, or if unassigned, active department members (or Super Admins).
  */
 async function notifyClientReplied({ ticket, clientName, preview, dbClient = null }) {
-  if (!ticket.assigned_to) return null;
   const db = dbClient || masterDb;
 
-  const notification = await notificationsRepository.createNotification(db, {
+  let recipientIds = [];
+  if (ticket.assigned_to) {
+    recipientIds = [ticket.assigned_to];
+  } else if (ticket.department_id) {
+    try {
+      const memRes = await db.query(
+        `SELECT platform_user_id
+         FROM platform_department_members
+         WHERE department_id = $1 AND is_active = true`,
+        [ticket.department_id]
+      );
+      recipientIds = memRes.rows.map((r) => r.platform_user_id);
+    } catch (deptErr) {
+      console.error('[notifyClientReplied] Failed to query department members:', deptErr.message);
+    }
+  }
+
+  // Fallback to active super admins if no assigned agent or department members
+  if (recipientIds.length === 0) {
+    recipientIds = await notificationsRepository.findActiveSuperAdminIds();
+  }
+
+  if (recipientIds.length === 0) return null;
+
+  const items = recipientIds.map((userId) => ({
     recipient_type: 'platform_user',
-    recipient_id: ticket.assigned_to,
+    recipient_id: userId,
     tenant_id: null,
     ticket_id: ticket.ticket_id,
     ticket_number: ticket.ticket_number,
     notification_type: 'TICKET_CLIENT_REPLIED',
     title: 'Client replied to ticket',
     message: `Client ${clientName || 'user'} replied to ${ticket.ticket_number}.`,
-    metadata: { preview: preview ? preview.slice(0, 100) : null },
-  });
+    metadata: {
+      preview: preview ? preview.slice(0, 100) : null,
+      client_name: clientName || 'Client User',
+      subject: ticket.subject || null,
+      status: ticket.status || 'IN_PROGRESS',
+    },
+  }));
 
-  const targetRoom = getPlatformUserRoom(ticket.assigned_to);
-  socketEmitter.emitToRoom(targetRoom, NOTIFICATION_NEW, notification);
+  const createdNotifications = await notificationsRepository.createBatchNotifications(db, items);
 
-  return notification;
+  // Emit real-time notification to each recipient's personal socket room
+  for (let i = 0; i < recipientIds.length; i++) {
+    const userId = recipientIds[i];
+    const notif = createdNotifications[i];
+    if (notif) {
+      socketEmitter.emitToRoom(getPlatformUserRoom(userId), NOTIFICATION_NEW, notif);
+    }
+  }
+
+  return createdNotifications[0] || null;
 }
 
 /**

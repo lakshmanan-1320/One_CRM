@@ -316,6 +316,40 @@ async function triggerAutoCloseMaintenance(req, res, next) {
   }
 }
 
+/**
+ * [Client Admin] Mark support messages on a ticket as read.
+ * PATCH /api/tenant/tickets/:id/read
+ */
+async function markClientTicketRead(req, res, next) {
+  try {
+    const result = await ticketsService.markClientTicketAsRead(req.auth, req.params.id);
+    return res.json({
+      success: true,
+      message: 'Messages marked as read.',
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * [Platform] Mark client messages on a ticket as read.
+ * PATCH /api/platform/tickets/:id/read
+ */
+async function markPlatformTicketRead(req, res, next) {
+  try {
+    const result = await ticketsService.markPlatformTicketAsRead(req.auth, req.params.id);
+    return res.json({
+      success: true,
+      message: 'Messages marked as read.',
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   createClientTicket,
   listClientTickets,
@@ -333,6 +367,8 @@ module.exports = {
   reopenClientTicket,
   addPlatformTicketMessage,
   addClientTicketReply,
+  markClientTicketRead,
+  markPlatformTicketRead,
   triggerAutoCloseMaintenance,
 };
 

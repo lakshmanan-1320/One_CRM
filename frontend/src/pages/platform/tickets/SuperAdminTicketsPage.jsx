@@ -13,6 +13,7 @@ import { useTicketStore } from '../../../features/tickets/store/useTicketStore';
 import { useDepartmentStore } from '../../../features/departments/store/useDepartmentStore';
 import { ticketService } from '../../../features/tickets/services/ticketService';
 import { useAuth } from '../../../hooks/useAuth';
+import { useSupportChatStore } from '../../../features/chat/store/useSupportChatStore';
 import TicketMetricsAndFilters from './components/TicketMetricsAndFilters';
 import TicketTable from './components/TicketTable';
 import TicketDetailsModal from './components/TicketDetailsModal';
@@ -82,12 +83,31 @@ export default function SuperAdminTicketsPage() {
   const [searchParams] = useSearchParams();
   const openTicketId = searchParams.get('openTicketId');
 
+  const { setInitialUnreadCounts, initChatSocket } = useSupportChatStore();
+
+  useEffect(() => {
+    initChatSocket(false);
+  }, [initChatSocket]);
+
   useEffect(() => {
     fetchDepartments({ includeInactive: false });
     ticketService.getPlatformCategories()
       .then((data) => setAvailableCategories(Array.isArray(data) ? data : []))
       .catch((err) => console.error('Failed to load categories for classification:', err));
   }, [fetchDepartments]);
+
+  // Synchronize unread message counts for all loaded platform tickets
+  useEffect(() => {
+    if (platformTickets && platformTickets.length > 0) {
+      const counts = {};
+      platformTickets.forEach((t) => {
+        if (t.unread_count) {
+          counts[t.ticket_id] = t.unread_count;
+        }
+      });
+      setInitialUnreadCounts(counts);
+    }
+  }, [platformTickets, setInitialUnreadCounts]);
 
   const handleOpenReview = useCallback(async (ticketId) => {
     setIsDetailModalOpen(true);

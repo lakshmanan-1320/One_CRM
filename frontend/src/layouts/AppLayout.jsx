@@ -4,12 +4,13 @@ import Sidebar from '../components/Sidebar';
 import Navbar from '../components/Navbar';
 import { useAuth } from '../hooks/useAuth';
 import { pageTitle } from '../utils/helpers';
+import FloatingChatWidget from '../features/chat/components/FloatingChatWidget';
 
 export function AppLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, tenant, panelTitle, navigation, logout } = useAuth();
+  const { user, tenant, isTenant, panelTitle, navigation, logout } = useAuth();
 
   const activePageTitle = pageTitle(location.pathname, panelTitle);
 
@@ -38,6 +39,8 @@ export function AppLayout() {
           <Outlet />
         </div>
       </main>
+
+      <FloatingChatWidget isTenant={isTenant} />
     </div>
   );
 }

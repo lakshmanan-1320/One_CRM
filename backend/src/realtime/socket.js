@@ -8,8 +8,9 @@
 
 const { Server } = require('socket.io');
 const { socketAuthMiddleware } = require('./socket.auth');
-const { getPlatformUserRoom, getSuperAdminRoom, getTenantUserRoom } = require('./socket.rooms');
+const { getPlatformUserRoom, getSuperAdminRoom, getTenantUserRoom, getTicketRoom } = require('./socket.rooms');
 const socketEmitter = require('./socket.emitter');
+const masterDb = require('../infrastructure/masterDb');
 
 let io = null;
 
@@ -61,6 +62,78 @@ function initSocketServer(httpServer) {
         `[realtime] Tenant user connected: ${user.name} (${user.userId}) [tenant: ${user.tenantId}] -> socket ${socket.id}`
       );
     }
+
+    // ── Secure Ticket Chat Room Subscription ──────────────────────────────────
+    socket.on('ticket:join', async (payload, callback) => {
+      try {
+        const ticketId = payload?.ticketId || payload?.ticket_id;
+        if (!ticketId) {
+          if (typeof callback === 'function') callback({ error: 'TICKET_ID_REQUIRED' });
+          return;
+        }
+
+        // Validate Access Permissions
+        if (user.type === 'tenant_user') {
+          const check = await masterDb.query(
+            `SELECT 1 FROM platform_tickets WHERE ticket_id = $1 AND tenant_id = $2`,
+            [ticketId, user.tenantId]
+          );
+          if (check.rowCount === 0) {
+            console.warn(`[realtime] Unauthorized ticket:join attempt by tenant user ${user.userId} for ticket ${ticketId}`);
+            if (typeof callback === 'function') callback({ error: 'UNAUTHORIZED_TICKET_ACCESS' });
+            return;
+          }
+        } else if (user.type === 'platform_user') {
+          if (user.role !== 'super_admin') {
+            const check = await masterDb.query(
+              `SELECT 1
+               FROM platform_tickets t
+               LEFT JOIN platform_department_members m
+                 ON m.department_id = t.department_id
+                AND m.platform_user_id = $2
+                AND m.is_active = true
+               WHERE t.ticket_id = $1
+                 AND (t.assigned_to = $2 OR m.platform_user_id IS NOT NULL)`,
+              [ticketId, user.platformUserId]
+            );
+            if (check.rowCount === 0) {
+              console.warn(`[realtime] Unauthorized ticket:join attempt by platform user ${user.platformUserId} for ticket ${ticketId}`);
+              if (typeof callback === 'function') callback({ error: 'UNAUTHORIZED_TICKET_ACCESS' });
+              return;
+            }
+          }
+        }
+
+        const room = getTicketRoom(ticketId);
+        socket.join(room);
+        console.log(`[realtime] User ${user.name} (${user.type}) joined ticket room ${room}`);
+        if (typeof callback === 'function') callback({ success: true, ticketId, room });
+      } catch (err) {
+        console.error('[realtime] ticket:join error:', err.message);
+        if (typeof callback === 'function') callback({ error: 'JOIN_FAILED' });
+      }
+    });
+
+    socket.on('ticket:leave', (payload) => {
+      const ticketId = payload?.ticketId || payload?.ticket_id;
+      if (ticketId) {
+        const room = getTicketRoom(ticketId);
+        socket.leave(room);
+        console.log(`[realtime] User ${user.name} left ticket room ${room}`);
+      }
+    });
+
+    socket.on('ticket:typing', (payload) => {
+      const ticketId = payload?.ticketId || payload?.ticket_id;
+      if (ticketId) {
+        socket.to(getTicketRoom(ticketId)).emit('ticket:typing', {
+          ticket_id: ticketId,
+          is_typing: Boolean(payload?.isTyping ?? payload?.is_typing),
+          sender_name: user.name,
+          sender_type: user.type,
+        });
+      }
+    });
 
     socket.on('disconnect', (reason) => {
       console.log(`[realtime] Socket disconnected: ${socket.id} (${reason})`);

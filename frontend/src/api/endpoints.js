@@ -33,6 +33,7 @@ export const ENDPOINTS = {
     TICKET_AUTO_ASSIGN: (id) => `/platform/tickets/${id}/auto-assign`,
     TICKET_STATUS: (id) => `/platform/tickets/${id}/status`,
     TICKET_MESSAGES: (id) => `/platform/tickets/${id}/messages`,
+    TICKET_READ: (id) => `/platform/tickets/${id}/read`,
     TICKET_ATTACHMENT_DOWNLOAD: (attachmentId) => `/platform/tickets/attachments/${attachmentId}/download`,
     HIERARCHY: '/platform/hierarchy',
     HIERARCHY_CHAIN: (userId) => `/platform/hierarchy/chain/${userId}`,
@@ -61,6 +62,7 @@ export const ENDPOINTS = {
     TICKET_CLOSE: (id) => `/tenant/tickets/${id}/close`,
     TICKET_REOPEN: (id) => `/tenant/tickets/${id}/reopen`,
     TICKET_REPLY: (id) => `/tenant/tickets/${id}/reply`,
+    TICKET_READ: (id) => `/tenant/tickets/${id}/read`,
     TICKET_ATTACHMENT_DOWNLOAD: (attachmentId) => `/tenant/tickets/attachments/${attachmentId}/download`,
   },
   NOTIFICATIONS: {

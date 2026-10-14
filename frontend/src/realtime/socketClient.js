@@ -90,7 +90,78 @@ export function initSocketClient(token, callbacks = {}) {
     }
   });
 
+  // Ticket Chat Real-Time Event Listeners
+  socketInstance.on('ticket:message:new', (data) => {
+    console.log('[realtime] Received ticket:message:new ->', data.ticket_id);
+    if (typeof callbacks.onTicketMessageNew === 'function') {
+      callbacks.onTicketMessageNew(data);
+    }
+    listeners.message.forEach((fn) => {
+      try { fn(data); } catch (e) { console.error(e); }
+    });
+  });
+
+  socketInstance.on('ticket:message:read', (data) => {
+    console.log('[realtime] Received ticket:message:read ->', data.ticket_id);
+    if (typeof callbacks.onTicketMessageRead === 'function') {
+      callbacks.onTicketMessageRead(data);
+    }
+    listeners.read.forEach((fn) => {
+      try { fn(data); } catch (e) { console.error(e); }
+    });
+  });
+
+  socketInstance.on('ticket:typing', (data) => {
+    if (typeof callbacks.onTicketTyping === 'function') {
+      callbacks.onTicketTyping(data);
+    }
+    listeners.typing.forEach((fn) => {
+      try { fn(data); } catch (e) { console.error(e); }
+    });
+  });
+
   return socketInstance;
+}
+
+const listeners = {
+  message: new Set(),
+  read: new Set(),
+  typing: new Set(),
+};
+
+export function subscribeTicketMessages(fn) {
+  listeners.message.add(fn);
+  return () => listeners.message.delete(fn);
+}
+
+export function subscribeTicketRead(fn) {
+  listeners.read.add(fn);
+  return () => listeners.read.delete(fn);
+}
+
+export function subscribeTicketTyping(fn) {
+  listeners.typing.add(fn);
+  return () => listeners.typing.delete(fn);
+}
+
+export function joinTicketRoom(ticketId, callback) {
+  if (socketInstance && socketInstance.connected) {
+    socketInstance.emit('ticket:join', { ticketId }, (res) => {
+      if (typeof callback === 'function') callback(res);
+    });
+  }
+}
+
+export function leaveTicketRoom(ticketId) {
+  if (socketInstance && socketInstance.connected) {
+    socketInstance.emit('ticket:leave', { ticketId });
+  }
+}
+
+export function emitTicketTyping(ticketId, isTyping) {
+  if (socketInstance && socketInstance.connected) {
+    socketInstance.emit('ticket:typing', { ticketId, isTyping });
+  }
 }
 
 export function disconnectSocketClient() {

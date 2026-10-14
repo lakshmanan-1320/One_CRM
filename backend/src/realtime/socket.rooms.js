@@ -16,8 +16,13 @@ function getTenantUserRoom(tenantId, userId) {
   return `tenant:${tenantId}:user:${userId}`;
 }
 
+function getTicketRoom(ticketId) {
+  return `ticket:${ticketId}`;
+}
+
 module.exports = {
   getPlatformUserRoom,
   getSuperAdminRoom,
   getTenantUserRoom,
+  getTicketRoom,
 };
