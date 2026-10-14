@@ -99,7 +99,15 @@ async function getHierarchy(auth) {
   return { roles: hierarchy.rows, availableRoles: candidates.rows };
 }
 
-async function saveHierarchy(auth, roleIds) {
+async function saveHierarchy(auth, roleIdsByLevel) {
+  const levels = roleIdsByLevel[0] && typeof roleIdsByLevel[0] === 'object' && !Array.isArray(roleIdsByLevel[0])
+    ? roleIdsByLevel
+    : Array.isArray(roleIdsByLevel[0]) ? roleIdsByLevel.map((roleIds, index) => ({ level: index + 1, roleIds })) : [];
+  const normalizedLevels = levels.length && levels[0].roleIds ? levels : roleIdsByLevel.map((id, index) => ({ level: index + 1, roleIds: [id] }));
+  const roleIds = normalizedLevels.flatMap((item) => item.roleIds);
+  if (normalizedLevels.some((item, index) => item.level !== index + 1) || normalizedLevels[0].roleIds.length !== 1) {
+    throw ApiError.badRequest('Levels must be continuous and Admin must be the only role at level 1', 'INVALID_HIERARCHY_LEVELS');
+  }
   if (new Set(roleIds).size !== roleIds.length) {
     throw ApiError.badRequest('A role can only appear once in the hierarchy', 'DUPLICATE_HIERARCHY_ROLE');
   }
@@ -110,10 +118,10 @@ async function saveHierarchy(auth, roleIds) {
     throw ApiError.badRequest('One or more selected roles no longer exist', 'ROLE_NOT_FOUND');
   }
   const admin = await auth.tenantPool.query("SELECT role_id FROM roles WHERE role_code = 'client_admin'");
-  if (!admin.rowCount || roleIds[0] !== admin.rows[0].role_id || roles.rows.some((role) => role.role_code === 'client_admin' && role.role_id !== roleIds[0])) {
+  if (!admin.rowCount || normalizedLevels[0].level !== 1 || normalizedLevels[0].roleIds[0] !== admin.rows[0].role_id || roles.rows.some((role) => role.role_code === 'client_admin' && role.role_id !== admin.rows[0].role_id)) {
     throw ApiError.badRequest('Admin must remain first in the hierarchy', 'ADMIN_MUST_BE_FIRST');
   }
-  return (await usersRepository.saveHierarchy(auth, roleIds)).rows;
+  return (await usersRepository.saveHierarchy(auth, normalizedLevels)).rows;
 }
 
 async function createUser(auth, body) {

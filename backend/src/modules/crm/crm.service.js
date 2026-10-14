@@ -198,6 +198,56 @@ async function setFollowUpActive(auth, id, isActive, visibility) {
   return result.rows[0];
 }
 
+async function listNotes(auth, visibility) {
+  const result = await crmRepository.listNotes(auth, visibility);
+  return result.rows;
+}
+
+async function listNoteOptions(auth, contactVisibility, leadVisibility) {
+  // Use the same contact/lead source and visibility rules as the Calls picker.
+  // Keep author lookup independent so an author-query issue cannot hide all records.
+  const [callOptions, users] = await Promise.all([
+    crmRepository.listCallOptions(auth, contactVisibility, leadVisibility),
+    crmRepository.listNoteAuthors(auth).catch(() => ({ rows: [] })),
+  ]);
+  return {
+    contacts: callOptions.contacts,
+    leads: callOptions.leads,
+    leadTypes: callOptions.leadTypes,
+    users: users.rows,
+  };
+}
+
+async function validateNoteRelations(auth, data, entityVisibility) {
+  const entity = await crmRepository.noteEntityExists(auth, data.entityType, data.entityId, entityVisibility);
+  if (!entity.rowCount) throw ApiError.badRequest('Choose an existing lead or contact', 'INVALID_NOTE_LINK');
+  const author = await crmRepository.noteAuthorExists(auth, data.authorId);
+  if (!author.rowCount) throw ApiError.badRequest('Choose an active non-admin author', 'INVALID_NOTE_AUTHOR');
+}
+
+async function createNote(auth, data, entityVisibility) {
+  await validateNoteRelations(auth, data, entityVisibility);
+  const result = await crmRepository.createNote(auth, data);
+  const created = result.rows[0];
+  await audit(auth, 'create', 'notes', 'note', created.id);
+  return created;
+}
+
+async function updateNote(auth, id, data, visibility, entityVisibility) {
+  await validateNoteRelations(auth, data, entityVisibility);
+  const result = await crmRepository.updateNote(auth, id, data, visibility);
+  if (!result.rowCount) throw ApiError.notFound('Note not found or outside your visibility scope', 'NOTE_NOT_FOUND');
+  await audit(auth, 'update', 'notes', 'note', id);
+  return result.rows[0];
+}
+
+async function setNoteActive(auth, id, isActive, visibility) {
+  const result = await crmRepository.setNoteActive(auth, id, isActive, visibility);
+  if (!result.rowCount) throw ApiError.notFound('Note not found or outside your visibility scope', 'NOTE_NOT_FOUND');
+  await audit(auth, 'update', 'notes', 'note', id, { isActive });
+  return result.rows[0];
+}
+
 async function getTeam(auth) {
   const r = await crmRepository.findTeam(auth);
   return r.rows;
@@ -231,5 +281,10 @@ module.exports = {
   updateFollowUp,
   deleteFollowUp,
   setFollowUpActive,
+  listNotes,
+  listNoteOptions,
+  createNote,
+  updateNote,
+  setNoteActive,
   getTeam
 };

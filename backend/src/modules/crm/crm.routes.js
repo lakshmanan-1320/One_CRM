@@ -21,6 +21,7 @@ const {
   createActivitySchema,
   followUpSchema,
   followUpStatusSchema,
+  noteSchema,
   validate
 } = require('./crm.validation');
 
@@ -94,6 +95,12 @@ router.post('/follow-ups', requirePermission('activities.create'), validate(foll
 router.patch('/follow-ups/:id', requirePermission('activities.edit'), validate(followUpSchema), crmController.updateFollowUp);
 router.patch('/follow-ups/:id/status', requirePermission('activities.edit'), validate(followUpStatusSchema), crmController.setFollowUpActive);
 router.delete('/follow-ups/:id', requirePermission('activities.delete'), crmController.deleteFollowUp);
+
+router.get('/notes/options', requirePermission('activities.view'), crmController.listNoteOptions);
+router.get('/notes', requirePermission('activities.view'), crmController.listNotes);
+router.post('/notes', requirePermission('activities.create'), validate(noteSchema), crmController.createNote);
+router.patch('/notes/:id', requirePermission('activities.edit'), validate(noteSchema), crmController.updateNote);
+router.patch('/notes/:id/status', requirePermission('activities.edit'), validate(callStatusSchema), crmController.setNoteActive);
 
 // Leads CRUD
 router.post(

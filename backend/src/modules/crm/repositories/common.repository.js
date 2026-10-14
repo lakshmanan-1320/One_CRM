@@ -19,9 +19,15 @@ async function listEntities(auth, table, visibleClause, visibleParams = [], { cl
        WHERE (${visibleClause.replaceAll('assigned_to', 't.assigned_to')})
        ORDER BY t.created_at DESC LIMIT 200`
     : table === 'leads'
-      ? `SELECT l.*, l.lead_id AS id, lt.name AS lead_type_name
+      ? `SELECT l.*, l.lead_id AS id, lt.name AS lead_type_name,
+                lead_owner.user_name AS assigned_to_name,
+                COALESCE(l.custom_fields->>'location', l.custom_fields->>'city',
+                         l.custom_fields->'address'->>'city', contact.custom_fields->>'location',
+                         contact.custom_fields->>'city', contact.custom_fields->'address'->>'city') AS location
          FROM leads l
          LEFT JOIN lead_types lt ON lt.lead_type_id = l.lead_type_id
+         LEFT JOIN users lead_owner ON lead_owner.user_id = l.owner_user_id
+         LEFT JOIN contacts contact ON contact.contact_id = l.contact_id
          WHERE (${visibleClause.replaceAll('owner_user_id', 'l.owner_user_id')})
          ORDER BY l.created_at DESC LIMIT 200`
       : table === 'calls'

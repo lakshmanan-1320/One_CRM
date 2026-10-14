@@ -36,7 +36,7 @@ async function getHierarchy(req, res, next) {
 }
 
 async function saveHierarchy(req, res, next) {
-  try { return ok(res, await usersService.saveHierarchy(req.auth, req.body.roleIds)); } catch (err) { next(err); }
+  try { return ok(res, await usersService.saveHierarchy(req.auth, req.body.roleIdsByLevel || req.body.roleIds)); } catch (err) { next(err); }
 }
 
 async function createUser(req, res, next) {

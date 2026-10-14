@@ -34,11 +34,12 @@ async function ensureRoleHierarchy(auth) {
     CREATE TABLE IF NOT EXISTS role_hierarchy (
       role_id UUID PRIMARY KEY REFERENCES roles(role_id) ON DELETE CASCADE,
       parent_role_id UUID REFERENCES roles(role_id) ON DELETE SET NULL,
-      hierarchy_level INTEGER NOT NULL UNIQUE CHECK (hierarchy_level > 0),
+      hierarchy_level INTEGER NOT NULL CHECK (hierarchy_level > 0),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  await auth.tenantPool.query(`ALTER TABLE role_hierarchy DROP CONSTRAINT IF EXISTS role_hierarchy_hierarchy_level_key`);
   await auth.tenantPool.query(
     `INSERT INTO role_hierarchy (role_id, parent_role_id, hierarchy_level)
      SELECT role_id, parent_role_id, hierarchy_level
@@ -69,7 +70,12 @@ async function findHierarchyCandidates(auth) {
   );
 }
 
-async function saveHierarchy(auth, roleIds) {
+async function saveHierarchy(auth, roleIdsByLevel) {
+  const levels = roleIdsByLevel[0] && typeof roleIdsByLevel[0] === 'object' && !Array.isArray(roleIdsByLevel[0])
+    ? roleIdsByLevel
+    : Array.isArray(roleIdsByLevel[0]) ? roleIdsByLevel.map((roleIds, index) => ({ level: index + 1, roleIds })) : [];
+  const normalizedLevels = levels.length && levels[0].roleIds ? levels : roleIdsByLevel.map((id, index) => ({ level: index + 1, roleIds: [id] }));
+  const roleIds = normalizedLevels.flatMap((item) => item.roleIds);
   await ensureRoleHierarchy(auth);
   const client = await auth.tenantPool.connect();
   try {
@@ -103,25 +109,18 @@ async function saveHierarchy(auth, roleIds) {
     await client.query('UPDATE roles SET hierarchy_level = 0, parent_role_id = NULL');
     await client.query(
       `UPDATE roles AS role
-       SET hierarchy_level = requested.position::integer,
-           parent_role_id = CASE WHEN requested.position = 1 THEN NULL ELSE requested.parent_role_id END
-       FROM (
-         SELECT role_id,
-                position,
-                LAG(role_id) OVER (ORDER BY position) AS parent_role_id
-         FROM unnest($1::uuid[]) WITH ORDINALITY AS requested(role_id, position)
-       ) AS requested
+       SET hierarchy_level = requested.hierarchy_level,
+           parent_role_id = requested.parent_role_id
+       FROM unnest($1::uuid[], $2::integer[], $3::uuid[]) AS requested(role_id, hierarchy_level, parent_role_id)
        WHERE role.role_id = requested.role_id`,
-      [roleIds]
+      [roleIds, normalizedLevels.flatMap((item) => item.roleIds.map(() => item.level)), normalizedLevels.flatMap((item, index) => item.roleIds.map(() => index === 0 ? null : normalizedLevels[index - 1].roleIds[0]))]
     );
     if (roleIds.length) {
       await client.query(
         `INSERT INTO role_hierarchy (role_id, parent_role_id, hierarchy_level)
-         SELECT selected.role_id, selected.parent_role_id, selected.hierarchy_level
-         FROM unnest($1::uuid[]) WITH ORDINALITY AS requested(role_id, position)
-         JOIN roles AS selected ON selected.role_id = requested.role_id
-         ORDER BY requested.position`,
-        [roleIds]
+         SELECT role_id, parent_role_id, hierarchy_level
+         FROM unnest($1::uuid[], $2::integer[], $3::uuid[]) AS requested(role_id, hierarchy_level, parent_role_id)`,
+        [roleIds, normalizedLevels.flatMap((item) => item.roleIds.map(() => item.level)), normalizedLevels.flatMap((item, index) => item.roleIds.map(() => index === 0 ? null : normalizedLevels[index - 1].roleIds[0]))]
       );
     }
     await client.query('COMMIT');

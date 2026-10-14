@@ -46,6 +46,13 @@ export default function AddTenantUserPage() {
   }), [visibleUsers]);
   const pageCount = Math.max(1, Math.ceil(filteredUsers.length / 10));
   const pageUsers = filteredUsers.slice((page - 1) * 10, page * 10);
+  const selectedRoleLevel = Number(roles.find((role) => role.id === form.roleId)?.hierarchy_level || 0);
+  const eligibleReportingUsers = users.filter((user) => (
+    user.id !== editingUserId
+    && selectedRoleLevel > 0
+    && Number(user.hierarchy_level) > 0
+    && Number(user.hierarchy_level) < selectedRoleLevel
+  ));
   useEffect(() => { setPage((current) => Math.min(current, pageCount)); }, [pageCount]);
   useEffect(() => { setPage(1); }, [filters]);
 
@@ -68,7 +75,14 @@ export default function AddTenantUserPage() {
       .finally(() => setLoadingUsers(false));
   }, []);
 
-  const update = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
+  const update = (event) => {
+    const { name, value } = event.target;
+    setForm((current) => ({
+      ...current,
+      [name]: value,
+      ...(name === 'roleId' ? { reportsToUserId: '' } : {}),
+    }));
+  };
   const updateFilterDraft = (event) => setFilterDraft((current) => ({ ...current, [event.target.name]: event.target.value }));
   const resetFilters = () => { setFilterDraft(initialFilters); setFilters(initialFilters); };
   const submit = async (event) => {
@@ -275,7 +289,7 @@ export default function AddTenantUserPage() {
             <label className="tenant-user-field">Work email <span className="required-mark">*</span><input name="email" type="email" autoComplete="email" value={form.email} onChange={update} placeholder="name@company.com" required /></label>
             <label className="tenant-user-field">Mobile number<input name="mobile" type="tel" autoComplete="tel" value={form.mobile} onChange={update} placeholder="Enter mobile number" /></label>
             <label className="tenant-user-field">Role <span className="required-mark">*</span><select name="roleId" value={form.roleId} onChange={update} required><option value="">Select a role</option>{roles.map((role) => <option key={role.id} value={role.id}>Level {role.hierarchy_level} · {role.name}</option>)}</select></label>
-            <label className="tenant-user-field">Reports to<select name="reportsToUserId" value={form.reportsToUserId} onChange={update}><option value="">Reports to me</option>{users.filter((user) => user.id !== editingUserId).map((user) => <option key={user.id} value={user.id}>{user.name} · {user.role_name}</option>)}</select><small>Choose the manager this user reports to.</small></label>
+            <label className="tenant-user-field">Reports to<select name="reportsToUserId" value={form.reportsToUserId} onChange={update} disabled={!selectedRoleLevel}><option value="">Reports to me</option>{eligibleReportingUsers.map((user) => <option key={user.id} value={user.id}>{user.name} · {user.role_name}</option>)}</select><small>{selectedRoleLevel ? 'Only users with a higher role level are shown.' : 'Select a role first to see eligible reporting managers.'}</small></label>
             <label className="tenant-user-field">Password<input name="password" type="password" autoComplete="new-password" minLength={8} value={form.password} onChange={update} placeholder={editingUserId ? 'Leave blank to keep current password' : 'Leave blank to send an invitation'} /><small>{editingUserId ? 'Leave blank to keep the current password.' : 'Leave blank to create an invitation.'}</small></label>
           </div>
         </section>

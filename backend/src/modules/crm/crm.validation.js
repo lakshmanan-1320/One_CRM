@@ -123,6 +123,13 @@ const followUpSchema = z.object({
 
 const followUpStatusSchema = z.object({ isActive: z.coerce.boolean() });
 
+const noteSchema = z.object({
+  body: z.string().trim().min(1).max(10000),
+  entityType: z.enum(['lead', 'contact']),
+  entityId: z.string().uuid(),
+  authorId: z.string().uuid(),
+});
+
 function validate(schema) {
   return (req, res, next) => {
     try {
@@ -148,5 +155,6 @@ module.exports = {
   createActivitySchema,
   followUpSchema,
   followUpStatusSchema,
+  noteSchema,
   validate
 };

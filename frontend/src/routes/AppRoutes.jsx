@@ -10,6 +10,7 @@ import DashboardPage from '../pages/DashboardPage';
 import DataPage from '../pages/DataPage';
 import TasksPage from '../pages/TasksPage';
 import CallsPage from '../pages/CallsPage';
+import NotesPage from '../pages/NotesPage';
 import MasterDataPage from '../pages/MasterDataPage';
 import AddTenantUserPage from '../pages/users/AddTenantUserPage';
 import RolesPage from '../pages/users/RolesPage';
@@ -132,6 +133,7 @@ export function AppRoutes() {
           <Route path="/crm/:type" element={<DataPage />} />
           <Route path="/module/tasks" element={<TasksPage />} />
           <Route path="/module/calls" element={<CallsPage />} />
+          <Route path="/module/notes" element={<NotesPage />} />
           <Route path="/module/settings/master-data" element={<MasterDataPage />} />
           {/* Client Panel ï¿½ User Management */}
           <Route path="/module/users/add" element={<AddTenantUserPage />} />

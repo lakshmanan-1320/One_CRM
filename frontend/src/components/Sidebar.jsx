@@ -360,6 +360,15 @@ export function Sidebar({
         const suppliedActivities =
           supplied.find((item) => item.key === 'activities') ||
           CLIENT_ADMIN_MENU[2];
+        const activities = {
+          ...suppliedActivities,
+          subItems: [
+            ...(suppliedActivities.subItems || []),
+            ...CLIENT_ADMIN_MENU[2].subItems.filter((required) =>
+              !suppliedActivities.subItems?.some((item) => item.path === required.path),
+            ),
+          ],
+        };
         const suppliedSettings = supplied.find((item) => item.key === 'settings') || CLIENT_ADMIN_MENU[3];
         const userManagement = {
           ...suppliedUsers,
@@ -384,7 +393,7 @@ export function Sidebar({
         return [
           dashboard,
           userManagement,
-          suppliedActivities,
+          activities,
           settings,
           ...supplied.filter(
             (item) => !['dashboard', 'users', 'activities', 'settings'].includes(item.key)

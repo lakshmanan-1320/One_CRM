@@ -186,7 +186,7 @@ const resolvedType =
   const display =
     rows.length > 0
       ? resolvedType === 'leads'
-        ? rows.slice(0, 8).map((lead) => [
+        ? rows.map((lead) => [
             lead.name,
             lead.email || '—',
             lead.phone || '—',

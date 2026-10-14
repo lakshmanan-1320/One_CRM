@@ -216,6 +216,44 @@ async function listFollowUps(req, res, next) {
   } catch (err) { next(err); }
 }
 
+async function listNotes(req, res, next) {
+  try {
+    const visibility = visibleOwnerSql(req, 'n.owner_user_id', [], 1);
+    return ok(res, await crmService.listNotes(req.auth, visibility));
+  } catch (err) { next(err); }
+}
+
+async function listNoteOptions(req, res, next) {
+  try {
+    const contacts = visibleOwnerSql(req, 'contact.owner_user_id', [], 1);
+    const leads = visibleOwnerSql(req, 'lead.owner_user_id', [], 1);
+    return ok(res, await crmService.listNoteOptions(req.auth, contacts, leads));
+  } catch (err) { next(err); }
+}
+
+async function createNote(req, res, next) {
+  try {
+    const visibility = visibleOwnerSql(req, `${req.body.entityType}.owner_user_id`, [], 2);
+    return created(res, await crmService.createNote(req.auth, req.body, visibility));
+  }
+  catch (err) { next(err); }
+}
+
+async function updateNote(req, res, next) {
+  try {
+    const visibility = visibleOwnerSql(req, 'note.owner_user_id', [], 6);
+    const entityVisibility = visibleOwnerSql(req, `${req.body.entityType}.owner_user_id`, [], 2);
+    return ok(res, await crmService.updateNote(req.auth, req.params.id, req.body, visibility, entityVisibility));
+  } catch (err) { next(err); }
+}
+
+async function setNoteActive(req, res, next) {
+  try {
+    const visibility = visibleOwnerSql(req, 'note.owner_user_id', [], 2);
+    return ok(res, await crmService.setNoteActive(req.auth, req.params.id, req.body.isActive, visibility));
+  } catch (err) { next(err); }
+}
+
 async function createFollowUp(req, res, next) {
   try { return created(res, await crmService.createFollowUp(req.auth, req.body)); }
   catch (err) { next(err); }
@@ -275,6 +313,11 @@ module.exports = {
   deleteCall,
   createActivity,
   listFollowUps,
+  listNotes,
+  listNoteOptions,
+  createNote,
+  updateNote,
+  setNoteActive,
   createFollowUp,
   updateFollowUp,
   deleteFollowUp,
