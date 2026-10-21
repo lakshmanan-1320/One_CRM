@@ -258,11 +258,15 @@ const updateGeneralSettingsSchema = z
   })
   .strict();
 
+// Roles are database-driven (platform_roles); existence, level and seniority
+// are enforced by roleRules.validateUserPlacement.
+const platformRoleCode = z.string({ required_error: 'role is required' }).trim().min(1).max(50);
+
 const createPlatformUserSchema = z.object({
   name: z.string().trim().min(2).max(160),
   email: z.string().trim().toLowerCase().email(),
   password: z.string().min(8).max(200),
-  role: z.enum(['super_admin', 'admin', 'manager', 'employee']),
+  role: platformRoleCode,
   reports_to_id: z.string().uuid().optional().nullable().or(z.literal('')).transform((val) => val || null),
   reports_to_platform_user_id: z.string().uuid().optional().nullable().or(z.literal('')).transform((val) => val || null),
   department_id: z.string().uuid().optional().nullable(),
@@ -274,7 +278,7 @@ const updatePlatformUserSchema = z.object({
   name: z.string().trim().min(2).max(160),
   email: z.string().trim().toLowerCase().email(),
   password: z.string().min(8).max(200).optional(),
-  role: z.enum(['super_admin', 'admin', 'manager', 'employee']),
+  role: platformRoleCode,
   reports_to_id: z.string().uuid().optional().nullable().or(z.literal('')).transform((val) => val || null),
   reports_to_platform_user_id: z.string().uuid().optional().nullable().or(z.literal('')).transform((val) => val || null),
   department_id: z.string().uuid().optional().nullable(),

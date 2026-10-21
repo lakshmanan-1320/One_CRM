@@ -19,6 +19,12 @@ const { TICKET_MESSAGE_NEW, TICKET_MESSAGE_READ } = require('../../realtime/sock
 
 const UPLOADS_DIR = path.join(__dirname, '../../../uploads/tickets');
 
+// Supervisory ticket authority (reclassify / manual assign / close) comes from
+// the actor's platform role flag, loaded by the auth middleware.
+function isSupervisoryActor(auth) {
+  return auth?.type === 'platform' && auth?.user?.is_supervisory === true;
+}
+
 // Ensure upload directory exists
 function ensureUploadDir() {
   if (!fs.existsSync(UPLOADS_DIR)) {
@@ -466,9 +472,9 @@ async function classifyTicket(auth, ticketId, payload) {
   // Role Capability: Only Managers and Super Admins can reclassify tickets
   const role = auth?.role || auth?.user?.role || auth?.roleCode;
   const isSuperAdmin = auth?.panel === 'super_admin' || role === 'super_admin';
-  const isManager = role === 'manager';
+  const isManager = isSupervisoryActor(auth);
   if (!isSuperAdmin && !isManager) {
-    throw ApiError.forbidden('Only Managers and Super Admins can reclassify tickets.', 'ROLE_FORBIDDEN');
+    throw ApiError.forbidden('Only supervisory roles and Super Admins can reclassify tickets.', 'ROLE_FORBIDDEN');
   }
 
   // 1. Validate Category and Sub-Category classification
@@ -889,9 +895,9 @@ async function tryAutoAssignTicket(ticketId) {
 async function manualAssignTicket(auth, ticketId, payload) {
   const role = auth?.role || auth?.user?.role || auth?.roleCode;
   const isSuperAdmin = auth?.panel === 'super_admin' || role === 'super_admin';
-  const isManager = role === 'manager';
+  const isManager = isSupervisoryActor(auth);
   if (!isSuperAdmin && !isManager) {
-    throw ApiError.forbidden('Only Managers and Super Admins can manually assign tickets.', 'ROLE_FORBIDDEN');
+    throw ApiError.forbidden('Only supervisory roles and Super Admins can manually assign tickets.', 'ROLE_FORBIDDEN');
   }
 
   const ticket = await ticketsRepository.findTicketById(ticketId);
@@ -1165,10 +1171,10 @@ async function updatePlatformTicketStatus(auth, ticketId, payload) {
   if (targetStatus === 'CLOSED') {
     const role = auth?.role || auth?.user?.role || auth?.roleCode;
     const isSuperAdmin = auth?.panel === 'super_admin' || role === 'super_admin';
-    const isManager = role === 'manager';
+    const isManager = isSupervisoryActor(auth);
     if (!isSuperAdmin && !isManager) {
       throw ApiError.forbidden(
-        'Support agents can resolve tickets. Only Managers or Super Admins can officially close a ticket.',
+        'Support agents can resolve tickets. Only supervisory roles or Super Admins can officially close a ticket.',
         'ROLE_FORBIDDEN'
       );
     }

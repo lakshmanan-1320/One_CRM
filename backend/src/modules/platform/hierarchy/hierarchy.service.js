@@ -8,6 +8,9 @@
  */
 
 const hierarchyRepository = require('./hierarchy.repository');
+const rolesRepository = require('../roles/roles.repository');
+const { validateUserPlacement } = require('../roles/roleRules');
+const masterDb = require('../../../infrastructure/masterDb');
 const ApiError = require('../../../common/errors/ApiError');
 
 /**
@@ -63,25 +66,35 @@ async function getSubordinateUserIds(managerId) {
 }
 
 /**
- * Updates a user's reporting manager with validation.
+ * Updates a user's reporting manager with seniority, cycle and actor validation.
  *
+ * @param {object} auth
  * @param {string} userId
  * @param {string|null} reportsToId
  * @returns {Promise<object>}
  */
-async function updateReportsTo(userId, reportsToId) {
+async function updateReportsTo(auth, userId, reportsToId) {
   const normalizedReportsTo = reportsToId || null;
 
-  if (normalizedReportsTo) {
-    await validateReportingCycle(userId, normalizedReportsTo);
-  }
+  return masterDb.withTransaction(async (client) => {
+    const user = await rolesRepository.findUserWithLevel(userId, client);
+    if (!user) {
+      throw ApiError.notFound('Platform user not found.', 'USER_NOT_FOUND');
+    }
 
-  const updated = await hierarchyRepository.updateUserReportsTo(userId, normalizedReportsTo);
-  if (!updated) {
-    throw ApiError.notFound('Platform user not found.', 'USER_NOT_FOUND');
-  }
+    await validateUserPlacement(client, {
+      auth,
+      existingUserId: userId,
+      roleCode: user.role,
+      reportsToId: normalizedReportsTo,
+    });
 
-  return updated;
+    const updated = await hierarchyRepository.updateUserReportsTo(userId, normalizedReportsTo, client);
+    if (!updated) {
+      throw ApiError.notFound('Platform user not found.', 'USER_NOT_FOUND');
+    }
+    return updated;
+  });
 }
 
 /**

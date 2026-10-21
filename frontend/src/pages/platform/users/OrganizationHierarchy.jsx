@@ -31,12 +31,41 @@ import {
   Shield,
   Crown,
   Eye,
+  AlertTriangle,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import { useNavigate } from 'react-router-dom';
+import useAuthStore from '../../../store/useAuthStore';
+import { canAccessPath, isReportingViolation, levelLabel } from '../../../features/roles/roleHierarchy';
 import { useHierarchyStore } from '../../../features/hierarchy/store/useHierarchyStore';
 import hierarchyService from '../../../features/hierarchy/services/hierarchyService';
 
-export default function OrganizationHierarchy() {
+const VIEW_PATHS = { tree: '/platform/hierarchy/tree', matrix: '/platform/hierarchy/matrix' };
+
+const roleWithLevel = (user) =>
+  Number(user?.hierarchy_level) > 0
+    ? `${levelLabel(user.hierarchy_level)} · ${user.role_name || user.role}`
+    : user?.role_name || user?.role;
+
+const ViolationBadge = ({ user }) =>
+  user?.reporting_violation ? (
+    <span
+      title="Existing reporting line where the manager is not more senior. Preserved as-is; reassign to resolve."
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10, fontWeight: 700, color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', padding: '2px 6px', borderRadius: 4 }}
+    >
+      <AlertTriangle size={10} /> Seniority violation
+    </span>
+  ) : null;
+
+export default function OrganizationHierarchy({ view = 'tree' }) {
+  const navigate = useNavigate();
+  const authUser = useAuthStore((state) => state.user);
+  const panel = useAuthStore((state) => state.panel);
+  const navigation = useAuthStore((state) => state.navigation);
+  const visibleTabs = Object.keys(VIEW_PATHS).filter((tab) =>
+    canAccessPath(navigation, VIEW_PATHS[tab], authUser, panel)
+  );
+
   const {
     tree,
     isLoading,
@@ -48,7 +77,9 @@ export default function OrganizationHierarchy() {
 
   const [allUsers, setAllUsers] = useState([]);
   const [departments, setDepartments] = useState([]);
-  const [activeTab, setActiveTab] = useState('tree'); // 'tree' | 'matrix'
+  // Tree and Matrix are separate permissioned pages; the route decides the view.
+  const activeTab = view === 'matrix' ? 'matrix' : 'tree';
+  const setActiveTab = (tab) => navigate(VIEW_PATHS[tab]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDeptId, setSelectedDeptId] = useState('all');
   const [collapsedNodes, setCollapsedNodes] = useState({});
@@ -312,7 +343,7 @@ export default function OrganizationHierarchy() {
 
           {/* Role / Designation */}
           <div className="org-card-role">
-            {isSuperAdmin ? 'Root Platform Executive' : (node.role_name || node.role)}
+            {isSuperAdmin ? 'Root Platform Executive' : roleWithLevel(node)}
           </div>
 
           {/* Department Tag */}
@@ -326,6 +357,10 @@ export default function OrganizationHierarchy() {
           <div className="org-card-status">
             <span className="status-dot" /> ACTIVE
           </div>
+
+          {node.reporting_violation && (
+            <div style={{ marginBottom: 8 }}><ViolationBadge user={node} /></div>
+          )}
 
           {!isSuperAdmin && !node.reports_to_id && (
             <div style={{ fontSize: 10, color: '#f26b38', background: '#fff7ed', border: '1px solid #fed7aa', padding: '2px 6px', borderRadius: 4, fontWeight: 700, marginBottom: 8 }}>
@@ -367,7 +402,7 @@ export default function OrganizationHierarchy() {
             <GitFork size={22} color="#ffffff" />
           </div>
           <div>
-            <h1 className="org-page-title">Org Chart / Manager Matrix</h1>
+            <h1 className="org-page-title">{activeTab === 'matrix' ? 'Hierarchy Matrix' : 'Hierarchy Tree'}</h1>
             <p className="org-page-subtitle">
               Visualize reporting hierarchy and cross-functional manager assignments
             </p>
@@ -427,6 +462,7 @@ export default function OrganizationHierarchy() {
       <div className="org-control-card">
         {/* Tab Buttons */}
         <div className="org-tabs-bar">
+          {visibleTabs.includes('tree') && (
           <button
             type="button"
             className={`org-tab-btn ${activeTab === 'tree' ? 'active' : ''}`}
@@ -435,7 +471,9 @@ export default function OrganizationHierarchy() {
             <GitFork size={15} />
             <span>Tree View</span>
           </button>
+          )}
 
+          {visibleTabs.includes('matrix') && (
           <button
             type="button"
             className={`org-tab-btn ${activeTab === 'matrix' ? 'active' : ''}`}
@@ -444,6 +482,7 @@ export default function OrganizationHierarchy() {
             <Layers size={15} />
             <span>Matrix View</span>
           </button>
+          )}
         </div>
 
         {/* Filter Inputs */}
@@ -547,8 +586,11 @@ export default function OrganizationHierarchy() {
 
                       <td>
                         <span className="matrix-role-pill">
-                          {user.role_name || user.role}
+                          {roleWithLevel(user)}
                         </span>
+                        {user.reporting_violation && (
+                          <div style={{ marginTop: 4 }}><ViolationBadge user={user} /></div>
+                        )}
                       </td>
 
                       <td>
@@ -681,7 +723,7 @@ export default function OrganizationHierarchy() {
                   {targetUser.platform_user_name}
                 </div>
                 <div style={{ fontSize: 12, color: '#64748b' }}>
-                  {targetUser.platform_user_email} • <span style={{ fontWeight: 600 }}>{targetUser.role_name || targetUser.role}</span>
+                  {targetUser.platform_user_email} • <span style={{ fontWeight: 600 }}>{roleWithLevel(targetUser)}</span>
                 </div>
               </div>
             </div>
@@ -697,13 +739,24 @@ export default function OrganizationHierarchy() {
                   <option value="">— Super Admin (Platform Root Executive) —</option>
                   {effectiveUsers
                     .filter((u) => u.platform_user_id !== targetUser.platform_user_id && u.role !== 'super_admin')
+                    .filter((u) =>
+                      // Only active, strictly more senior users — plus the current manager so a
+                      // preserved legacy line is still shown.
+                      u.platform_user_id === targetUser.reports_to_id ||
+                      ((u.platform_user_status || 'active') === 'active' &&
+                        !isReportingViolation(targetUser.hierarchy_level, u.hierarchy_level))
+                    )
                     .map((mgr) => (
                       <option key={mgr.platform_user_id} value={mgr.platform_user_id}>
-                        {mgr.platform_user_name} ({mgr.role_name || mgr.role})
+                        {mgr.platform_user_name} ({roleWithLevel(mgr)})
+                        {isReportingViolation(targetUser.hierarchy_level, mgr.hierarchy_level) ? ' — current, not senior' : ''}
                       </option>
                     ))}
                 </select>
               </label>
+              <p style={{ margin: '8px 0 0', fontSize: 12, color: '#64748b' }}>
+                Only users at a more senior level than {targetUser.role_name || targetUser.role} ({levelLabel(targetUser.hierarchy_level)}) are listed.
+              </p>
 
               <div className="org-modal-actions">
                 <button

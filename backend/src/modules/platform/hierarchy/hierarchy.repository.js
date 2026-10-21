@@ -51,6 +51,7 @@ async function findEscalationChain(userId) {
         u.platform_user_email,
         u.role,
         r.role_name,
+        COALESCE(r.hierarchy_level, 0) AS hierarchy_level,
         u.reports_to_id,
         1 AS level
       FROM platform_users u
@@ -65,6 +66,7 @@ async function findEscalationChain(userId) {
         mgr.platform_user_email,
         mgr.role,
         r.role_name,
+        COALESCE(r.hierarchy_level, 0) AS hierarchy_level,
         mgr.reports_to_id,
         rc.level + 1
       FROM platform_users mgr
@@ -78,6 +80,7 @@ async function findEscalationChain(userId) {
       platform_user_email,
       role,
       role_name,
+      hierarchy_level,
       reports_to_id,
       level
     FROM reporting_chain
@@ -130,8 +133,14 @@ async function findActivePlatformUsersWithDepartments() {
       u.platform_user_email,
       u.role,
       r.role_name,
+      COALESCE(r.hierarchy_level, 0) AS hierarchy_level,
+      COALESCE(r.is_supervisory, false) AS is_supervisory,
       u.platform_user_status,
       u.reports_to_id,
+      CASE
+        WHEN u.reports_to_id IS NULL THEN false
+        ELSE (COALESCE(r.hierarchy_level, 0) = 0 OR COALESCE(mr.hierarchy_level, 0) = 0 OR mr.hierarchy_level >= r.hierarchy_level)
+      END AS reporting_violation,
       u.created_at,
       COALESCE(
         json_agg(
@@ -146,10 +155,12 @@ async function findActivePlatformUsersWithDepartments() {
       ) AS departments
     FROM platform_users u
     LEFT JOIN platform_roles r ON r.role_code = u.role
+    LEFT JOIN platform_users mgr ON mgr.platform_user_id = u.reports_to_id
+    LEFT JOIN platform_roles mr ON mr.role_code = mgr.role
     LEFT JOIN platform_department_members dm ON dm.platform_user_id = u.platform_user_id AND dm.is_active = true
     LEFT JOIN platform_departments d ON d.department_id = dm.department_id
     WHERE u.platform_user_status = 'active'
-    GROUP BY u.platform_user_id, r.role_name
+    GROUP BY u.platform_user_id, r.role_id, mr.role_id
     ORDER BY u.created_at ASC;
   `;
 
@@ -162,10 +173,11 @@ async function findActivePlatformUsersWithDepartments() {
  *
  * @param {string} userId
  * @param {string|null} reportsToId
+ * @param {object} [db] - pg client when running inside a transaction
  * @returns {Promise<object|null>}
  */
-async function updateUserReportsTo(userId, reportsToId) {
-  const res = await masterDb.query(
+async function updateUserReportsTo(userId, reportsToId, db = masterDb) {
+  const res = await db.query(
     `
     UPDATE platform_users
     SET
