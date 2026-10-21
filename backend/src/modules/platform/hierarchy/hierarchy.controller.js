@@ -50,7 +50,7 @@ async function updateUserReportsTo(req, res, next) {
     const { userId } = req.params;
     const { reports_to_id } = req.body;
 
-    const updated = await hierarchyService.updateReportsTo(userId, reports_to_id);
+    const updated = await hierarchyService.updateReportsTo(req.auth, userId, reports_to_id);
 
     res.json({
       success: true,

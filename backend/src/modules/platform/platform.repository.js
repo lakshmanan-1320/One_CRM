@@ -501,11 +501,18 @@ async function findPlatformUsers() {
       u.platform_user_email,
       u.role,
       r.role_name,
+      COALESCE(r.hierarchy_level, 0) AS hierarchy_level,
+      COALESCE(r.is_supervisory, false) AS is_supervisory,
       u.reports_to_id,
       u.reports_to_id AS reports_to_platform_user_id,
       mgr.platform_user_name AS reports_to_name,
       mgr.platform_user_email AS reports_to_email,
       mgr.role AS reports_to_role,
+      mr.hierarchy_level AS reports_to_level,
+      CASE
+        WHEN u.reports_to_id IS NULL THEN false
+        ELSE (COALESCE(r.hierarchy_level, 0) = 0 OR COALESCE(mr.hierarchy_level, 0) = 0 OR mr.hierarchy_level >= r.hierarchy_level)
+      END AS reporting_violation,
       u.platform_user_status,
       u.last_login_at,
       u.created_at,
@@ -540,9 +547,10 @@ async function findPlatformUsers() {
     FROM platform_users u
     LEFT JOIN platform_roles r ON r.role_code = u.role
     LEFT JOIN platform_users mgr ON mgr.platform_user_id = u.reports_to_id
+    LEFT JOIN platform_roles mr ON mr.role_code = mgr.role
     LEFT JOIN platform_department_members dm ON dm.platform_user_id = u.platform_user_id AND dm.is_active = true
     LEFT JOIN platform_departments d ON d.department_id = dm.department_id
-    GROUP BY u.platform_user_id, r.role_name, mgr.platform_user_name, mgr.platform_user_email, mgr.role
+    GROUP BY u.platform_user_id, r.role_id, mgr.platform_user_name, mgr.platform_user_email, mgr.role, mr.role_id
     ORDER BY u.created_at DESC
   `);
 }
@@ -556,16 +564,24 @@ async function findPlatformUserById(id) {
       u.platform_user_email,
       u.role,
       r.role_name,
+      COALESCE(r.hierarchy_level, 0) AS hierarchy_level,
+      COALESCE(r.is_supervisory, false) AS is_supervisory,
       u.platform_user_status,
       u.reports_to_id,
       mgr.platform_user_name AS reports_to_name,
       mgr.platform_user_email AS reports_to_email,
       mgr.role AS reports_to_role,
+      mr.hierarchy_level AS reports_to_level,
+      CASE
+        WHEN u.reports_to_id IS NULL THEN false
+        ELSE (COALESCE(r.hierarchy_level, 0) = 0 OR COALESCE(mr.hierarchy_level, 0) = 0 OR mr.hierarchy_level >= r.hierarchy_level)
+      END AS reporting_violation,
       u.last_login_at,
       u.created_at
     FROM platform_users u
     LEFT JOIN platform_roles r ON r.role_code = u.role
     LEFT JOIN platform_users mgr ON mgr.platform_user_id = u.reports_to_id
+    LEFT JOIN platform_roles mr ON mr.role_code = mgr.role
     WHERE u.platform_user_id = $1
     `,
     [id]
@@ -811,17 +827,14 @@ async function deleteClient(auth, id) {
   };
 }
 
-async function findPlatformRoles() {
-  return masterDb.query(`
-    SELECT role_code, role_name, description
-    FROM platform_roles
-    WHERE is_active = true
-    ORDER BY role_name
-  `);
+// Runs inside the caller transaction when `db` is a client, so placement
+// validation and the write commit atomically.
+function inTransaction(db, callback) {
+  return db ? callback(db) : masterDb.withTransaction(callback);
 }
 
-async function createPlatformUser(data) {
-  return masterDb.withTransaction(async (client) => {
+async function createPlatformUser(data, db = null) {
+  return inTransaction(db, async (client) => {
     const userRes = await client.query(
       `
         INSERT INTO platform_users (
@@ -892,8 +905,8 @@ async function createPlatformUser(data) {
   });
 }
 
-async function updatePlatformUser(id, data) {
-  return masterDb.withTransaction(async (client) => {
+async function updatePlatformUser(id, data, db = null) {
+  return inTransaction(db, async (client) => {
     const userRes = await client.query(
       `
         UPDATE platform_users
@@ -1139,7 +1152,6 @@ module.exports = {
   // Platform users
   findPlatformUsers,
   findPlatformUserById,
-  findPlatformRoles,
   createPlatformUser,
   updatePlatformUser,
   updatePlatformUserStatus,

@@ -61,10 +61,14 @@ async function auth(req, res, next) {
       }
 
       const { rows, rowCount } = await masterDb.query(
-        `SELECT platform_user_id, platform_user_name, platform_user_email,
-                platform_user_status, token_version, role
-         FROM platform_users
-         WHERE platform_user_id = $1`,
+        `SELECT u.platform_user_id, u.platform_user_name, u.platform_user_email,
+                u.platform_user_status, u.token_version, u.role,
+                r.role_name,
+                COALESCE(r.hierarchy_level, 0) AS hierarchy_level,
+                COALESCE(r.is_supervisory, false) AS is_supervisory
+         FROM platform_users u
+         LEFT JOIN platform_roles r ON r.role_code = u.role
+         WHERE u.platform_user_id = $1`,
         [payload.platform_user_id]
       );
 

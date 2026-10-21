@@ -5,6 +5,7 @@ const departmentsRoutes = require('./departments/departments.routes');
 const departmentMembersRoutes = require('./department-members/departmentMembers.routes');
 const ticketCategoriesRoutes = require('./ticket-categories/ticketCategories.routes');
 const hierarchyRoutes = require('./hierarchy/hierarchy.routes');
+const rolesRoutes = require('./roles/roles.routes');
 const shiftsRoutes = require('./shifts/shifts.routes');
 const slaRoutes = require('./sla/sla.routes');
 const { platformTicketsRouter } = require('../tickets');
@@ -121,18 +122,9 @@ router.get(
   requirePlatformNavigationPermission([
     ['users', 'create_user', 'view'],
     ['hierarchy', 'hierarchy_tree', 'view'],
+    ['hierarchy', 'hierarchy_matrix', 'view'],
   ]),
   platformController.listUsers
-);
-
-router.get(
-  '/roles',
-  requirePlatformNavigationPermission(
-    'users',
-    'create_user',
-    'view'
-  ),
-  platformController.listPlatformRoles
 );
 
 router.post(
@@ -212,6 +204,9 @@ router.use('/departments', departmentsRoutes);
 
 // Platform organization hierarchy
 router.use('/hierarchy', hierarchyRoutes);
+
+// Dynamic platform roles and L1..Ln role hierarchy
+router.use('/roles', rolesRoutes);
 
 // Platform tickets (read allowed with ticket_management
 // navigation permission, admin actions restricted to Super Admin)

@@ -31,6 +31,7 @@ router.patch(
   '/users/:userId/reports-to',
   requirePlatformNavigationPermission([
     ['hierarchy', 'hierarchy_tree', 'edit'],
+    ['hierarchy', 'hierarchy_matrix', 'edit'],
     ['users', 'create_user', 'edit'],
   ]),
   hierarchyController.updateUserReportsTo

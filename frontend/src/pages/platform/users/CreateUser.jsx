@@ -4,6 +4,14 @@ import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import axiosClient from '../../../api/axiosClient';
 import useAuthStore from '../../../store/useAuthStore';
+import ConfirmDialog from '../../../components/ui/ConfirmDialog';
+import {
+  SUPER_ADMIN_ROLE,
+  assignableRoles,
+  groupRolesByLevel,
+  isReportingViolation,
+  levelLabel,
+} from '../../../features/roles/roleHierarchy';
 
 const ACTIONS = ['view', 'create', 'edit', 'delete'];
 
@@ -11,7 +19,7 @@ const emptyForm = {
   name: '',
   email: '',
   password: '',
-  role: 'employee',
+  role: '',
   userId: '',
   reports_to_platform_user_id: '',
   reports_to_id: '',
@@ -43,6 +51,10 @@ export default function CreateUser() {
   const [editing, setEditing] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [permissionConfigTouched, setPermissionConfigTouched] = useState(false);
+  // Role/manager snapshot when the edit modal opened (to detect level changes).
+  const [original, setOriginal] = useState(null);
+  const [managerNotice, setManagerNotice] = useState('');
+  const [confirmLevelChange, setConfirmLevelChange] = useState(null);
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
@@ -101,6 +113,94 @@ export default function CreateUser() {
     setPage((current) => Math.min(current, pageCount));
   }, [pageCount]);
 
+  const roleByCode = useMemo(
+    () => Object.fromEntries(roles.map((role) => [role.role_code, role])),
+    [roles]
+  );
+
+  // Active, ranked roles junior to the actor. When editing, keep the user's
+  // current role selectable even if it is no longer assignable (preserves data).
+  const roleOptions = useMemo(() => {
+    const options = assignableRoles(roles, authUser, panel);
+    if (editing && original?.role && !options.some((r) => r.role_code === original.role)) {
+      const current = roleByCode[original.role] || { role_code: original.role, role_name: original.role, hierarchy_level: 0 };
+      return [...options, { ...current, isCurrentOnly: true }];
+    }
+    return options;
+  }, [roles, roleByCode, authUser, panel, editing, original]);
+
+  // New users default to the most junior assignable role.
+  const defaultRoleCode = useMemo(() => {
+    const options = assignableRoles(roles, authUser, panel);
+    return options.length ? options[options.length - 1].role_code : '';
+  }, [roles, authUser, panel]);
+
+  const selectedRole = roleByCode[form.role] || null;
+  const selectedLevel = Number(selectedRole?.hierarchy_level) || 0;
+  const isSuperAdminRole = form.role === SUPER_ADMIN_ROLE;
+
+  /** Active users strictly more senior than `level` (Super Admin is the empty option). */
+  const managerCandidatesFor = (level, userId = form.userId) =>
+    users.filter(
+      (user) =>
+        user.platform_user_id !== userId &&
+        user.role !== SUPER_ADMIN_ROLE &&
+        user.platform_user_status === 'active' &&
+        !isReportingViolation(level, user.hierarchy_level)
+    );
+
+  const managerCandidates = useMemo(() => {
+    const candidates = managerCandidatesFor(selectedLevel);
+    // Keep a preserved legacy manager visible while the role is unchanged.
+    const currentManagerId = original?.managerId;
+    if (
+      editing &&
+      currentManagerId &&
+      form.role === original.role &&
+      !candidates.some((u) => u.platform_user_id === currentManagerId)
+    ) {
+      const current = users.find((u) => u.platform_user_id === currentManagerId);
+      if (current && current.role !== SUPER_ADMIN_ROLE) return [...candidates, { ...current, isLegacy: true }];
+    }
+    return candidates;
+  }, [users, selectedLevel, form.userId, form.role, editing, original]);
+
+  // Direct reports that would no longer be junior after a role change (backend re-checks).
+  const directReportConflicts = useMemo(() => {
+    if (!editing || !original || form.role === original.role) return [];
+    return users.filter(
+      (user) =>
+        user.reports_to_id === form.userId &&
+        isReportingViolation(user.hierarchy_level, selectedLevel) &&
+        !isReportingViolation(user.hierarchy_level, original.level)
+    );
+  }, [users, editing, original, form.role, form.userId, selectedLevel]);
+
+  const changeRole = (roleCode) => {
+    const role = roleByCode[roleCode];
+    const level = Number(role?.hierarchy_level) || 0;
+    const managerId = form.reports_to_id || form.reports_to_platform_user_id;
+    let nextManager = managerId;
+    let notice = '';
+
+    if (roleCode === SUPER_ADMIN_ROLE && managerId) {
+      nextManager = '';
+      notice = 'Super Admin is the root of the hierarchy, so the reporting manager was cleared.';
+    } else if (managerId && !managerCandidatesFor(level).some((u) => u.platform_user_id === managerId)) {
+      const manager = users.find((u) => u.platform_user_id === managerId);
+      nextManager = '';
+      notice = `${manager?.platform_user_name || 'The selected manager'} is not more senior than ${role?.role_name || roleCode} (${levelLabel(level)}), so the reporting manager was cleared. Choose a new manager.`;
+    }
+
+    setManagerNotice(notice);
+    setForm((current) => ({
+      ...current,
+      role: roleCode,
+      reports_to_id: nextManager,
+      reports_to_platform_user_id: nextManager,
+    }));
+  };
+
   const grantsByUser = useMemo(() => {
     return access.reduce((groups, grant) => {
       (groups[grant.platform_user_id] ||= []).push(grant);
@@ -116,6 +216,9 @@ export default function CreateUser() {
     setShowPassword(false);
     setExpandedMenus({});
     setPermissionConfigTouched(false);
+    setOriginal(null);
+    setManagerNotice('');
+    setConfirmLevelChange(null);
   };
 
   const startNew = () => {
@@ -123,9 +226,12 @@ export default function CreateUser() {
     const managerId = isSuperAdmin ? '' : authUser?.platform_user_id || '';
     setForm({
       ...emptyForm,
+      role: defaultRoleCode,
       reports_to_platform_user_id: managerId,
       reports_to_id: managerId,
     });
+    setOriginal(null);
+    setManagerNotice('');
     setShowPassword(false);
     setExpandedMenus({});
     setPermissionConfigTouched(false);
@@ -149,6 +255,12 @@ export default function CreateUser() {
     const managerId = user.reports_to_id || user.reports_to_platform_user_id || '';
 
     setEditing(true);
+    setOriginal({
+      role: user.role,
+      level: Number(roleByCode[user.role]?.hierarchy_level ?? user.hierarchy_level) || 0,
+      managerId: managerId || null,
+    });
+    setManagerNotice('');
     setForm({
       name: user.platform_user_name,
       email: user.platform_user_email,
@@ -237,6 +349,27 @@ export default function CreateUser() {
     if (!editing && form.password.length < 8) {
       return toast.error('Password must be at least 8 characters.');
     }
+
+    // Never switch a user's hierarchy level without explicit confirmation.
+    if (editing && original && form.role !== original.role && selectedLevel !== original.level) {
+      setConfirmLevelChange({
+        fromRole: roleByCode[original.role]?.role_name || original.role,
+        fromLevel: original.level,
+        toRole: selectedRole?.role_name || form.role,
+        toLevel: selectedLevel,
+      });
+      return;
+    }
+    await performSave();
+  };
+
+  const performSave = async () => {
+    if (form.name.trim().length < 2 || !form.email.trim() || !form.role) {
+      return toast.error('Enter name, email and role.');
+    }
+    if (!editing && form.password.length < 8) {
+      return toast.error('Password must be at least 8 characters.');
+    }
     const workload = Number(form.max_workload);
     if (form.department_id && (!Number.isInteger(workload) || workload < 1 || workload > 100)) {
       return toast.error('Workload capacity must be between 1 and 100.');
@@ -319,9 +452,11 @@ export default function CreateUser() {
       close(true);
       await load();
     } catch (error) {
+      // The modal stays open with the user's selections; nothing was applied.
       toast.error(error.response?.data?.error?.message || 'Unable to save user.');
     } finally {
       setSaving(false);
+      setConfirmLevelChange(null);
     }
   };
 
@@ -368,7 +503,7 @@ export default function CreateUser() {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <Link
-            to="/platform/hierarchy"
+            to="/platform/hierarchy/tree"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -454,8 +589,17 @@ export default function CreateUser() {
                             border: user.role === 'super_admin' ? '1px solid #fbcfe8' : '1px solid #e2e8f0',
                           }}
                         >
+                          {Number(user.hierarchy_level) > 0 ? `${levelLabel(user.hierarchy_level)} · ` : ''}
                           {user.role_name || user.role}
                         </span>
+                        {user.reporting_violation && (
+                          <span
+                            title="Existing reporting line where the manager is not more senior. Preserved; reassign to resolve."
+                            style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: '#b91c1c' }}
+                          >
+                            ⚠ Seniority
+                          </span>
+                        )}
                       </td>
                       <td>
                         <button
@@ -760,41 +904,81 @@ export default function CreateUser() {
               <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
                 Platform Role
                 <select
+                  required
                   value={form.role}
-                  onChange={(event) => setForm({ ...form, role: event.target.value })}
+                  onChange={(event) => changeRole(event.target.value)}
                   style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, background: '#ffffff' }}
                 >
-                  {roles.map((role) => (
-                    <option key={role.role_code} value={role.role_code}>
-                      {role.role_name}
-                    </option>
+                  {!form.role && <option value="">— Select a role —</option>}
+                  {groupRolesByLevel(roleOptions.filter((role) => !role.isCurrentOnly)).map(([level, levelRoles]) => (
+                    <optgroup key={level} label={levelLabel(level)}>
+                      {levelRoles.map((role) => (
+                        <option key={role.role_code} value={role.role_code}>
+                          {levelLabel(role.hierarchy_level)} · {role.role_name}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
+                  {roleOptions
+                    .filter((role) => role.isCurrentOnly)
+                    .map((role) => (
+                      <option key={role.role_code} value={role.role_code}>
+                        {role.role_name} (current — not assignable)
+                      </option>
+                    ))}
                 </select>
+                {roleOptions.length === 0 && (
+                  <span style={{ fontSize: 11.5, fontWeight: 400, color: '#b91c1c' }}>
+                    No assignable roles. Place a role in Organization Hierarchy → Role Hierarchy first.
+                  </span>
+                )}
               </label>
 
               <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
                 Reports To (Direct Manager)
-                <select
-                  value={form.reports_to_id || form.reports_to_platform_user_id}
-                  onChange={(event) =>
-                    setForm({
-                      ...form,
-                      reports_to_id: event.target.value,
-                      reports_to_platform_user_id: event.target.value,
-                    })
-                  }
-                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, background: '#ffffff' }}
-                >
-                  <option value="">— Super Admin (Platform Root Executive) —</option>
-                  {users
-                    .filter((user) => user.platform_user_id !== form.userId && user.role !== 'super_admin')
-                    .map((user) => (
+                {isSuperAdminRole ? (
+                  <span style={{ padding: '8px 12px', borderRadius: 8, border: '1px dashed #cbd5e1', fontSize: 13, fontWeight: 400, color: '#64748b' }}>
+                    Super Admin is the root of the hierarchy and does not report to anyone.
+                  </span>
+                ) : (
+                  <select
+                    value={form.reports_to_id || form.reports_to_platform_user_id}
+                    onChange={(event) => {
+                      setManagerNotice('');
+                      setForm({
+                        ...form,
+                        reports_to_id: event.target.value,
+                        reports_to_platform_user_id: event.target.value,
+                      });
+                    }}
+                    style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, background: '#ffffff' }}
+                  >
+                    <option value="">— Super Admin (Platform Root Executive) —</option>
+                    {managerCandidates.map((user) => (
                       <option key={user.platform_user_id} value={user.platform_user_id}>
-                        {user.platform_user_name} ({user.role_name || user.role})
+                        {user.platform_user_name} ({Number(user.hierarchy_level) > 0 ? `${levelLabel(user.hierarchy_level)} · ` : ''}{user.role_name || user.role})
+                        {user.isLegacy ? ' — current, not senior' : ''}
                       </option>
                     ))}
-                </select>
+                  </select>
+                )}
+                {!isSuperAdminRole && selectedRole && (
+                  <span style={{ fontSize: 11.5, fontWeight: 400, color: '#64748b' }}>
+                    Only active users more senior than {levelLabel(selectedLevel)} are listed.
+                  </span>
+                )}
+                {managerNotice && (
+                  <span role="status" style={{ fontSize: 12, fontWeight: 500, color: '#b45309', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '6px 8px' }}>
+                    {managerNotice}
+                  </span>
+                )}
               </label>
+              {directReportConflicts.length > 0 && (
+                <div role="alert" style={{ gridColumn: '1 / -1', fontSize: 12.5, color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '8px 12px' }}>
+                  {directReportConflicts.length} direct report(s) would no longer be junior to {selectedRole?.role_name} ({levelLabel(selectedLevel)}):{' '}
+                  {directReportConflicts.map((u) => u.platform_user_name).join(', ')}. Reassign them before changing this role.
+                </div>
+              )}
             </div>
 
             {/* Department Ticket Assignment */}
@@ -944,6 +1128,28 @@ export default function CreateUser() {
               </button>
             </div>
           </form>
+          <ConfirmDialog
+            open={Boolean(confirmLevelChange)}
+            title="Are you sure?"
+            confirmLabel="Change Level & Save"
+            loading={saving}
+            onCancel={() => !saving && setConfirmLevelChange(null)}
+            onConfirm={performSave}
+          >
+            {confirmLevelChange && (
+              <>
+                <p style={{ margin: '0 0 8px' }}>
+                  Change <strong>{form.name || 'this user'}</strong> from <strong>{confirmLevelChange.fromRole}</strong>{' '}
+                  ({levelLabel(confirmLevelChange.fromLevel)}) to <strong>{confirmLevelChange.toRole}</strong>{' '}
+                  ({levelLabel(confirmLevelChange.toLevel)})?
+                </p>
+                <p style={{ margin: 0, fontSize: 12.5, color: '#64748b' }}>
+                  Their position in the reporting hierarchy changes. The server validates the reporting manager and
+                  direct reports before anything is saved.
+                </p>
+              </>
+            )}
+          </ConfirmDialog>
         </div>
       )}
     </div>

@@ -208,6 +208,13 @@ async function removeMember(departmentMemberId) {
   );
 }
 
+async function deleteOtherDepartmentMemberships(platformUserId, excludeDepartmentId) {
+  return masterDb.query(
+    `DELETE FROM platform_department_members WHERE platform_user_id = $1 AND ($2::uuid IS NULL OR department_id <> $2::uuid)`,
+    [platformUserId, excludeDepartmentId || null]
+  );
+}
+
 module.exports = {
   findMembersByDepartmentId,
   findMemberById,
@@ -217,4 +224,6 @@ module.exports = {
   updateMember,
   updateMemberStatus,
   removeMember,
+  deleteOtherDepartmentMemberships,
 };
+
