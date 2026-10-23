@@ -149,11 +149,8 @@ async function updateRole(auth, roleCode, data) {
 async function deleteRole(auth, roleCode) {
   const role = await masterDb.withTransaction(async (client) => {
     const existing = await getRoleOrThrow(roleCode, client, 'update');
+    // Any non-locked role can be deleted once no users hold it (Super Admin is locked).
     assertRoleEditable(auth, existing);
-
-    if (existing.is_system) {
-      throw ApiError.forbidden(`${existing.role_name} is a built-in role and cannot be deleted.`, 'ROLE_SYSTEM');
-    }
 
     const userCount = await rolesRepository.countUsersWithRole(roleCode, client);
     if (userCount > 0) {
@@ -164,7 +161,7 @@ async function deleteRole(auth, roleCode) {
       );
     }
 
-    await rolesRepository.deleteRole(roleCode, client);
+    await rolesRepository.softDeleteRole(roleCode, client);
     return existing;
   });
 

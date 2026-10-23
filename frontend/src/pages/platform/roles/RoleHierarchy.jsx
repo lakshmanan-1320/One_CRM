@@ -2,8 +2,8 @@
  * frontend/src/pages/platform/roles/RoleHierarchy.jsx
  *
  * Organization Hierarchy -> Role Hierarchy.
- * Configures platform roles, their L1..Ln seniority levels and supervisory
- * flags. Role *assignment* stays in User Management -> Add Users.
+ * Configures platform roles and their L1..Ln seniority levels. Role
+ * *assignment* stays in User Management -> Add Users; permissions are managed separately.
  *
  * Level changes are never applied optimistically:
  *   pick target -> backend dry run -> "Are you sure?" -> PATCH -> reload.
@@ -82,7 +82,7 @@ export default function RoleHierarchy() {
   const [formState, setFormState] = useState({ open: false, role: null, level: null });
   // { role, target, preview, loading, applying }
   const [pendingMove, setPendingMove] = useState(null);
-  // { kind: 'delete' | 'update', role, payload }
+  // { kind: 'delete', role }
   const [pendingAction, setPendingAction] = useState(null);
 
   useEffect(() => {
@@ -94,8 +94,11 @@ export default function RoleHierarchy() {
     [roles]
   );
   // A level exists only while at least one role sits in it — no empty lanes.
+  // Levels L2..Lmax always exist (a level emptied by a move stays visible and
+  // selectable). Only "Add role at new level" extends the hierarchy below Lmax.
   const lanes = useMemo(() => {
     const byLevel = new Map();
+    for (let level = 2; level <= maxLevel; level += 1) byLevel.set(level, []);
     const unranked = [];
     roles.forEach((role) => {
       const level = Number(role.hierarchy_level);
@@ -103,7 +106,7 @@ export default function RoleHierarchy() {
       else byLevel.set(level, [...(byLevel.get(level) || []), role]);
     });
     return { ranked: [...byLevel.entries()].sort(([a], [b]) => a - b), unranked };
-  }, [roles]);
+  }, [roles, maxLevel]);
 
   /** Levels a role may be moved to (never L1; never at/above the actor). */
   // Only levels that already exist on the board; new levels are created
@@ -133,7 +136,7 @@ export default function RoleHierarchy() {
         ? level
         : existingLevelOptions.includes(level)
           ? level
-          : existingLevelOptions[existingLevelOptions.length - 1] ?? 0;
+          : existingLevelOptions[existingLevelOptions.length - 1] ?? (canCreateNewLevel ? nextNewLevel : 0);
     setFormState({ open: true, role: null, level: allowed });
   };
 
@@ -175,12 +178,7 @@ export default function RoleHierarchy() {
 
   // ── Create / edit / delete ──────────────────────────────────────────────────
   const submitForm = async (payload) => {
-    const role = formState.role;
-    if (role && payload.is_supervisory !== role.is_supervisory && role.user_count > 0) {
-      setPendingAction({ kind: 'update', role, payload });
-      return;
-    }
-    await saveRole(role, payload);
+    await saveRole(formState.role, payload);
   };
 
   const saveRole = async (role, payload) => {
@@ -197,10 +195,6 @@ export default function RoleHierarchy() {
 
   const confirmPendingAction = async () => {
     if (!pendingAction) return;
-    if (pendingAction.kind === 'update') {
-      await saveRole(pendingAction.role, pendingAction.payload);
-      return;
-    }
     const { role } = pendingAction;
     const result = await deleteRole(role.role_code);
     if (result.success) toast.success(`${role.role_name} deleted.`);
@@ -234,8 +228,6 @@ export default function RoleHierarchy() {
 
         <div className="rh-badges">
           <span className="rh-badge"><Users size={11} /> {role.user_count} user{role.user_count === 1 ? '' : 's'}</span>
-          {role.is_supervisory && <span className="rh-badge rh-badge-sup">Supervisory</span>}
-          {role.is_system && !role.is_locked && <span className="rh-badge">Built-in</span>}
           {!role.is_active && <span className="rh-badge rh-badge-off">Inactive</span>}
           {role.violation_count > 0 && (
             <span className="rh-badge rh-badge-warn" title="Existing reporting lines where the manager is not more senior. They are preserved; fix them in User Management.">
@@ -274,7 +266,7 @@ export default function RoleHierarchy() {
                 <Pencil size={14} />
               </button>
             )}
-            {editable && canDelete && !role.is_system && (
+            {editable && canDelete && (
               <button
                 type="button"
                 className="rh-icon-btn rh-icon-danger"
@@ -326,17 +318,46 @@ export default function RoleHierarchy() {
         <div className="rh-empty"><Loader2 size={28} className="rh-spin" color="#f26b38" /><p>Loading roles…</p></div>
       ) : (
         <div className="rh-board">
-          {lanes.ranked.map(([level, laneRoles]) => (
-            <section key={level} className={`rh-lane ${level === 1 ? 'rh-lane-root' : ''}`} aria-label={`Level ${level}`}>
+          {/* L1 is fixed: Super Admin is not part of the role catalog API. */}
+          <section className="rh-lane rh-lane-root" aria-label="Level 1">
+            <div className="rh-lane-label">
+              <span className="rh-level-chip">L1</span>
+              <span className="rh-muted">Root · locked</span>
+            </div>
+            <div className="rh-lane-roles">
+              <div className="rh-role-card rh-role-locked">
+                <div className="rh-role-top">
+                  <div className="rh-role-name">
+                    <Crown size={14} color="#f26b38" />
+                    <span>Super Admin</span>
+                  </div>
+                  <span className="rh-badge rh-badge-lock" title="Super Admin is permanently locked at L1">
+                    <Lock size={11} /> Locked
+                  </span>
+                </div>
+                <div className="rh-muted">Platform root. Cannot be moved, edited, deleted or assigned here.</div>
+              </div>
+            </div>
+          </section>
+
+          {lanes.ranked.filter(([level]) => level !== 1).map(([level, laneRoles]) => (
+            <section key={level} className="rh-lane" aria-label={`Level ${level}`}>
               <div className="rh-lane-label">
                 <span className="rh-level-chip">{levelLabel(level)}</span>
-                <span className="rh-muted">{level === 1 ? 'Root · locked' : level === 2 ? 'Most senior configurable' : ''}</span>
               </div>
               <div className="rh-lane-roles">
                 {laneRoles.length ? (
                   laneRoles.map((role) => <RoleCard key={role.role_code} role={role} />)
                 ) : (
-                  <div className="rh-lane-empty">No roles at this level{canEdit ? ' — use “Move to…” on a role to place it here.' : '.'}</div>
+                  <div className="rh-lane-empty">
+                    No roles at this level{canEdit || canCreate ? ' — use “Move to…” on a role, or ' : '.'}
+                    {canCreate && (
+                      <button type="button" className="rh-link-btn" onClick={() => openCreate(level)}>
+                        create a role at {levelLabel(level)}
+                      </button>
+                    )}
+                    {canCreate && '.'}
+                  </div>
                 )}
               </div>
             </section>
@@ -429,13 +450,7 @@ export default function RoleHierarchy() {
         onConfirm={confirmPendingAction}
       >
         {pendingAction?.kind === 'delete' && (
-          <p style={{ margin: 0 }}>Delete the <strong>{pendingAction.role.role_name}</strong> role? This cannot be undone.</p>
-        )}
-        {pendingAction?.kind === 'update' && (
-          <p style={{ margin: 0 }}>
-            {pendingAction.payload.is_supervisory ? 'Grant' : 'Remove'} supervisory ticket authority for{' '}
-            <strong>{pendingAction.role.user_count}</strong> user(s) in <strong>{pendingAction.role.role_name}</strong>?
-          </p>
+          <p style={{ margin: 0 }}>Delete the <strong>{pendingAction.role.role_name}</strong> role? It will be hidden and can no longer be assigned to users.</p>
         )}
       </ConfirmDialog>
 
@@ -455,6 +470,7 @@ export default function RoleHierarchy() {
         .rh-level-chip-muted { background: #94a3b8; }
         .rh-lane-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
         .rh-lane-empty { font-size: 12.5px; color: #94a3b8; font-style: italic; padding: 8px 0; }
+        .rh-link-btn { border: none; background: none; padding: 0; color: #f26b38; font: inherit; font-style: normal; font-weight: 600; cursor: pointer; text-decoration: underline; }
         .rh-role-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; background: #ffffff; display: flex; flex-direction: column; gap: 6px; }
         .rh-role-locked { border-color: #fdba74; }
         .rh-role-inactive { opacity: 0.7; }

@@ -150,6 +150,10 @@ async function updateDepartmentMember(auth, departmentId, departmentMemberId, pa
     updateFields.is_active = Boolean(payload.is_active);
   }
 
+  if (payload.receives_unassigned_alerts !== undefined) {
+    updateFields.receives_unassigned_alerts = Boolean(payload.receives_unassigned_alerts);
+  }
+
   await departmentMembersRepository.updateMember(departmentMemberId, updateFields);
   const updated = await getMemberById(departmentMemberId);
 

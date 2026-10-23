@@ -2,11 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Loader2, Shield, X } from 'lucide-react';
 import { levelLabel } from '../../../features/roles/roleHierarchy';
 
-const emptyRole = { role_name: '', description: '', hierarchy_level: 0, is_supervisory: false, is_active: true };
+// Role permissions are managed separately; this form covers identity and placement only.
+const emptyRole = { role_name: '', description: '', hierarchy_level: 0, is_active: true };
 
 /**
- * Create / edit a platform role. Placement on create is optional (default
- * Unranked); moving an existing role between levels is done from the board,
+ * Create / edit a platform role. Every new role is placed on a level (L2+);
+ * moving an existing role between levels is done from the board,
  * where every level change goes through preview + confirmation.
  */
 // `newLevel` is set only when opened via "Add role at new level": that level
@@ -23,10 +24,12 @@ export default function RoleFormModal({ open, role, initialLevel = null, newLeve
             role_name: role.role_name,
             description: role.description || '',
             hierarchy_level: role.hierarchy_level,
-            is_supervisory: role.is_supervisory,
             is_active: role.is_active,
           }
-        : { ...emptyRole, hierarchy_level: initialLevel ?? emptyRole.hierarchy_level }
+        : {
+            ...emptyRole,
+            hierarchy_level: levelOptions.includes(initialLevel) ? initialLevel : levelOptions[levelOptions.length - 1] ?? 0,
+          }
     );
   }, [open, role, initialLevel]);
 
@@ -37,7 +40,6 @@ export default function RoleFormModal({ open, role, initialLevel = null, newLeve
     const payload = {
       role_name: form.role_name.trim(),
       description: form.description.trim() || null,
-      is_supervisory: form.is_supervisory,
     };
     if (editing) payload.is_active = form.is_active;
     else payload.hierarchy_level = Number(form.hierarchy_level);
@@ -103,7 +105,6 @@ export default function RoleFormModal({ open, role, initialLevel = null, newLeve
                 onChange={(e) => setForm({ ...form, hierarchy_level: Number(e.target.value) })}
                 style={input}
               >
-                <option value={0}>Unranked (not assignable yet)</option>
                 {levelOptions.map((level) => (
                   <option key={level} value={level}>
                     {levelLabel(level)}{level === newLevel ? ' — new level (created with this role)' : ''}
@@ -111,26 +112,11 @@ export default function RoleFormModal({ open, role, initialLevel = null, newLeve
                 ))}
               </select>
               <span style={{ fontSize: 11.5, fontWeight: 400, color: '#64748b' }}>
-                L1 is reserved for Super Admin. Unranked roles cannot be assigned to users until placed.
+                L1 is reserved for Super Admin.
               </span>
             </label>
           )}
 
-          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={form.is_supervisory}
-              onChange={(e) => setForm({ ...form, is_supervisory: e.target.checked })}
-              style={{ width: 16, height: 16, marginTop: 2 }}
-            />
-            <div>
-              <div>Supervisory role</div>
-              <div style={{ fontSize: 11.5, fontWeight: 400, color: '#64748b', marginTop: 2 }}>
-                Users in this role can reclassify, manually assign and close tickets. Ticket routing and
-                workload are still configured per department member.
-              </div>
-            </div>
-          </label>
 
           {editing && (
             <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>

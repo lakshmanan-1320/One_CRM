@@ -97,6 +97,22 @@ export default function DepartmentMembersModal() {
     }
   };
 
+  // Designated recipients get EMAIL alerts for client replies on unassigned tickets
+  // in this department (otherwise those go to Super Admins).
+  const handleToggleUnassignedAlerts = async (member) => {
+    const next = !member.receives_unassigned_alerts;
+    const res = await updateMember(activeDepartment.department_id, member.department_member_id, {
+      receives_unassigned_alerts: next,
+    });
+    if (res.success) {
+      toast.success(
+        `${member.platform_user_name} will ${next ? 'now' : 'no longer'} receive emails for replies on unassigned tickets.`
+      );
+    } else {
+      toast.error(res.error || 'Failed to update email alerts.');
+    }
+  };
+
   const handleStartEditWorkload = (member) => {
     setEditingWorkloadId(member.department_member_id);
     setEditingWorkloadVal(member.max_workload || 5);
@@ -691,6 +707,17 @@ export default function DepartmentMembersModal() {
                                 </>
                               )}
                             </button>
+                            <label
+                              title="Email this member when a client replies to an unassigned ticket in this department. If nobody is designated, Super Admins are emailed."
+                              style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '8px', fontSize: '11.5px', color: '#334155', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={Boolean(member.receives_unassigned_alerts)}
+                                onChange={() => handleToggleUnassignedAlerts(member)}
+                              />
+                              Unassigned reply emails
+                            </label>
                           </td>
 
                           {/* Status */}

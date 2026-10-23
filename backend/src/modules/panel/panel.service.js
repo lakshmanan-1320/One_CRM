@@ -131,7 +131,6 @@ const PLATFORM_NAVIGATION = [
     isAlwaysAllowed: true,
     subItems: [
       { label: 'Hierarchy Tree', path: '/platform/hierarchy/tree' },
-      { label: 'Hierarchy Matrix', path: '/platform/hierarchy/matrix' },
       { label: 'Role Hierarchy', path: '/platform/hierarchy/roles' },
     ],
   },

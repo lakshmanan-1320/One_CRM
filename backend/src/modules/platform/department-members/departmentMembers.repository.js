@@ -14,6 +14,7 @@ async function findMembersByDepartmentId(departmentId, includeInactive = true) {
       m.platform_user_id,
       m.is_active,
       m.is_eligible_for_assignment,
+      m.receives_unassigned_alerts,
       m.max_workload,
       m.created_at,
       m.updated_at,
@@ -46,6 +47,7 @@ async function findMemberById(departmentMemberId) {
       m.platform_user_id,
       m.is_active,
       m.is_eligible_for_assignment,
+      m.receives_unassigned_alerts,
       m.max_workload,
       m.created_at,
       m.updated_at,
@@ -142,7 +144,7 @@ async function addMember({
 }
 
 async function updateMember(departmentMemberId, updateFields) {
-  const allowedKeys = ['is_eligible_for_assignment', 'max_workload', 'is_active'];
+  const allowedKeys = ['is_eligible_for_assignment', 'max_workload', 'is_active', 'receives_unassigned_alerts'];
   const setClauses = [];
   const values = [departmentMemberId];
   let paramIdx = 2;
