@@ -1,6 +1,12 @@
 const express = require('express');
 const platformController = require('./platform.controller');
 const platformSettingsController = require('./platformSettings.controller');
+const emailSettingsController = require('../email/emailSettings.controller');
+const {
+  saveEmailSettingsSchema,
+  testConnectionSchema,
+  testEmailSchema,
+} = require('../email/emailSettings.validation');
 const departmentsRoutes = require('./departments/departments.routes');
 const departmentMembersRoutes = require('./department-members/departmentMembers.routes');
 const ticketCategoriesRoutes = require('./ticket-categories/ticketCategories.routes');
@@ -122,7 +128,6 @@ router.get(
   requirePlatformNavigationPermission([
     ['users', 'create_user', 'view'],
     ['hierarchy', 'hierarchy_tree', 'view'],
-    ['hierarchy', 'hierarchy_matrix', 'view'],
   ]),
   platformController.listUsers
 );
@@ -282,6 +287,14 @@ router.put(
   validate(updateGeneralSettingsSchema),
   platformSettingsController.updateGeneralSettings
 );
+
+// Email settings (registered before /settings/:key; reserved keys are not
+// reachable through the generic settings endpoints).
+router.get('/settings/email', emailSettingsController.getEmailSettings);
+router.put('/settings/email', validate(saveEmailSettingsSchema), emailSettingsController.saveEmailSettings);
+router.get('/settings/email/stats', emailSettingsController.getEmailStats);
+router.post('/settings/email/test-connection', validate(testConnectionSchema), emailSettingsController.testConnection);
+router.post('/settings/email/test-email', validate(testEmailSchema), emailSettingsController.sendTestEmail);
 
 router.get(
   '/settings/:key',

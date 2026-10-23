@@ -6,6 +6,8 @@ const masterDb = require('./infrastructure/masterDb');
 const { initSocketServer, closeSocketServer } = require('./realtime/socket');
 const { startConcernQueueCron, stopConcernQueueCron } = require('./modules/tickets/concernQueue.cron');
 const { startSlaMonitorCron, stopSlaMonitorCron } = require('./modules/tickets/slaMonitor.cron');
+const { startEmailWorker, stopEmailWorker } = require('./modules/email/email.worker');
+const { loadEmailSettings, startEmailSettingsRefresh, stopEmailSettingsRefresh } = require('./modules/email/emailSettings.store');
 
 const server = http.createServer(app);
 initSocketServer(server);
@@ -13,6 +15,12 @@ initSocketServer(server);
 // Start background workers (every 60s)
 startConcernQueueCron(60000);
 startSlaMonitorCron(60000);
+// Ticket email outbox delivery. Settings saved in System Settings → Email are
+// loaded first (falling back to .env) and refreshed periodically.
+loadEmailSettings().finally(() => {
+  startEmailWorker();
+  startEmailSettingsRefresh(30000);
+});
 
 server.listen(port, () => {
   console.log(`[server] Unified-CRM backend running on http://localhost:${port}`);
@@ -24,6 +32,8 @@ async function shutdown(signal) {
   console.log(`\n[server] Received ${signal} — shutting down gracefully...`);
   stopConcernQueueCron();
   stopSlaMonitorCron();
+  stopEmailWorker();
+  stopEmailSettingsRefresh();
   closeSocketServer();
   server.close(async () => {
     try {

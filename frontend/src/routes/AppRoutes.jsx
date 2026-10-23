@@ -89,8 +89,9 @@ export function AppRoutes() {
           {/* Platform — Organization Hierarchy */}
           {/* Sibling paths so each page is gated by its own permission in ProtectedRoute. */}
           <Route path="/platform/hierarchy" element={<Navigate to="/platform/hierarchy/tree" replace />} />
-          <Route path="/platform/hierarchy/tree" element={<OrganizationHierarchy view="tree" />} />
-          <Route path="/platform/hierarchy/matrix" element={<OrganizationHierarchy view="matrix" />} />
+          <Route path="/platform/hierarchy/tree" element={<OrganizationHierarchy />} />
+          {/* Matrix is a tab inside Hierarchy Tree; keep old links working. */}
+          <Route path="/platform/hierarchy/matrix" element={<Navigate to="/platform/hierarchy/tree?view=matrix" replace />} />
           <Route path="/platform/hierarchy/roles" element={<RoleHierarchy />} />
 
           {/* Platform — Ticket Management */}

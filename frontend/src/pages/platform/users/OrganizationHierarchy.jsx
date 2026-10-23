@@ -34,13 +34,10 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
-import { useNavigate } from 'react-router-dom';
-import useAuthStore from '../../../store/useAuthStore';
-import { canAccessPath, isReportingViolation, levelLabel } from '../../../features/roles/roleHierarchy';
+import { useSearchParams } from 'react-router-dom';
+import { isReportingViolation, levelLabel } from '../../../features/roles/roleHierarchy';
 import { useHierarchyStore } from '../../../features/hierarchy/store/useHierarchyStore';
 import hierarchyService from '../../../features/hierarchy/services/hierarchyService';
-
-const VIEW_PATHS = { tree: '/platform/hierarchy/tree', matrix: '/platform/hierarchy/matrix' };
 
 const roleWithLevel = (user) =>
   Number(user?.hierarchy_level) > 0
@@ -57,14 +54,10 @@ const ViolationBadge = ({ user }) =>
     </span>
   ) : null;
 
-export default function OrganizationHierarchy({ view = 'tree' }) {
-  const navigate = useNavigate();
-  const authUser = useAuthStore((state) => state.user);
-  const panel = useAuthStore((state) => state.panel);
-  const navigation = useAuthStore((state) => state.navigation);
-  const visibleTabs = Object.keys(VIEW_PATHS).filter((tab) =>
-    canAccessPath(navigation, VIEW_PATHS[tab], authUser, panel)
-  );
+export default function OrganizationHierarchy() {
+  // Tree and Matrix are tabs of one page (Hierarchy Tree permission); the tab
+  // is kept in the URL (?view=matrix) so refresh and links preserve it.
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const {
     tree,
@@ -77,9 +70,8 @@ export default function OrganizationHierarchy({ view = 'tree' }) {
 
   const [allUsers, setAllUsers] = useState([]);
   const [departments, setDepartments] = useState([]);
-  // Tree and Matrix are separate permissioned pages; the route decides the view.
-  const activeTab = view === 'matrix' ? 'matrix' : 'tree';
-  const setActiveTab = (tab) => navigate(VIEW_PATHS[tab]);
+  const activeTab = searchParams.get('view') === 'matrix' ? 'matrix' : 'tree';
+  const setActiveTab = (tab) => setSearchParams(tab === 'matrix' ? { view: 'matrix' } : {}, { replace: true });
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDeptId, setSelectedDeptId] = useState('all');
   const [collapsedNodes, setCollapsedNodes] = useState({});
@@ -402,7 +394,7 @@ export default function OrganizationHierarchy({ view = 'tree' }) {
             <GitFork size={22} color="#ffffff" />
           </div>
           <div>
-            <h1 className="org-page-title">{activeTab === 'matrix' ? 'Hierarchy Matrix' : 'Hierarchy Tree'}</h1>
+            <h1 className="org-page-title">Organization Hierarchy</h1>
             <p className="org-page-subtitle">
               Visualize reporting hierarchy and cross-functional manager assignments
             </p>
@@ -462,7 +454,6 @@ export default function OrganizationHierarchy({ view = 'tree' }) {
       <div className="org-control-card">
         {/* Tab Buttons */}
         <div className="org-tabs-bar">
-          {visibleTabs.includes('tree') && (
           <button
             type="button"
             className={`org-tab-btn ${activeTab === 'tree' ? 'active' : ''}`}
@@ -471,9 +462,7 @@ export default function OrganizationHierarchy({ view = 'tree' }) {
             <GitFork size={15} />
             <span>Tree View</span>
           </button>
-          )}
 
-          {visibleTabs.includes('matrix') && (
           <button
             type="button"
             className={`org-tab-btn ${activeTab === 'matrix' ? 'active' : ''}`}
@@ -482,7 +471,6 @@ export default function OrganizationHierarchy({ view = 'tree' }) {
             <Layers size={15} />
             <span>Matrix View</span>
           </button>
-          )}
         </div>
 
         {/* Filter Inputs */}

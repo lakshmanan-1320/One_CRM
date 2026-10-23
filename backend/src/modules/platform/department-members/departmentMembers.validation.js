@@ -23,6 +23,8 @@ const addDepartmentMemberSchema = z.object({
 
 const updateDepartmentMemberSchema = z.object({
   is_eligible_for_assignment: z.boolean().optional(),
+  // Email unassigned client replies in this department to this member.
+  receives_unassigned_alerts: z.boolean().optional(),
   max_workload: z
     .number()
     .int()

@@ -1,14 +1,24 @@
 const ApiError = require('../../common/errors/ApiError');
 const platformSettingsRepository = require('./platformSettings.repository');
 const { audit } = require('../../common/services/audit.service');
+const { RESERVED_SETTING_KEYS } = require('../email/emailSettings.store');
+
+// Email settings (incl. the encrypted SMTP password) are managed only through
+// /platform/settings/email, never through the generic settings endpoints.
+function assertNotReserved(settingKey) {
+  if (RESERVED_SETTING_KEYS.includes(settingKey)) {
+    throw ApiError.forbidden('This setting is managed in System Settings → Email.', 'RESERVED_SETTING');
+  }
+}
 
 async function getAllSettings() {
   const result = await platformSettingsRepository.findAllSettings();
 
-  return result.rows;
+  return result.rows.filter((row) => !RESERVED_SETTING_KEYS.includes(row.setting_key));
 }
 
 async function getSettingByKey(settingKey) {
+  assertNotReserved(settingKey);
   const result = await platformSettingsRepository.findSettingByKey(settingKey);
 
   if (!result.rowCount) {
@@ -28,6 +38,8 @@ async function updateSetting(auth, settingKey, settingValue, isEncrypted = false
       'INVALID_SETTING_KEY'
     );
   }
+
+  assertNotReserved(settingKey);
 
   if (settingValue === undefined) {
     throw ApiError.badRequest(
