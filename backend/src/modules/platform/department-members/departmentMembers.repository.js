@@ -14,6 +14,7 @@ async function findMembersByDepartmentId(departmentId, includeInactive = true) {
       m.platform_user_id,
       m.is_active,
       m.is_eligible_for_assignment,
+      m.receives_unassigned_alerts,
       m.max_workload,
       m.created_at,
       m.updated_at,
@@ -46,6 +47,7 @@ async function findMemberById(departmentMemberId) {
       m.platform_user_id,
       m.is_active,
       m.is_eligible_for_assignment,
+      m.receives_unassigned_alerts,
       m.max_workload,
       m.created_at,
       m.updated_at,
@@ -142,7 +144,7 @@ async function addMember({
 }
 
 async function updateMember(departmentMemberId, updateFields) {
-  const allowedKeys = ['is_eligible_for_assignment', 'max_workload', 'is_active'];
+  const allowedKeys = ['is_eligible_for_assignment', 'max_workload', 'is_active', 'receives_unassigned_alerts'];
   const setClauses = [];
   const values = [departmentMemberId];
   let paramIdx = 2;
@@ -208,6 +210,13 @@ async function removeMember(departmentMemberId) {
   );
 }
 
+async function deleteOtherDepartmentMemberships(platformUserId, excludeDepartmentId) {
+  return masterDb.query(
+    `DELETE FROM platform_department_members WHERE platform_user_id = $1 AND ($2::uuid IS NULL OR department_id <> $2::uuid)`,
+    [platformUserId, excludeDepartmentId || null]
+  );
+}
+
 module.exports = {
   findMembersByDepartmentId,
   findMemberById,
@@ -217,4 +226,6 @@ module.exports = {
   updateMember,
   updateMemberStatus,
   removeMember,
+  deleteOtherDepartmentMemberships,
 };
+

@@ -1,6 +1,6 @@
 const { audit } = require('../../common/services/audit.service');
 const platformRepository = require('./platform.repository');
-const hierarchyService = require('./hierarchy/hierarchy.service');
+const { isSuperAdminActor, validateUserPlacement } = require('./roles/roleRules');
 const { withTransaction } = require('../../../config/db');
 const ApiError = require('../../common/errors/ApiError');
 const masterDb = require('../../infrastructure/masterDb');
@@ -724,10 +724,6 @@ async function listAuditLogs(auth) {
   });
 }
 
-async function listPlatformRoles() {
-  return (await platformRepository.findPlatformRoles()).rows;
-}
-
 /**
  * Check whether a platform user has permission to edit
  * the All Departments section.
@@ -769,12 +765,9 @@ async function requireDepartmentEditAccess(auth) {
  */
 
 async function createPlatformUser(auth, data) {
-  const isSuperAdmin = auth?.panel === 'super_admin' || auth?.user?.role === 'super_admin' || auth?.roleCode === 'super_admin';
-  if (!isSuperAdmin && data.role === 'super_admin') {
-    throw ApiError.forbidden('Only a Super Admin can create another Super Admin', 'ROLE_FORBIDDEN');
-  }
+  const isSuperAdmin = isSuperAdminActor(auth);
 
-    try {
+  try {
     if (data.department_id) {
       await requireDepartmentEditAccess(auth);
     }
@@ -784,18 +777,20 @@ async function createPlatformUser(auth, data) {
       12
     );
 
-    const result = await platformRepository.createPlatformUser({
-      ...data,
+    // Preserve the existing hierarchy behavior:
+    // non-Super-Admin users report to the authenticated platform user
+    // unless an explicit manager was provided.
+    const reportsToId =
+      data.reports_to_id ||
+      data.reports_to_platform_user_id ||
+      (isSuperAdmin ? null : auth.platformUserId);
 
-      // Preserve the existing hierarchy behavior:
-      // non-Super-Admin users report to the authenticated platform user
-      // unless an explicit manager was provided.
-      reports_to_platform_user_id:
-        data.reports_to_platform_user_id ||
-        data.reports_to_id ||
-        (isSuperAdmin ? null : auth.platformUserId),
-
-      passwordHash,
+    const result = await masterDb.withTransaction(async (client) => {
+      await validateUserPlacement(client, { auth, roleCode: data.role, reportsToId });
+      return platformRepository.createPlatformUser(
+        { ...data, reports_to_id: reportsToId, reports_to_platform_user_id: reportsToId, passwordHash },
+        client
+      );
     });
 
     const createdUser = result.rows[0];
@@ -866,25 +861,27 @@ async function createPlatformUser(auth, data) {
  * PLATFORM_USER_UPDATED
  */
 async function updatePlatformUser(auth, id, data) {
-  const isSuperAdmin = auth?.panel === 'super_admin' || auth?.user?.role === 'super_admin' || auth?.roleCode === 'super_admin';
-  if (!isSuperAdmin && data.role === 'super_admin') {
-    throw ApiError.forbidden('Only a Super Admin can assign the Super Admin role', 'ROLE_FORBIDDEN');
-  }
+  const isSuperAdmin = isSuperAdminActor(auth);
 
   try {
     if (data.department_id) await requireDepartmentEditAccess(auth);
-    const reportsTo = data.reports_to_id || data.reports_to_platform_user_id;
-    if (reportsTo) {
-      await hierarchyService.validateReportingCycle(id, reportsTo);
-    }
+    const reportsToId =
+      data.reports_to_id ||
+      data.reports_to_platform_user_id ||
+      (isSuperAdmin ? null : auth.platformUserId);
     const passwordHash = data.password
       ? await require('bcryptjs').hash(data.password, 12)
       : null;
 
-    const result = await platformRepository.updatePlatformUser(id, {
-      ...data,
-      reports_to_platform_user_id: data.reports_to_platform_user_id || (isSuperAdmin ? null : auth.platformUserId),
-      passwordHash,
+    // Role existence/level, actor seniority, manager seniority, cycles and
+    // existing direct reports are validated in the same transaction as the write.
+    const result = await masterDb.withTransaction(async (client) => {
+      await validateUserPlacement(client, { auth, existingUserId: id, roleCode: data.role, reportsToId });
+      return platformRepository.updatePlatformUser(
+        id,
+        { ...data, reports_to_id: reportsToId, reports_to_platform_user_id: reportsToId, passwordHash },
+        client
+      );
     });
 
     if (!result.rowCount) {
@@ -1094,7 +1091,6 @@ module.exports = {
   getTenantModuleEntitlements,
   saveTenantModuleEntitlements,
   listUsers,
-  listPlatformRoles,
   createPlatformUser,
   updatePlatformUser,
   updatePlatformUserStatus,

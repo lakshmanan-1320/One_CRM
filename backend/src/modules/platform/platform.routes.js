@@ -1,10 +1,17 @@
 const express = require('express');
 const platformController = require('./platform.controller');
 const platformSettingsController = require('./platformSettings.controller');
+const emailSettingsController = require('../email/emailSettings.controller');
+const {
+  saveEmailSettingsSchema,
+  testConnectionSchema,
+  testEmailSchema,
+} = require('../email/emailSettings.validation');
 const departmentsRoutes = require('./departments/departments.routes');
 const departmentMembersRoutes = require('./department-members/departmentMembers.routes');
 const ticketCategoriesRoutes = require('./ticket-categories/ticketCategories.routes');
 const hierarchyRoutes = require('./hierarchy/hierarchy.routes');
+const rolesRoutes = require('./roles/roles.routes');
 const shiftsRoutes = require('./shifts/shifts.routes');
 const slaRoutes = require('./sla/sla.routes');
 const zoomMeetingsRoutes = require('./meetings/zoomMeetings.routes');
@@ -133,16 +140,6 @@ router.get(
   platformController.listUsers
 );
 
-router.get(
-  '/roles',
-  requirePlatformNavigationPermission(
-    'users',
-    'create_user',
-    'view'
-  ),
-  platformController.listPlatformRoles
-);
-
 router.post(
   '/users',
   requirePlatformNavigationPermission(
@@ -221,6 +218,9 @@ router.use('/departments', departmentsRoutes);
 // Platform organization hierarchy
 router.use('/hierarchy', hierarchyRoutes);
 
+// Dynamic platform roles and L1..Ln role hierarchy
+router.use('/roles', rolesRoutes);
+
 // Platform tickets (read allowed with ticket_management
 // navigation permission, admin actions restricted to Super Admin)
 router.use('/tickets', platformTicketsRouter);
@@ -295,6 +295,14 @@ router.put(
   validate(updateGeneralSettingsSchema),
   platformSettingsController.updateGeneralSettings
 );
+
+// Email settings (registered before /settings/:key; reserved keys are not
+// reachable through the generic settings endpoints).
+router.get('/settings/email', emailSettingsController.getEmailSettings);
+router.put('/settings/email', validate(saveEmailSettingsSchema), emailSettingsController.saveEmailSettings);
+router.get('/settings/email/stats', emailSettingsController.getEmailStats);
+router.post('/settings/email/test-connection', validate(testConnectionSchema), emailSettingsController.testConnection);
+router.post('/settings/email/test-email', validate(testEmailSchema), emailSettingsController.sendTestEmail);
 
 router.get(
   '/settings/:key',

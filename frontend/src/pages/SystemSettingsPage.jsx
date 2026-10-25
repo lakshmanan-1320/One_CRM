@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../services/api';
+import EmailSettingsCard from '../components/settings/EmailSettingsCard';
 
 const GENERAL_SETTING_KEYS = [
   'platform_name',
@@ -327,6 +328,8 @@ export default function SystemSettingsPage() {
               </button>
             </div>
           </form>
+
+          <EmailSettingsCard />
 
           <section className="space-y-4">
             <div>

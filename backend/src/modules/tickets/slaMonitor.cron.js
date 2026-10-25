@@ -34,6 +34,7 @@ const slaRepository = require('../platform/sla/sla.repository');
 const slaService = require('../platform/sla/sla.service');
 const shiftsRepository = require('../platform/shifts/shifts.repository');
 const notificationsService = require('../notifications/notifications.service');
+const ticketEmails = require('../email/ticketEmails');
 
 let intervalId = null;
 let isProcessing = false;
@@ -89,14 +90,14 @@ async function processSlaEvaluations() {
 
           if (manager) {
             // Case A: Reporting Manager exists -> Escalate to Manager (Level 1)
-            const updated = await ticketsRepository.atomicEscalateToManager(masterDb, ticket.ticket_id, {
-              managerId: manager.platform_user_id,
-              managerResponseDueAt,
-            });
-
-            // If atomic update returned a row, this tick won the transition (prevents duplicate alerts)
-            if (updated) {
-              await ticketsRepository.createActivity(masterDb, {
+            // Transition + activity + email outbox commit atomically.
+            const updated = await masterDb.withTransaction(async (tx) => {
+              const won = await ticketsRepository.atomicEscalateToManager(tx, ticket.ticket_id, {
+                managerId: manager.platform_user_id,
+                managerResponseDueAt,
+              });
+              if (!won) return null;
+              await ticketsRepository.createActivity(tx, {
                 ticket_id: ticket.ticket_id,
                 actor_type: 'system',
                 actor_id: null,
@@ -110,6 +111,17 @@ async function processSlaEvaluations() {
                   grace_minutes: graceMinutes,
                 },
               });
+              await ticketEmails.slaManagerEscalation(tx, {
+                ticket,
+                manager,
+                assignedUserName: ticket.assigned_user_name,
+                graceMinutes,
+              });
+              return won;
+            });
+
+            // If atomic update returned a row, this tick won the transition (prevents duplicate alerts)
+            if (updated) {
 
               // Dispatch real-time notification to Manager
               await notificationsService.notifySlaFirstResponseEscalatedToManager({
@@ -125,13 +137,13 @@ async function processSlaEvaluations() {
             }
           } else {
             // Case B: No Reporting Manager configured -> Escalate directly to Super Admin Concern Queue
-            const updated = await ticketsRepository.atomicEscalateToSuperAdmin(masterDb, ticket.ticket_id, {
-              escalationReason: 'SLA_FIRST_RESPONSE_BREACHED_NO_MANAGER',
-              previousLevel: 0,
-            });
-
-            if (updated) {
-              await ticketsRepository.createActivity(masterDb, {
+            const updated = await masterDb.withTransaction(async (tx) => {
+              const won = await ticketsRepository.atomicEscalateToSuperAdmin(tx, ticket.ticket_id, {
+                escalationReason: 'SLA_FIRST_RESPONSE_BREACHED_NO_MANAGER',
+                previousLevel: 0,
+              });
+              if (!won) return null;
+              await ticketsRepository.createActivity(tx, {
                 ticket_id: ticket.ticket_id,
                 actor_type: 'system',
                 actor_id: null,
@@ -142,6 +154,16 @@ async function processSlaEvaluations() {
                   escalated_to: 'Super Admin Concern Queue',
                 },
               });
+              await ticketEmails.slaSuperAdminEscalation(tx, {
+                ticket,
+                reason: 'SLA_FIRST_RESPONSE_BREACHED_NO_MANAGER',
+                deadline: ticket.first_response_due_at,
+                assignedUserName: ticket.assigned_user_name,
+              });
+              return won;
+            });
+
+            if (updated) {
 
               await notificationsService.notifySlaSuperAdminEscalation({
                 ticket,
@@ -167,14 +189,13 @@ async function processSlaEvaluations() {
 
       for (const ticket of graceExpiredTickets) {
         try {
-          const updated = await ticketsRepository.atomicEscalateToSuperAdmin(masterDb, ticket.ticket_id, {
-            escalationReason: 'SLA_MANAGER_GRACE_EXPIRED',
-            previousLevel: 1,
-          });
-
-          // Strictly one alert
-          if (updated) {
-            await ticketsRepository.createActivity(masterDb, {
+          const updated = await masterDb.withTransaction(async (tx) => {
+            const won = await ticketsRepository.atomicEscalateToSuperAdmin(tx, ticket.ticket_id, {
+              escalationReason: 'SLA_MANAGER_GRACE_EXPIRED',
+              previousLevel: 1,
+            });
+            if (!won) return null;
+            await ticketsRepository.createActivity(tx, {
               ticket_id: ticket.ticket_id,
               actor_type: 'system',
               actor_id: null,
@@ -187,6 +208,18 @@ async function processSlaEvaluations() {
                 escalated_to: 'Super Admin Concern Queue',
               },
             });
+            await ticketEmails.slaSuperAdminEscalation(tx, {
+              ticket,
+              reason: 'SLA_MANAGER_GRACE_EXPIRED',
+              deadline: ticket.manager_response_due_at,
+              assignedUserName: ticket.assigned_user_name,
+              managerUserName: ticket.manager_user_name,
+            });
+            return won;
+          });
+
+          // Strictly one alert
+          if (updated) {
 
             await notificationsService.notifySlaSuperAdminEscalation({
               ticket,
@@ -212,10 +245,12 @@ async function processSlaEvaluations() {
 
       for (const ticket of resBreaches) {
         try {
-          const updated = await ticketsRepository.atomicMarkResolutionBreached(masterDb, ticket.ticket_id);
-
-          if (updated) {
-            await ticketsRepository.createActivity(masterDb, {
+          // Find manager if assigned agent exists to keep manager informed as well
+          let manager = null;
+          const updated = await masterDb.withTransaction(async (tx) => {
+            const won = await ticketsRepository.atomicMarkResolutionBreached(tx, ticket.ticket_id);
+            if (!won) return null;
+            await ticketsRepository.createActivity(tx, {
               ticket_id: ticket.ticket_id,
               actor_type: 'system',
               actor_id: null,
@@ -226,12 +261,21 @@ async function processSlaEvaluations() {
                 escalated_to: 'Super Admin Concern Queue',
               },
             });
-
-            // Find manager if assigned agent exists to keep manager informed as well
-            let manager = null;
             if (ticket.assigned_to) {
-              manager = await ticketsRepository.findActiveReportingManager(masterDb, ticket.assigned_to);
+              manager = await ticketsRepository.findActiveReportingManager(tx, ticket.assigned_to);
             }
+            await ticketEmails.slaSuperAdminEscalation(tx, {
+              ticket,
+              reason: 'SLA_RESOLUTION_BREACHED',
+              deadline: ticket.resolution_due_at,
+              assignedUserName: ticket.assigned_user_name,
+              managerUserId: manager ? manager.platform_user_id : null,
+              managerUserName: manager ? manager.platform_user_name : null,
+            });
+            return won;
+          });
+
+          if (updated) {
 
             await notificationsService.notifySlaSuperAdminEscalation({
               ticket,

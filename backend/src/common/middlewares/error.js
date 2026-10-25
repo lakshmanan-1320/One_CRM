@@ -1,3 +1,5 @@
+const ApiError = require('../errors/ApiError');
+
 function notFound(req, res) {
   res.status(404).json({
     success: false,
@@ -30,9 +32,12 @@ function errorHandler(err, req, res, next) {
   const code = err.code || 'INTERNAL_ERROR';
   const message = err.message || 'Internal server error';
 
+  // Structured client-facing details (e.g. hierarchy conflicts) from ApiError only.
+  const details = err instanceof ApiError && status < 500 ? err.details : null;
+
   res.status(status).json({
     success: false,
-    error: { code, message }
+    error: details ? { code, message, details } : { code, message }
   });
 }
 

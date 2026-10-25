@@ -154,11 +154,12 @@ const PLATFORM_MENU = [
     key: 'hierarchy',
     module: 'hierarchy',
     label: 'Organization Hierarchy',
-    path: '/platform/hierarchy',
+    path: '/platform/hierarchy/tree',
     icon: 'hierarchy',
     isAlwaysAllowed: true,
     subItems: [
-      { label: 'Hierarchy Tree', path: '/platform/hierarchy' },
+      { label: 'Hierarchy Tree', path: '/platform/hierarchy/tree' },
+      { label: 'Role Hierarchy', path: '/platform/hierarchy/roles' },
     ],
   },
   {

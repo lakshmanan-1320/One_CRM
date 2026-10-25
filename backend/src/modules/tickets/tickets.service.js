@@ -10,6 +10,9 @@ const masterDb = require('../../infrastructure/masterDb');
 const ApiError = require('../../common/errors/ApiError');
 const ticketsRepository = require('./tickets.repository');
 const notificationsService = require('../notifications/notifications.service');
+// Transactional email outbox: enqueue with the ticket's client BEFORE COMMIT.
+const ticketEmails = require('../email/ticketEmails');
+const { transactionEventId } = require('../email/email.service');
 const shiftsService = require('../platform/shifts/shifts.service');
 const shiftsRepository = require('../platform/shifts/shifts.repository');
 const slaService = require('../platform/sla/sla.service');
@@ -18,6 +21,12 @@ const { getTicketRoom, getPlatformUserRoom, getTenantUserRoom } = require('../..
 const { TICKET_MESSAGE_NEW, TICKET_MESSAGE_READ } = require('../../realtime/socket.events');
 
 const UPLOADS_DIR = path.join(__dirname, '../../../uploads/tickets');
+
+// Supervisory ticket authority (reclassify / manual assign / close) comes from
+// the actor's platform role flag, loaded by the auth middleware.
+function isSupervisoryActor(auth) {
+  return auth?.type === 'platform' && auth?.user?.is_supervisory === true;
+}
 
 // Ensure upload directory exists
 function ensureUploadDir() {
@@ -228,7 +237,7 @@ async function createClientTicket(auth, payload) {
           resolution_due_at: slaDeadlines.resolution_due_at,
         };
 
-    await ticketsRepository.createActivity(client, {
+    const createdActivity = await ticketsRepository.createActivity(client, {
       ticket_id: ticket.ticket_id,
       actor_type: 'client_user',
       actor_id: requesterTenantUserId,
@@ -260,6 +269,12 @@ async function createClientTicket(auth, payload) {
           storage_path: `uploads/tickets/${fileKey}`,
         });
       }
+    }
+
+    // Email outbox (same transaction): receipt to requester; review request to Super Admins
+    await ticketEmails.ticketReceived(client, { ticket, activityId: createdActivity.activity_id });
+    if (isOther) {
+      await ticketEmails.ticketNeedsReview(client, { ticket, activityId: createdActivity.activity_id });
     }
 
     await client.query('COMMIT');
@@ -466,9 +481,9 @@ async function classifyTicket(auth, ticketId, payload) {
   // Role Capability: Only Managers and Super Admins can reclassify tickets
   const role = auth?.role || auth?.user?.role || auth?.roleCode;
   const isSuperAdmin = auth?.panel === 'super_admin' || role === 'super_admin';
-  const isManager = role === 'manager';
+  const isManager = isSupervisoryActor(auth);
   if (!isSuperAdmin && !isManager) {
-    throw ApiError.forbidden('Only Managers and Super Admins can reclassify tickets.', 'ROLE_FORBIDDEN');
+    throw ApiError.forbidden('Only supervisory roles and Super Admins can reclassify tickets.', 'ROLE_FORBIDDEN');
   }
 
   // 1. Validate Category and Sub-Category classification
@@ -683,7 +698,7 @@ async function tryAutoAssignTicket(ticketId) {
           status: 'OPEN',
         });
 
-        await ticketsRepository.createActivity(client, {
+        const escalationActivity = await ticketsRepository.createActivity(client, {
           ticket_id: ticketId,
           actor_type: 'system',
           actor_id: null,
@@ -700,6 +715,8 @@ async function tryAutoAssignTicket(ticketId) {
             total_department_members: 0,
           },
         });
+
+        await ticketEmails.ticketEscalated(client, { ticket, reason, activityId: escalationActivity.activity_id });
       }
 
       // COMMIT TRANSACTION BEFORE EMITTING NOTIFICATIONS
@@ -783,7 +800,7 @@ async function tryAutoAssignTicket(ticketId) {
       );
 
       // Single canonical assignment event (prevent duplicate TICKET_AUTO_ASSIGNED)
-      await ticketsRepository.createActivity(client, {
+      const assignmentActivity = await ticketsRepository.createActivity(client, {
         ticket_id: ticketId,
         actor_type: 'system',
         actor_id: null,
@@ -802,6 +819,13 @@ async function tryAutoAssignTicket(ticketId) {
           max_workload: winningCandidate.max_workload,
           shift_status: 'ON_DUTY',
         },
+      });
+
+      await ticketEmails.ticketAssigned(client, {
+        ticket,
+        assigneeId: winningCandidate.platform_user_id,
+        isReassignment: false,
+        activityId: assignmentActivity.activity_id,
       });
 
       // COMMIT TRANSACTION BEFORE EMITTING NOTIFICATIONS
@@ -834,7 +858,7 @@ async function tryAutoAssignTicket(ticketId) {
       });
 
       // Audit log: TICKET_ESCALATED_TO_SUPER_ADMIN
-      await ticketsRepository.createActivity(client, {
+      const escalationActivity = await ticketsRepository.createActivity(client, {
         ticket_id: ticketId,
         actor_type: 'system',
         actor_id: null,
@@ -850,6 +874,8 @@ async function tryAutoAssignTicket(ticketId) {
           total_department_members: ringSize,
         },
       });
+
+      await ticketEmails.ticketEscalated(client, { ticket, reason, activityId: escalationActivity.activity_id });
     }
 
     // COMMIT TRANSACTION BEFORE EMITTING NOTIFICATIONS
@@ -889,9 +915,9 @@ async function tryAutoAssignTicket(ticketId) {
 async function manualAssignTicket(auth, ticketId, payload) {
   const role = auth?.role || auth?.user?.role || auth?.roleCode;
   const isSuperAdmin = auth?.panel === 'super_admin' || role === 'super_admin';
-  const isManager = role === 'manager';
+  const isManager = isSupervisoryActor(auth);
   if (!isSuperAdmin && !isManager) {
-    throw ApiError.forbidden('Only Managers and Super Admins can manually assign tickets.', 'ROLE_FORBIDDEN');
+    throw ApiError.forbidden('Only supervisory roles and Super Admins can manually assign tickets.', 'ROLE_FORBIDDEN');
   }
 
   const ticket = await ticketsRepository.findTicketById(ticketId);
@@ -982,7 +1008,7 @@ async function manualAssignTicket(auth, ticketId, payload) {
       });
     }
 
-    await ticketsRepository.createActivity(client, {
+    const assignmentActivity = await ticketsRepository.createActivity(client, {
       ticket_id: ticketId,
       actor_type: 'platform_user',
       actor_id: actorId,
@@ -1005,6 +1031,15 @@ async function manualAssignTicket(auth, ticketId, payload) {
         override_reason: override_reason || null,
       },
     });
+
+    if (platform_user_id !== previousAssigneeId) {
+      await ticketEmails.ticketAssigned(client, {
+        ticket,
+        assigneeId: platform_user_id,
+        isReassignment,
+        activityId: assignmentActivity.activity_id,
+      });
+    }
 
     // COMMIT TRANSACTION FIRST
     await client.query('COMMIT');
@@ -1165,10 +1200,10 @@ async function updatePlatformTicketStatus(auth, ticketId, payload) {
   if (targetStatus === 'CLOSED') {
     const role = auth?.role || auth?.user?.role || auth?.roleCode;
     const isSuperAdmin = auth?.panel === 'super_admin' || role === 'super_admin';
-    const isManager = role === 'manager';
+    const isManager = isSupervisoryActor(auth);
     if (!isSuperAdmin && !isManager) {
       throw ApiError.forbidden(
-        'Support agents can resolve tickets. Only Managers or Super Admins can officially close a ticket.',
+        'Support agents can resolve tickets. Only supervisory roles or Super Admins can officially close a ticket.',
         'ROLE_FORBIDDEN'
       );
     }
@@ -1388,6 +1423,21 @@ async function updatePlatformTicketStatus(auth, ticketId, payload) {
       });
     }
 
+    // Email outbox (same transaction), keyed by this transaction's id
+    if (targetStatus === 'RESOLVED') {
+      await ticketEmails.ticketResolved(client, {
+        ticket,
+        eventId: await transactionEventId(client),
+        resolutionSummary: resolutionNotes,
+      });
+    } else if (targetStatus === 'PENDING_CLIENT') {
+      await ticketEmails.waitingForClient(client, {
+        ticket,
+        eventId: await transactionEventId(client),
+        message: payload.reason || '',
+      });
+    }
+
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
@@ -1432,7 +1482,7 @@ async function closeClientTicket(auth, ticketId) {
     const actorId = auth.userId || null;
     const actorName = auth.user?.user_name || 'Client Admin';
 
-    await ticketsRepository.createActivity(client, {
+    const closedActivity = await ticketsRepository.createActivity(client, {
       ticket_id: ticketId,
       actor_type: 'client_user',
       actor_id: actorId,
@@ -1451,6 +1501,8 @@ async function closeClientTicket(auth, ticketId) {
       clientName: actorName,
       dbClient: client,
     });
+
+    await ticketEmails.ticketClosed(client, { ticket, activityId: closedActivity.activity_id, clientName: actorName });
 
     await client.query('COMMIT');
   } catch (err) {
@@ -1499,7 +1551,7 @@ async function reopenClientTicket(auth, ticketId, payload) {
     });
 
     // Record activity
-    await ticketsRepository.createActivity(client, {
+    const reopenedActivity = await ticketsRepository.createActivity(client, {
       ticket_id: ticketId,
       actor_type: 'client_user',
       actor_id: actorId,
@@ -1529,6 +1581,13 @@ async function reopenClientTicket(auth, ticketId, payload) {
       clientName: actorName,
       reopenReason: reason,
       dbClient: client,
+    });
+
+    await ticketEmails.ticketReopened(client, {
+      ticket,
+      activityId: reopenedActivity.activity_id,
+      clientName: actorName,
+      reason,
     });
 
     await client.query('COMMIT');
@@ -1721,6 +1780,15 @@ async function addPlatformTicketMessage(auth, ticketId, payload) {
       }
     }
 
+    // Email outbox: public replies only — internal notes produce no email.
+    if (!isInternal) {
+      if (markWaiting && ticket.status === 'IN_PROGRESS') {
+        await ticketEmails.waitingForClient(client, { ticket, eventId: msg.message_id, message: payload.message });
+      } else {
+        await ticketEmails.agentReplied(client, { ticket, messageId: msg.message_id, message: payload.message, isInternal });
+      }
+    }
+
     await client.query('COMMIT');
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
@@ -1897,6 +1965,13 @@ async function addClientTicketReply(auth, ticketId, payload) {
       clientName: actorName,
       preview: payload.message,
       dbClient: client,
+    });
+
+    await ticketEmails.clientReplied(client, {
+      ticket,
+      messageId: msg.message_id,
+      clientName: actorName,
+      message: payload.message,
     });
 
     await client.query('COMMIT');

@@ -89,10 +89,8 @@ async function addDepartmentMember(auth, departmentId, payload) {
   const eligibleVal = is_eligible_for_assignment !== undefined ? Boolean(is_eligible_for_assignment) : defaultIsEligible;
 
   // Remove user from any previous departments to ensure single active department routing
-  await masterDb.query(
-    `DELETE FROM platform_department_members WHERE platform_user_id = $1 AND department_id <> $2`,
-    [platform_user_id, departmentId]
-  );
+  await departmentMembersRepository.deleteOtherDepartmentMemberships(platform_user_id, departmentId);
+
 
   const result = await departmentMembersRepository.addMember({
     department_id: departmentId,
@@ -150,6 +148,10 @@ async function updateDepartmentMember(auth, departmentId, departmentMemberId, pa
 
   if (payload.is_active !== undefined) {
     updateFields.is_active = Boolean(payload.is_active);
+  }
+
+  if (payload.receives_unassigned_alerts !== undefined) {
+    updateFields.receives_unassigned_alerts = Boolean(payload.receives_unassigned_alerts);
   }
 
   await departmentMembersRepository.updateMember(departmentMemberId, updateFields);

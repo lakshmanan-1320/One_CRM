@@ -236,14 +236,6 @@ async function deleteClient(req, res, next) {
   }
 }
 
-async function listPlatformRoles(req, res, next) {
-  try {
-    return ok(res, await platformService.listPlatformRoles(req.auth));
-  } catch (err) {
-    next(err);
-  }
-}
-
 async function createPlatformUser(req, res, next) {
   try {
     return created(
@@ -349,7 +341,6 @@ module.exports = {
   getTenantModuleEntitlements,
   saveTenantModuleEntitlements,
   listUsers,
-  listPlatformRoles,
   createPlatformUser,
   updatePlatformUser,
   updatePlatformUserStatus,

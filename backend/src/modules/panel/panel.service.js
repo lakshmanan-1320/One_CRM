@@ -126,11 +126,12 @@ const PLATFORM_NAVIGATION = [
     key: 'hierarchy',
     module: 'hierarchy',
     label: 'Organization Hierarchy',
-    path: '/platform/hierarchy',
+    path: '/platform/hierarchy/tree',
     icon: 'hierarchy',
     isAlwaysAllowed: true,
     subItems: [
-      { label: 'Hierarchy Tree', path: '/platform/hierarchy' },
+      { label: 'Hierarchy Tree', path: '/platform/hierarchy/tree' },
+      { label: 'Role Hierarchy', path: '/platform/hierarchy/roles' },
     ],
   },
   {
@@ -515,7 +516,14 @@ async function getRoleNavigation(auth) {
           .filter((subItem) =>
             grants.has(`${menu.key}.${subItem.key}.view`)
           )
-          .map(({ label, path }) => ({ label, path }));
+          .map(({ key, label, path, actions }) => ({
+            label,
+            path,
+            // Granted actions let pages hide controls the backend would reject.
+            actions: (actions || []).filter((action) =>
+              grants.has(`${menu.key}.${key}.${action}`)
+            ),
+          }));
 
         return subItems.length
           ? {

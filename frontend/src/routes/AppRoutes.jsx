@@ -21,6 +21,7 @@ import ClientManagementPage from '../pages/ClientManagementPage';
 import CreateClientPage from '../features/clients/pages/CreateClientPage';
 import CreateUser from '../pages/platform/users/CreateUser';
 import OrganizationHierarchy from '../pages/platform/users/OrganizationHierarchy';
+import RoleHierarchy from '../pages/platform/roles/RoleHierarchy';
 import SubscriptionManagement from '../pages/platform/subscriptions/SubscriptionManagement';
 import CreateSubscription from '../pages/platform/subscriptions/CreateSubscription';
 import PaymentsBilling from '../pages/platform/subscriptions/PaymentsBilling';
@@ -83,7 +84,7 @@ export function AppRoutes() {
           {/* Platform â€” User Management */}
           <Route path="/platform/users" element={<CreateUser />} />
           <Route path="/platform/users/create" element={<CreateUser />} />
-          <Route path="/platform/users/hierarchy" element={<OrganizationHierarchy />} />
+          <Route path="/platform/users/hierarchy" element={<Navigate to="/platform/hierarchy/tree" replace />} />
 
           {/* Platform — Department Management */}
           <Route path="/platform/departments" element={<DepartmentManagement />} />
@@ -96,7 +97,12 @@ export function AppRoutes() {
           <Route path="/platform/mail" element={<PlatformMailPage />} />
 
           {/* Platform — Organization Hierarchy */}
-          <Route path="/platform/hierarchy" element={<OrganizationHierarchy />} />
+          {/* Sibling paths so each page is gated by its own permission in ProtectedRoute. */}
+          <Route path="/platform/hierarchy" element={<Navigate to="/platform/hierarchy/tree" replace />} />
+          <Route path="/platform/hierarchy/tree" element={<OrganizationHierarchy />} />
+          {/* Matrix is a tab inside Hierarchy Tree; keep old links working. */}
+          <Route path="/platform/hierarchy/matrix" element={<Navigate to="/platform/hierarchy/tree?view=matrix" replace />} />
+          <Route path="/platform/hierarchy/roles" element={<RoleHierarchy />} />
 
           {/* Platform — Ticket Management */}
           <Route path="/platform/tickets" element={<SuperAdminTicketsPage />} />

@@ -22,7 +22,8 @@ import TicketAssignModal from './components/TicketAssignModal';
 export default function SuperAdminTicketsPage() {
   const { user } = useAuth();
   const isSuperAdmin = user?.role === 'super_admin';
-  const isManager = user?.role === 'manager';
+  // Supervisory ticket authority comes from the role's is_supervisory flag (Role Hierarchy).
+  const isManager = user?.is_supervisory === true;
   const canManageTicket = isSuperAdmin || isManager;
   const currentUserId = user?.platform_user_id || user?.id;
 
