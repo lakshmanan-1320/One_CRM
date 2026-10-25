@@ -10,7 +10,7 @@ export function AppLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, tenant, isTenant, panelTitle, navigation, logout } = useAuth();
+  const { user, tenant, isTenant, panel, panelTitle, navigation, logout } = useAuth();
 
   const activePageTitle = pageTitle(location.pathname, panelTitle);
 
@@ -33,6 +33,7 @@ export function AppLayout() {
           tenant={tenant || {}}
           panelTitle={panelTitle}
           pageTitle={activePageTitle}
+          isClientAdmin={panel === 'client_admin'}
         />
 
         <div className="content">

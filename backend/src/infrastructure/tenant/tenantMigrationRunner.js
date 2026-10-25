@@ -101,7 +101,7 @@ async function executePendingMigrations(client, dirPath, logPrefix, namePrefix =
     }
 
     const filePath = path.join(dirPath, file);
-    const sql = fs.readFileSync(filePath, 'utf8');
+    const sql = fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '');
     console.log(`${logPrefix}  APPLY  ${file} ...`);
 
     try {

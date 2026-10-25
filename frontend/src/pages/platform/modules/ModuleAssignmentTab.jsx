@@ -170,16 +170,18 @@ export default function ModuleAssignmentTab({ initialTenantId }) {
         enabled,
       };
 
-      // Rule: If parent module is disabled, disable all its children
+      // Disabling a module disables every nested entitlement below it.
       if (!enabled && module?.children && module.children.length > 0) {
-        module.children.forEach((child) => {
+        const disableDescendants = (children) => children.forEach((child) => {
           if (next[child.code]) {
             next[child.code] = {
               ...next[child.code],
               enabled: false,
             };
           }
+          disableDescendants(child.children || []);
         });
+        disableDescendants(module.children);
       }
 
       // Rule: If parent module is enabled, enable its children by default if they were previously all off
@@ -537,10 +539,10 @@ export default function ModuleAssignmentTab({ initialTenantId }) {
     </div>
   );
 
-  function renderAssignmentRow(mod) {
+  function renderAssignmentRow(mod, parentEnabled = true) {
     const isCore = mod.isCore || mod.required || mod.code === 'lead_management';
     const state = assignmentState[mod.code] || { enabled: false, source: 'CUSTOM' };
-    const isEnabled = isCore ? true : state.enabled;
+    const isEnabled = parentEnabled && (isCore ? true : state.enabled);
     const hasChildren = mod.children && mod.children.length > 0;
     const isExpanded = expandedNodes[mod.code] ?? false;
 
@@ -603,43 +605,7 @@ export default function ModuleAssignmentTab({ initialTenantId }) {
         {/* Collapsible Child Features */}
         {hasChildren && isExpanded && (
           <div className="module-children-container">
-            {mod.children.map((child) => {
-              const childState = assignmentState[child.code] || { enabled: false, source: 'CUSTOM' };
-              const childEnabled = isEnabled && childState.enabled;
-
-              return (
-                <div key={child.id} className={`child-feature-row ${!isEnabled ? 'disabled-parent' : ''}`}>
-                  <div className="child-info">
-                    <span className="child-name">{child.name}</span>
-                    <code className="module-code">{child.code}</code>
-                    <span style={{ fontSize: '12px', color: '#64748b' }}>
-                      {child.description}
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <label className="switch">
-                      <input
-                        type="checkbox"
-                        checked={childEnabled}
-                        disabled={!isEnabled}
-                        onChange={(e) => {
-                          if (!isEnabled) return;
-                          setAssignmentState((prev) => ({
-                            ...prev,
-                            [child.code]: {
-                              ...prev[child.code],
-                              enabled: e.target.checked,
-                            },
-                          }));
-                        }}
-                      />
-                      <span className="slider" />
-                    </label>
-                  </div>
-                </div>
-              );
-            })}
+            {mod.children.map((child) => renderAssignmentRow(child, isEnabled))}
           </div>
         )}
       </React.Fragment>

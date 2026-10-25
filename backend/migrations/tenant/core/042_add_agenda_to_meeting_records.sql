@@ -1,0 +1,2 @@
+ALTER TABLE meeting_records
+  ADD COLUMN IF NOT EXISTS agenda TEXT NOT NULL DEFAULT '';

@@ -543,30 +543,7 @@ export default function ModuleLibraryTab() {
         {/* Collapsible Child Features */}
         {hasChildren && isExpanded && (
           <div className="module-children-container">
-            {mod.children.map((child) => (
-              <div key={child.id} className="child-feature-row">
-                <div className="child-info">
-                  <span className="child-name">{child.name}</span>
-                  <code className="module-code">{child.code}</code>
-                  <span style={{ fontSize: '12px', color: '#64748b' }}>
-                    {child.description}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span className={`status-badge ${child.active ? 'active' : 'inactive'}`}>
-                    {child.active ? 'Active' : 'Inactive'}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn-action"
-                    onClick={() => setSelectedModule(child)}
-                    style={{ fontSize: '11px', padding: '3px 8px' }}
-                  >
-                    Details
-                  </button>
-                </div>
-              </div>
-            ))}
+            {mod.children.map((child) => renderModuleCard(child))}
           </div>
         )}
       </React.Fragment>

@@ -7,6 +7,9 @@ const ticketCategoriesRoutes = require('./ticket-categories/ticketCategories.rou
 const hierarchyRoutes = require('./hierarchy/hierarchy.routes');
 const shiftsRoutes = require('./shifts/shifts.routes');
 const slaRoutes = require('./sla/sla.routes');
+const zoomMeetingsRoutes = require('./meetings/zoomMeetings.routes');
+const meetingProviderRoutes = require('./meetings/meetingProviders.routes');
+const mailRoutes = require('./mail/mail.routes');
 const { platformTicketsRouter } = require('../tickets');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
 const {
@@ -31,6 +34,11 @@ const {
 } = require('./platform.validation');
 
 const router = express.Router();
+
+// Zoom OAuth callback is public; this router protects its app management APIs itself.
+router.use('/meetings/zoom', zoomMeetingsRoutes);
+router.use('/meetings/providers', meetingProviderRoutes);
+router.use('/mail', mailRoutes);
 
 router.use(auth);
 

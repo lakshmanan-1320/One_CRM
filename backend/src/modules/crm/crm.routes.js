@@ -45,6 +45,13 @@ router.get(
 );
 
 router.get(
+  '/leads/:id/timeline',
+  requireFeature('lead_management'),
+  requirePermission('leads.view'),
+  crmController.getLeadTimeline
+);
+
+router.get(
   '/contacts',
   requireFeature('contacts_accounts'),
   requirePermission('contacts.view'),

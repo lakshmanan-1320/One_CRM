@@ -145,6 +145,18 @@ const PLATFORM_NAVIGATION = [
     ],
   },
   {
+    key: 'communication',
+    module: 'communication',
+    label: 'Communication',
+    path: '/platform/meetings',
+    icon: 'communication',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'Meeting', path: '/platform/meetings' },
+      { label: 'Mail', path: '/platform/mail' },
+    ],
+  },
+  {
     key: 'ticket_management',
     module: 'ticket_management',
     label: 'Ticket Management',

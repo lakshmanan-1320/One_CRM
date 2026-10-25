@@ -31,6 +31,7 @@ import {
   Ticket,
   GitFork,
   Clock,
+  MessageCircle,
 } from 'lucide-react';
 
 const ICON_MAP = {
@@ -46,6 +47,7 @@ const ICON_MAP = {
   tasks: CheckSquare,
   calls: Phone,
   meetings: Calendar,
+  communication: MessageCircle,
   reports: FileText,
   team: Users,
   billing: CreditCard,

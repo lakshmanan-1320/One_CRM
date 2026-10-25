@@ -42,6 +42,15 @@ async function listLeadTypes(req, res, next) {
   }
 }
 
+async function getLeadTimeline(req, res, next) {
+  try {
+    const visibility = visibleOwnerSql(req, 'l.owner_user_id', [], 2);
+    return ok(res, await crmService.getLeadTimeline(req.auth, req.params.id, visibility));
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function listCallOptions(req, res, next) {
   try {
     const contacts = visibleOwnerSql(req, 'contact.owner_user_id', [], 1);
@@ -292,6 +301,7 @@ async function getTeam(req, res, next) {
 module.exports = {
   listEntities,
   listLeadTypes,
+  getLeadTimeline,
   listCallOptions,
   createLead,
   updateLead,

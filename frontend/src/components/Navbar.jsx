@@ -6,7 +6,7 @@
 
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { KeyRound, Search } from 'lucide-react';
+import { KeyRound, Search, PlugZap } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../hooks/useAuth';
@@ -17,6 +17,7 @@ export function Navbar({
   tenant = {},
   panelTitle = 'Workspace',
   pageTitle = 'Dashboard',
+  isClientAdmin = false,
 }) {
   const navigate = useNavigate();
   const { logout } = useAuth();
@@ -79,6 +80,7 @@ export function Navbar({
           </button>
           {profileOpen && <div role="menu" style={{ position: 'absolute', right: 0, top: 'calc(100% + 8px)', zIndex: 20, minWidth: 190, padding: 6, border: '1px solid var(--line)', borderRadius: 8, background: 'var(--surface, #fff)', boxShadow: '0 8px 24px rgba(15, 23, 42, .15)' }}>
             <button type="button" role="menuitem" onClick={() => { setProfileOpen(false); setPasswordOpen(true); }} style={{ display: 'flex', alignItems: 'center', gap: 9, width: '100%', padding: '10px 12px', border: 0, background: 'transparent', cursor: 'pointer', textAlign: 'left' }}><KeyRound size={16} />Change Password</button>
+            {isClientAdmin && <button type="button" role="menuitem" onClick={() => { setProfileOpen(false); navigate('/module/settings/integrations'); }} style={{ display: 'flex', alignItems: 'center', gap: 9, width: '100%', padding: '10px 12px', border: 0, background: 'transparent', cursor: 'pointer', textAlign: 'left' }}><PlugZap size={16} />Integrations</button>}
           </div>}
         </div>
       </div>

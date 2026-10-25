@@ -6,6 +6,7 @@
   "main": "src/server.js",
   "scripts": {
     "dev": "nodemon src/server.js",
+    "prestart": "node scripts/migrate-master.js",
     "start": "node src/server.js",
     "migrate:master": "node scripts/migrate-master.js",
     "migrate:tenant": "node scripts/migrate-tenant.js",

@@ -1,5 +1,8 @@
 const dotenv = require('dotenv');
-dotenv.config();
+const path = require('path');
+
+// Load this backend's .env regardless of the directory used to start the server.
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 // Master DB is mandatory — all other env vars are validated in their respective modules
 const required = ['MASTER_DATABASE_URL', 'JWT_ACCESS_SECRET'];

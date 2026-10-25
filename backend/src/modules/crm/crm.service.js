@@ -12,6 +12,12 @@ async function listLeadTypes(auth) {
   return result.rows;
 }
 
+async function getLeadTimeline(auth, id, visibility) {
+  const result = await crmRepository.getLeadTimeline(auth, id, visibility);
+  if (!result) throw ApiError.notFound('Lead not found or outside your visibility scope', 'LEAD_NOT_FOUND');
+  return result;
+}
+
 async function listCallOptions(auth, contactVisibility, leadVisibility) {
   return crmRepository.listCallOptions(auth, contactVisibility, leadVisibility);
 }
@@ -256,6 +262,7 @@ async function getTeam(auth) {
 module.exports = {
   listEntities,
   listLeadTypes,
+  getLeadTimeline,
   listCallOptions,
   createLead,
   updateLead,

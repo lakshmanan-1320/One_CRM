@@ -200,28 +200,14 @@ async function listModules(auth, query = {}) {
     );
   }
 
-  // 3. Build hierarchical tree: attach children to root modules
-  const rootMap = new Map();
+  // 3. Build the full hierarchy, including provider capabilities under Meetings.
+  const nodeMap = new Map(filtered.map((mod) => [mod.id, { ...mod, children: [] }]));
   const roots = [];
-  const children = [];
-
   for (const mod of filtered) {
-    if (!mod.parent_id) {
-      const item = { ...mod, children: [] };
-      rootMap.set(mod.id, item);
-      roots.push(item);
-    } else {
-      children.push(mod);
-    }
-  }
-
-  for (const child of children) {
-    if (rootMap.has(child.parent_id)) {
-      rootMap.get(child.parent_id).children.push(child);
-    } else {
-      // If parent is filtered out, still present child in roots for visibility
-      roots.push({ ...child, children: [] });
-    }
+    const node = nodeMap.get(mod.id);
+    const parent = nodeMap.get(mod.parent_id);
+    if (parent) parent.children.push(node);
+    else roots.push(node);
   }
 
   return {
@@ -497,26 +483,27 @@ async function saveTenantModuleEntitlements(auth, tenantId, modulesToUpdate, con
     }
   }
 
-  // Validation 3: If a parent is disabled, disable its children automatically
+  // Validation 3: If a parent is disabled, disable every descendant automatically.
   const finalModulesToSave = [...modulesToUpdate];
+  const disableDescendants = (parentId, source) => {
+    const children = existingModules.filter((m) => m.parent_id === parentId);
+    for (const child of children) {
+      if (!updateMap.has(child.code) || updateMap.get(child.code) !== false) {
+        finalModulesToSave.push({
+          code: child.code,
+          enabled: false,
+          source: source || 'CUSTOM',
+          configuration: child.configuration || {},
+        });
+        updateMap.set(child.code, false);
+      }
+      disableDescendants(child.id, source);
+    }
+  };
   for (const item of modulesToUpdate) {
     if (item.enabled === false) {
       const existing = existingMap.get(item.code);
-      if (existing) {
-        // Find children of this parent
-        const children = existingModules.filter((m) => m.parent_id === existing.id);
-        for (const child of children) {
-          if (!updateMap.has(child.code) || updateMap.get(child.code) !== false) {
-            finalModulesToSave.push({
-              code: child.code,
-              enabled: false,
-              source: item.source || 'CUSTOM',
-              configuration: child.configuration || {},
-            });
-            updateMap.set(child.code, false);
-          }
-        }
-      }
+      if (existing) disableDescendants(existing.id, item.source);
     }
   }
 

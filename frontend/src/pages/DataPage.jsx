@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useLocation } from 'react-router-dom';
+import { useParams, useLocation, Link } from 'react-router-dom';
+import { Activity } from 'lucide-react';
 import api from '../services/api';
 import FollowUpsPage from './FollowUpsPage';
 
@@ -144,6 +145,7 @@ const resolvedType =
   (pathParts[0] === 'module' && pathParts.length > 2
     ? pathParts.slice(1).join('/')
     : params.type || pathParts[1] || pathParts[0] || 'generic');
+const leadsTimelineBase = location.pathname.startsWith('/module/') ? '/module/leads' : '/crm/leads';
 
   const config = MODULE_TITLES[resolvedType] || {};
   const title = propTitle || config.title || resolvedType.replace(/-/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
@@ -182,19 +184,11 @@ const resolvedType =
 
   if (resolvedType === 'follow-ups') return <FollowUpsPage />;
 
-  const fallback = FALLBACK_DATA[resolvedType] || [];
+  const fallback = resolvedType === 'leads' ? [] : (FALLBACK_DATA[resolvedType] || []);
   const display =
     rows.length > 0
       ? resolvedType === 'leads'
-        ? rows.map((lead) => [
-            lead.name,
-            lead.email || '—',
-            lead.phone || '—',
-            lead.lead_type_name || '—',
-            lead.source || '—',
-            lead.status || '—',
-            lead.updated_at ? new Date(lead.updated_at).toLocaleDateString() : '—',
-          ])
+        ? rows
         : rows.slice(0, 8).map((r) => Object.values(r).slice(0, 4))
       : fallback;
 
@@ -217,10 +211,10 @@ const resolvedType =
         <button className="filter">Export</button>
       </div>
 
-      <div className="card table-card">
+      <div className={`card table-card ${resolvedType === 'leads' ? 'lead-table-card' : ''}`}>
         <table>
           <thead>
-            {resolvedType === 'leads' ? <tr><th>Name</th><th>Email</th><th>Phone</th><th>Lead Type</th><th>Source</th><th>Status</th><th>Updated</th></tr> : <tr>
+            {resolvedType === 'leads' ? <tr><th>Name</th><th>Email</th><th>Phone</th><th>Lead Type</th><th>Source</th><th>Status</th><th>Updated</th><th>Timeline</th></tr> : <tr>
               <th>
                 {resolvedType === 'clients'
                   ? 'Company'
@@ -238,27 +232,28 @@ const resolvedType =
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={resolvedType === 'leads' ? 7 : 4} className="empty">
+                <td colSpan={resolvedType === 'leads' ? 8 : 4} className="empty">
                   Loading…
                 </td>
               </tr>
             ) : display.length === 0 ? (
               <tr>
-                <td colSpan={resolvedType === 'leads' ? 7 : 4} className="empty">
+                <td colSpan={resolvedType === 'leads' ? 8 : 4} className="empty">
                   No records found
                 </td>
               </tr>
             ) : (
               display.map((r, i) => (
-                <tr key={i}>
+                <tr key={resolvedType === 'leads' ? r.id || r.lead_id : i}>
                   {resolvedType === 'leads' ? <>
-                    <td><b>{r[0]}</b></td>
-                    <td>{r[1]}</td>
-                    <td>{r[2]}</td>
-                    <td>{r[3]}</td>
-                    <td>{r[4]}</td>
-                    <td><span className={`pill ${String(r[5]).toLowerCase() === 'new' ? 'green' : 'blue'}`}>{r[5]}</span></td>
-                    <td>{r[6]}</td>
+                    <td><b>{r.name}</b></td>
+                    <td>{r.email || '—'}</td>
+                    <td>{r.phone || '—'}</td>
+                    <td>{r.lead_type_name || '—'}</td>
+                    <td>{r.source || '—'}</td>
+                    <td><span className={`pill ${String(r.status).toLowerCase() === 'new' ? 'green' : 'blue'}`}>{r.status || '—'}</span></td>
+                    <td>{r.updated_at ? new Date(r.updated_at).toLocaleDateString() : '—'}</td>
+                    <td><Link className="lead-timeline-link" to={`${leadsTimelineBase}/${r.id || r.lead_id}/timeline`} aria-label={`View ${r.name} activity timeline`} title="View lead activity"><Activity size={17}/></Link></td>
                   </> : <>
                   <td>
                     <b>{r[0]}</b>

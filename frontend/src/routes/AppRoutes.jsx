@@ -8,6 +8,7 @@ import AuthLayout from '../layouts/AuthLayout';
 import LoginPage from '../features/auth/pages/LoginPage';
 import DashboardPage from '../pages/DashboardPage';
 import DataPage from '../pages/DataPage';
+import LeadTimelinePage from '../pages/LeadTimelinePage';
 import TasksPage from '../pages/TasksPage';
 import CallsPage from '../pages/CallsPage';
 import NotesPage from '../pages/NotesPage';
@@ -31,9 +32,13 @@ import DepartmentManagement from '../pages/platform/departments/DepartmentManage
 import ShiftManagement from '../pages/platform/shifts/ShiftManagement';
 import TicketCategoryManagement from '../pages/platform/ticket-categories/TicketCategoryManagement';
 import SlaPoliciesPage from '../pages/platform/sla/SlaPoliciesPage';
+import PlatformMeetingsPage from '../pages/platform/meetings/PlatformMeetingsPage';
+import PlatformMailPage from '../pages/platform/mail/PlatformMailPage';
 import SuperAdminTicketsPage from '../pages/platform/tickets/SuperAdminTicketsPage';
 import ClientTicketsPage from '../pages/support/ClientTicketsPage';
 import CreateTicketPage from '../pages/support/CreateTicketPage';
+import TenantIntegrationsPage from '../pages/TenantIntegrationsPage';
+import TenantMeetingsPage from '../pages/TenantMeetingsPage';
 
 function RootRedirect() {
   return <Navigate to="/dashboard" replace />;
@@ -86,6 +91,10 @@ export function AppRoutes() {
           {/* Platform — Shift Management */}
           <Route path="/platform/shifts" element={<ShiftManagement />} />
 
+          {/* Platform — Communication */}
+          <Route path="/platform/meetings" element={<PlatformMeetingsPage />} />
+          <Route path="/platform/mail" element={<PlatformMailPage />} />
+
           {/* Platform — Organization Hierarchy */}
           <Route path="/platform/hierarchy" element={<OrganizationHierarchy />} />
 
@@ -130,11 +139,15 @@ export function AppRoutes() {
 
           {/* CRM Core Modules */}
           <Route path="/crm/calls" element={<CallsPage />} />
+          <Route path="/crm/leads/:id/timeline" element={<LeadTimelinePage />} />
+          <Route path="/module/leads/:id/timeline" element={<LeadTimelinePage />} />
           <Route path="/crm/:type" element={<DataPage />} />
           <Route path="/module/tasks" element={<TasksPage />} />
           <Route path="/module/calls" element={<CallsPage />} />
           <Route path="/module/notes" element={<NotesPage />} />
           <Route path="/module/settings/master-data" element={<MasterDataPage />} />
+          <Route path="/module/settings/integrations" element={<TenantIntegrationsPage />} />
+          <Route path="/module/meetings" element={<TenantMeetingsPage />} />
           {/* Client Panel ï¿½ User Management */}
           <Route path="/module/users/add" element={<AddTenantUserPage />} />
           <Route path="/module/users/roles" element={<RolesPage />} />
