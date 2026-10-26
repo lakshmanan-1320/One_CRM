@@ -281,6 +281,11 @@ async function findTicketById(ticketId, tenantId = null) {
        t.super_admin_escalated_at,
        t.sla_paused_at,
        t.total_paused_seconds,
+       t.sla_calendar,
+       t.reopen_count,
+       t.reopened_at,
+       t.first_response_at_risk_at,
+       t.resolution_at_risk_at,
        t.created_at,
        t.updated_at
      FROM platform_tickets t
@@ -433,6 +438,7 @@ async function findPlatformTickets(options = {}) {
     assigned,
     assignedTo,
     search,
+    scope = null, // { userId, departmentIds } from ticketAccess; null = all tickets
     limit = 50,
     offset = 0,
   } = options;
@@ -487,6 +493,16 @@ async function findPlatformTickets(options = {}) {
     );
     values.push(`%${search.trim()}%`);
     pIdx++;
+  }
+
+  // Department-based access: own departments + tickets assigned/escalated to the user.
+  if (scope) {
+    conditions.push(
+      `(t.department_id = ANY($${pIdx}::uuid[]) OR t.assigned_to = $${pIdx + 1} OR t.escalated_to_manager_id = $${pIdx + 1}
+        OR ($${pIdx + 2}::boolean AND t.department_id IS NULL AND t.needs_triage = true))`
+    );
+    values.push(scope.departmentIds, scope.userId, Boolean(scope.canTriage));
+    pIdx += 3;
   }
 
   const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -1048,7 +1064,7 @@ async function escalateTicketToSuperAdmin(dbClient, ticketId, { escalation_reaso
 async function findAttachmentById(attachmentId) {
   const res = await masterDb.query(
     `SELECT a.attachment_id, a.ticket_id, a.file_name, a.file_size, a.file_type, a.storage_path, a.created_at,
-            t.tenant_id, t.department_id, t.assigned_to, t.ticket_number
+            t.tenant_id, t.department_id, t.assigned_to, t.escalated_to_manager_id, t.needs_triage, t.ticket_number
      FROM platform_ticket_attachments a
      INNER JOIN platform_tickets t ON t.ticket_id = a.ticket_id
      WHERE a.attachment_id = $1`,
@@ -1134,6 +1150,12 @@ async function updateTicketSlaState(dbClient, ticketId, updates = {}) {
     'total_paused_seconds',
     'escalation_reason',
     'status',
+    'sla_calendar',
+    'first_response_at_risk_at',
+    'resolution_at_risk_at',
+    'handover_alerted_assignee',
+    'reopen_count',
+    'reopened_at',
   ];
 
   const setClauses = [];
@@ -1324,6 +1346,7 @@ async function findTicketsBreachingFirstResponse(dbClient = null) {
        t.first_response_sla_status,
        t.escalation_level,
        t.manager_escalated_at,
+       t.sla_calendar,
        u.platform_user_name AS assigned_user_name,
        u.reports_to_id
      FROM platform_tickets t
@@ -1360,6 +1383,7 @@ async function findTicketsWithExpiredManagerGrace(dbClient = null) {
        t.manager_escalated_at,
        t.manager_response_due_at,
        t.super_admin_escalated_at,
+       t.sla_calendar,
        u.platform_user_name AS assigned_user_name,
        m.platform_user_name AS manager_user_name
      FROM platform_tickets t
@@ -1395,6 +1419,7 @@ async function findTicketsBreachingResolution(dbClient = null) {
        t.resolution_sla_status,
        t.escalation_level,
        t.super_admin_escalated_at,
+       t.sla_calendar,
        u.platform_user_name AS assigned_user_name,
        u.reports_to_id
      FROM platform_tickets t
@@ -1498,7 +1523,11 @@ async function updateAtRiskSlaStatuses(dbClient = null) {
        AND t.first_response_sla_status = 'ON_TRACK'
        AND t.first_response_due_at IS NOT NULL
        AND t.first_response_due_at > NOW()
-       AND (EXTRACT(EPOCH FROM (t.first_response_due_at - NOW())) <= (p.first_response_time_minutes * 60 * 0.25))`
+       AND (
+         (t.first_response_at_risk_at IS NOT NULL AND t.first_response_at_risk_at <= NOW())
+         OR (t.first_response_at_risk_at IS NULL
+             AND EXTRACT(EPOCH FROM (t.first_response_due_at - NOW())) <= (p.first_response_time_minutes * 60 * 0.25))
+       )`
   );
 
   // Resolution at risk
@@ -1511,7 +1540,11 @@ async function updateAtRiskSlaStatuses(dbClient = null) {
        AND t.resolution_sla_status = 'ON_TRACK'
        AND t.resolution_due_at IS NOT NULL
        AND t.resolution_due_at > NOW()
-       AND (EXTRACT(EPOCH FROM (t.resolution_due_at - NOW())) <= (p.resolution_time_minutes * 60 * 0.25))`
+       AND (
+         (t.resolution_at_risk_at IS NOT NULL AND t.resolution_at_risk_at <= NOW())
+         OR (t.resolution_at_risk_at IS NULL
+             AND EXTRACT(EPOCH FROM (t.resolution_due_at - NOW())) <= (p.resolution_time_minutes * 60 * 0.25))
+       )`
   );
 }
 

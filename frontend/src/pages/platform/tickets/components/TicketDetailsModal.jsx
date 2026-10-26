@@ -31,8 +31,25 @@ import {
 } from 'lucide-react';
 import { STATUS_BADGES, PRIORITY_BADGES, TicketStatusBadge, TicketSlaBadge } from './TicketStatusBadge';
 import TicketClassification from './TicketClassification';
-import { TicketAttachments, TicketActivityTimeline } from './TicketActivityTimeline';
+import { TicketActivityTimeline } from './TicketActivityTimeline';
 import useSupportChatStore from '../../../../features/chat/store/useSupportChatStore';
+
+// SLA deadlines can fall on another day (business hours, multi-day targets): show the date then.
+const formatDue = (value) => {
+  const d = new Date(value);
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString()
+    ? time
+    : `${d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}, ${time}`;
+};
+
+const ESCALATION_REASON_TEXT = {
+  SLA_MANAGER_GRACE_EXPIRED: 'Manager Grace Window Expired',
+  SLA_RESOLUTION_BREACHED: 'Resolution SLA Deadline Exceeded',
+  SLA_FIRST_RESPONSE_BREACHED_NO_MANAGER: 'First Response breached — no reporting manager',
+  SLA_FIRST_RESPONSE_BREACHED_NO_ON_DUTY_MANAGER: 'First Response breached — no manager on shift',
+  ASSIGNEE_OFF_SHIFT_NO_COVERAGE: 'Assignee went off shift — nobody on duty',
+};
 
 export default function TicketDetailsModal({
   isOpen,
@@ -72,6 +89,10 @@ export default function TicketDetailsModal({
   latestSkippedActivity,
 }) {
   const { openChat, unreadCounts } = useSupportChatStore();
+  // Client/support replies live in the Live Chat only, not in the activity timeline.
+  const timelineActivities = (activeTicket?.activities || []).filter(
+    (a) => a.activity_type !== 'TICKET_REPLY_SENT' && a.activity_type !== 'TICKET_CLIENT_REPLIED'
+  );
   const [isResolveModalOpen, setIsResolveModalOpen] = useState(false);
   const [resolutionNotes, setResolutionNotes] = useState('');
   const [isResolving, setIsResolving] = useState(false);
@@ -705,12 +726,7 @@ export default function TicketDetailsModal({
                   {activeTicket.description}
                 </div>
 
-                {/* Attached Files (Inline under description) */}
-                {activeTicket.attachments && activeTicket.attachments.length > 0 && (
-                  <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px dashed #e2e8f0' }}>
-                    <TicketAttachments attachments={activeTicket.attachments} />
-                  </div>
-                )}
+                {/* Files attached with the ticket are shown in the Live Chat (first message). */}
               </div>
 
               {/* Live Support Chat Action Card */}
@@ -841,12 +857,12 @@ export default function TicketDetailsModal({
                         fontWeight: '800',
                       }}
                     >
-                      {activeTicket.activities?.length || 0}
+                      {timelineActivities.length}
                     </span>
                   </div>
                 </div>
 
-                <TicketActivityTimeline activities={activeTicket.activities} />
+                <TicketActivityTimeline activities={timelineActivities} />
               </div>
             </div>
 
@@ -1083,6 +1099,12 @@ export default function TicketDetailsModal({
                   </span>
                   <TicketSlaBadge ticket={activeTicket} />
                 </div>
+                {activeTicket.sla_calendar && (
+                  <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '-6px', marginBottom: '10px' }} title="SLA clock used by this ticket (fixed when the SLA started)">
+                    SLA clock: <strong>{activeTicket.sla_calendar.is_24x7 ? '24×7' : activeTicket.sla_calendar.name}</strong>
+                    {!activeTicket.sla_calendar.is_24x7 && activeTicket.sla_calendar.timezone ? ` (${activeTicket.sla_calendar.timezone})` : ''}
+                  </div>
+                )}
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   {/* First Response Clock */}
@@ -1106,7 +1128,7 @@ export default function TicketDetailsModal({
                       {activeTicket.first_responded_at
                         ? `Responded: ${new Date(activeTicket.first_responded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
                         : activeTicket.first_response_due_at
-                        ? `Due by: ${new Date(activeTicket.first_response_due_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                        ? `Due by: ${formatDue(activeTicket.first_response_due_at)}`
                         : 'Pending schedule'}
                     </div>
                   </div>
@@ -1148,7 +1170,7 @@ export default function TicketDetailsModal({
                       </div>
                       {activeTicket.manager_response_due_at && (
                         <div style={{ fontSize: '11px', color: '#ea580c', marginTop: '2px' }}>
-                          Grace expires: {new Date(activeTicket.manager_response_due_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          Grace expires: {formatDue(activeTicket.manager_response_due_at)}
                         </div>
                       )}
                     </div>
@@ -1160,11 +1182,7 @@ export default function TicketDetailsModal({
                         Concern Queue Escalation
                       </div>
                       <div style={{ fontSize: '12px', color: '#991b1b', fontWeight: '600' }}>
-                        {activeTicket.escalation_reason === 'SLA_MANAGER_GRACE_EXPIRED'
-                          ? 'Manager Grace Window Expired'
-                          : activeTicket.escalation_reason === 'SLA_RESOLUTION_BREACHED'
-                          ? 'Resolution SLA Deadline Exceeded'
-                          : activeTicket.escalation_reason || 'Escalated to Super Admin'}
+                        {ESCALATION_REASON_TEXT[activeTicket.escalation_reason] || activeTicket.escalation_reason || 'Escalated to Super Admin'}
                       </div>
                     </div>
                   )}

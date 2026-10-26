@@ -6,6 +6,32 @@
 
 const shiftsRepository = require('./shifts.repository');
 const masterDb = require('../../../infrastructure/masterDb');
+const slaCalendar = require('../sla/slaCalendar');
+
+// Default support hours cache (users without an assigned shift follow it).
+const DEFAULT_HOURS_TTL_MS = 60 * 1000;
+let defaultHoursCache = { row: undefined, at: 0 };
+
+async function getDefaultSupportHours() {
+  if (defaultHoursCache.row !== undefined && Date.now() - defaultHoursCache.at < DEFAULT_HOURS_TTL_MS) {
+    return defaultHoursCache.row;
+  }
+  let row = null;
+  // Probe (never raise) so callers inside a transaction are not aborted before migration 045.
+  const exists = await masterDb.query("SELECT to_regclass('platform_business_hours') IS NOT NULL AS ok");
+  if (exists.rows[0]?.ok) {
+    const res = await masterDb.query(
+      'SELECT * FROM platform_business_hours WHERE is_default = true AND is_active = true LIMIT 1'
+    );
+    row = res.rows[0] || null;
+  }
+  defaultHoursCache = { row, at: Date.now() };
+  return row;
+}
+
+function invalidateDefaultSupportHoursCache() {
+  defaultHoursCache = { row: undefined, at: 0 };
+}
 
 /**
  * Helper to compute timezone-adjusted date, time, weekday, and yesterday's weekday.
@@ -55,8 +81,15 @@ function getZonedTimeComponents(date, timeZone = 'Asia/Kolkata') {
 
 /**
  * Evaluates whether a given shift record is ON_DUTY at the given reference date.
+ *
+ * `portion` limits an overnight shift to one side of midnight:
+ *   'all'           - both (the shift record alone decides)
+ *   'today'         - only the part that starts today (the assignment dated today)
+ *   'post_midnight' - only the part carried over from yesterday (yesterday's assignment)
+ * so when a person's shift changes (e.g. weekly rotation) each date's assignment
+ * only counts for its own hours.
  */
-function evaluateShiftDuty(shift, referenceDate = new Date()) {
+function evaluateShiftDuty(shift, referenceDate = new Date(), { portion = 'all' } = {}) {
   if (!shift) {
     return { on_duty: false, status: 'OFF_DUTY', reason: 'NO_SHIFT' };
   }
@@ -91,15 +124,16 @@ function evaluateShiftDuty(shift, referenceDate = new Date()) {
   if (isOvernight) {
     // 1. Overnight Shift:
     // Evening portion: Today is a working day AND time >= startTime
-    const isEveningPortion = workingDays.includes(currentDay) && timeString >= startTime;
+    const isEveningPortion = portion !== 'post_midnight' && workingDays.includes(currentDay) && timeString >= startTime;
     // Post-midnight portion: Yesterday was a working day AND time < endTime
-    const isPostMidnightPortion = workingDays.includes(yesterdayDay) && timeString < endTime;
+    const isPostMidnightPortion = portion !== 'today' && workingDays.includes(yesterdayDay) && timeString < endTime;
 
     isOnDuty = isEveningPortion || isPostMidnightPortion;
   } else {
     // 2. Daytime Shift (startTime < endTime):
     // Today is a working day AND startTime <= time < endTime
     isOnDuty =
+      portion !== 'post_midnight' &&
       workingDays.includes(currentDay) &&
       timeString >= startTime &&
       timeString < endTime;
@@ -223,6 +257,11 @@ async function listAvailableUsers(shiftId) {
   return shiftsRepository.listAvailableUsersForShift(shiftId);
 }
 
+/** A manual change takes the person out of their department's weekly rotation. */
+async function leaveRotation(userId) {
+  await masterDb.query('DELETE FROM platform_shift_rotation_members WHERE platform_user_id = $1', [userId]);
+}
+
 async function assignMemberToShift(shiftId, payload) {
   const shift = await getShiftById(shiftId);
   if (!shift.is_active) {
@@ -234,13 +273,19 @@ async function assignMemberToShift(shiftId, payload) {
 
   // Verify platform user exists and is active
   const { rows: users } = await masterDb.query(
-    'SELECT platform_user_id, platform_user_name, platform_user_status FROM platform_users WHERE platform_user_id = $1',
+    'SELECT platform_user_id, platform_user_name, platform_user_status, role FROM platform_users WHERE platform_user_id = $1',
     [payload.platform_user_id]
   );
   if (!users[0]) {
     const error = new Error('Platform user not found');
     error.status = 404;
     error.code = 'USER_NOT_FOUND';
+    throw error;
+  }
+  if (users[0].role === 'super_admin') {
+    const error = new Error('Super Admin is not put on shifts');
+    error.status = 400;
+    error.code = 'SUPER_ADMIN_NOT_ASSIGNABLE';
     throw error;
   }
   if (users[0].platform_user_status !== 'active') {
@@ -275,6 +320,7 @@ async function assignMemberToShift(shiftId, payload) {
     effective_to: payload.effective_to || null,
     is_active: payload.is_active !== undefined ? payload.is_active : true,
   });
+  await leaveRotation(payload.platform_user_id);
 
   return shiftsRepository.findUserShiftById(created.user_shift_id);
 }
@@ -318,6 +364,7 @@ async function updateMemberAssignment(shiftId, userShiftId, payload) {
     effective_to: nextEffectiveTo,
     is_active: nextIsActive,
   });
+  await leaveRotation(assignment.platform_user_id);
 
   return shiftsRepository.findUserShiftById(userShiftId);
 }
@@ -331,7 +378,9 @@ async function removeMemberAssignment(shiftId, userShiftId) {
     throw error;
   }
 
-  return shiftsRepository.deleteUserShift(userShiftId);
+  const deleted = await shiftsRepository.deleteUserShift(userShiftId);
+  await leaveRotation(assignment.platform_user_id);
+  return deleted;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -354,18 +403,54 @@ async function isUserCurrentlyOnShift(userId, referenceDate = new Date()) {
   const todayDateStr = tempZoned.dateString;
   const yesterdayDateStr = tempZoned.yesterdayDateString;
 
-  // Check assignment valid today
-  let assignment = await shiftsRepository.getUserActiveShiftAssignment(userId, todayDateStr);
+  // Today's assignment covers today's hours; yesterday's covers only the part of
+  // an overnight shift that runs past midnight (they differ on a shift-change day).
+  const todayAssignment = await shiftsRepository.getUserActiveShiftAssignment(userId, todayDateStr);
+  const yesterdayAssignment = await shiftsRepository.getUserActiveShiftAssignment(userId, yesterdayDateStr);
+  const carryOver = yesterdayAssignment && yesterdayAssignment.start_time > yesterdayAssignment.end_time
+    ? yesterdayAssignment
+    : null;
 
-  // If not found, check if yesterday had an active overnight assignment that extends into today
-  if (!assignment) {
-    const yesterdayAssignment = await shiftsRepository.getUserActiveShiftAssignment(userId, yesterdayDateStr);
-    if (yesterdayAssignment && yesterdayAssignment.start_time > yesterdayAssignment.end_time) {
-      assignment = yesterdayAssignment;
+  let assignment = todayAssignment || carryOver;
+  let dutyOverride = null;
+  if (todayAssignment || carryOver) {
+    const carried = carryOver ? evaluateShiftDuty(carryOver, referenceDate, { portion: 'post_midnight' }) : null;
+    if (carried?.on_duty) {
+      assignment = carryOver;
+      dutyOverride = carried;
+    } else if (todayAssignment) {
+      dutyOverride = evaluateShiftDuty(todayAssignment, referenceDate, { portion: 'today' });
+    } else {
+      dutyOverride = carried;
     }
   }
 
-  // Fallback: If no custom shift schedule is assigned, fall back to default active platform shift
+  // Fallback: users without an assigned shift follow the DEFAULT SUPPORT HOURS
+  // (not "the newest shift", so creating e.g. a Night shift cannot change them).
+  if (!assignment) {
+    const defaultHours = await getDefaultSupportHours();
+    if (defaultHours) {
+      const calendar = slaCalendar.snapshotOf(defaultHours);
+      const onDuty = slaCalendar.isWorkingTime(referenceDate, calendar);
+      return {
+        on_duty: onDuty,
+        status: onDuty ? 'ON_DUTY' : 'OFF_DUTY',
+        reason: 'DEFAULT_SUPPORT_HOURS',
+        platform_user_id: userId,
+        evaluated_at: referenceDate.toISOString(),
+        shift: {
+          shift_id: null,
+          shift_name: `${calendar.name} (default support hours)`,
+          shift_code: null,
+          timezone: calendar.timezone,
+          is_overnight: false,
+          working_days: calendar.is_24x7 ? slaCalendar.DAYS : [...new Set(calendar.schedule.map((r) => r.day))],
+        },
+      };
+    }
+  }
+
+  // Legacy fallback (before migration 045): newest active platform shift
   if (!assignment) {
     const defaultShift = await shiftsRepository.getDefaultActiveShift();
     if (defaultShift) {
@@ -392,7 +477,7 @@ async function isUserCurrentlyOnShift(userId, referenceDate = new Date()) {
   }
 
   // Evaluate duty on this shift
-  const duty = evaluateShiftDuty(assignment, referenceDate);
+  const duty = dutyOverride || evaluateShiftDuty(assignment, referenceDate);
 
   return {
     ...duty,
@@ -417,20 +502,33 @@ async function isUserCurrentlyOnShift(userId, referenceDate = new Date()) {
  */
 async function getOnDutyUsers({ departmentId, shiftId, referenceDate = new Date() } = {}) {
   const tempZoned = getZonedTimeComponents(referenceDate, 'Asia/Kolkata');
-  const assignments = await shiftsRepository.getAllActiveShiftAssignmentsOnDate(tempZoned.dateString);
+  const todays = await shiftsRepository.getAllActiveShiftAssignmentsOnDate(tempZoned.dateString);
+  const yesterdays = await shiftsRepository.getAllActiveShiftAssignmentsOnDate(tempZoned.yesterdayDateString);
+
+  // Yesterday's overnight shifts count only after midnight; today's only for today's hours.
+  const candidates = [
+    ...yesterdays.filter((a) => a.start_time > a.end_time).map((a) => ({ asgn: a, portion: 'post_midnight' })),
+    ...todays.map((a) => ({ asgn: a, portion: 'today' })),
+  ];
 
   const onDutyUsers = [];
+  const seen = new Set();
 
-  for (const asgn of assignments) {
+  for (const { asgn, portion } of candidates) {
     if (shiftId && asgn.shift_id !== shiftId) {
       continue;
     }
     if (departmentId && asgn.department_id !== departmentId) {
       continue;
     }
+    const key = `${asgn.platform_user_id}:${asgn.department_id || ''}`;
+    if (seen.has(key)) {
+      continue;
+    }
 
-    const duty = evaluateShiftDuty(asgn, referenceDate);
+    const duty = evaluateShiftDuty(asgn, referenceDate, { portion });
     if (duty.on_duty) {
+      seen.add(key);
       onDutyUsers.push({
         platform_user_id: asgn.platform_user_id,
         platform_user_name: asgn.platform_user_name,
@@ -544,7 +642,8 @@ async function getRoster(filters = {}) {
   const roster = await shiftsRepository.getRosterData(filters);
   const now = new Date();
 
-  const results = roster.map((item) => {
+  // Same duty check as ticket routing (handles overnight shifts on shift-change days).
+  const results = await Promise.all(roster.map(async (item) => {
     if (!item.shift_id) {
       return {
         ...item,
@@ -553,7 +652,7 @@ async function getRoster(filters = {}) {
       };
     }
 
-    const duty = evaluateShiftDuty(item, now);
+    const duty = await isUserCurrentlyOnShift(item.platform_user_id, now);
     return {
       ...item,
       current_duty_status: duty.status,
@@ -561,7 +660,7 @@ async function getRoster(filters = {}) {
       shift_local_time: duty.shift_local_time,
       shift_local_day: duty.shift_local_day,
     };
-  });
+  }));
 
   if (filters.dutyStatus && filters.dutyStatus !== 'ALL') {
     const filterUpper = filters.dutyStatus.toUpperCase();
@@ -572,6 +671,8 @@ async function getRoster(filters = {}) {
 }
 
 module.exports = {
+  getDefaultSupportHours,
+  invalidateDefaultSupportHoursCache,
   getZonedTimeComponents,
   evaluateShiftDuty,
   listShifts,

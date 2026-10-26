@@ -5,6 +5,7 @@
  */
 
 const shiftsService = require('./shifts.service');
+const shiftDistributionService = require('./shiftDistribution.service');
 const { ok, created } = require('../../../common/utils/http');
 
 async function listShifts(req, res, next) {
@@ -191,7 +192,52 @@ async function getRoster(req, res, next) {
   }
 }
 
+async function previewDistribution(req, res, next) {
+  try {
+    return ok(res, await shiftDistributionService.previewDistribution(req.body));
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function applyDistribution(req, res, next) {
+  try {
+    return ok(res, await shiftDistributionService.applyDistribution(req.auth, req.body));
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getRotation(req, res, next) {
+  try {
+    return ok(res, await shiftDistributionService.getRotation(req.params.departmentId));
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function stopRotation(req, res, next) {
+  try {
+    return ok(res, await shiftDistributionService.stopRotation(req.auth, req.params.departmentId));
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function bulkAssignMembers(req, res, next) {
+  try {
+    return ok(res, await shiftDistributionService.bulkAssign(req.auth, req.params.shiftId, req.body));
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
+  previewDistribution,
+  applyDistribution,
+  getRotation,
+  stopRotation,
+  bulkAssignMembers,
   listShifts,
   getShift,
   createShift,

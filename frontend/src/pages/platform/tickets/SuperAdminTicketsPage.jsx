@@ -56,10 +56,10 @@ export default function SuperAdminTicketsPage() {
   useEffect(() => {
     if (isSuperAdmin && activeTab === 'MY_TICKETS') {
       setActiveTab('ALL');
-    } else if (!isSuperAdmin && (activeTab === 'NEEDS_REVIEW' || activeTab === 'ASSIGNED')) {
+    } else if (!isSuperAdmin && ((activeTab === 'NEEDS_REVIEW' && !isManager) || activeTab === 'ASSIGNED')) {
       setActiveTab('MY_TICKETS');
     }
-  }, [isSuperAdmin, activeTab]);
+  }, [isSuperAdmin, isManager, activeTab]);
   const [availableCategories, setAvailableCategories] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDeptId, setSelectedDeptId] = useState('ALL');
@@ -547,6 +547,7 @@ export default function SuperAdminTicketsPage() {
         priorityFilter={priorityFilter}
         setPriorityFilter={setPriorityFilter}
         isSuperAdmin={isSuperAdmin}
+        canTriage={isManager}
       />
 
       {/* Tickets Table */}

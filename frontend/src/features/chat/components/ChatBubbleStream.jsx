@@ -186,6 +186,9 @@ export default function ChatBubbleStream({
                   lineHeight: '1.45',
                   wordBreak: 'break-word',
                   whiteSpace: 'pre-wrap',
+                  maxWidth: '100%',
+                  minWidth: 0,
+                  boxSizing: 'border-box',
                 }}
               >
                 {msg.message}
@@ -194,9 +197,10 @@ export default function ChatBubbleStream({
                 {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
                   <div
                     style={{
-                      marginTop: '8px',
+                      marginTop: msg.message ? '8px' : 0,
                       display: 'flex',
                       flexDirection: 'column',
+                      alignItems: isMe ? 'flex-end' : 'flex-start',
                       gap: '6px',
                     }}
                   >
@@ -210,6 +214,9 @@ export default function ChatBubbleStream({
                           gap: '8px',
                           padding: '6px 10px',
                           borderRadius: '8px',
+                          width: '240px',
+                          maxWidth: '100%',
+                          boxSizing: 'border-box',
                           backgroundColor: isMe ? 'rgba(255,255,255,0.18)' : '#fff7ed',
                           border: isMe ? '1px solid rgba(255,255,255,0.3)' : '1px solid #fed7aa',
                           cursor: 'pointer',

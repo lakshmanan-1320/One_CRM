@@ -33,6 +33,7 @@ import DepartmentManagement from '../pages/platform/departments/DepartmentManage
 import ShiftManagement from '../pages/platform/shifts/ShiftManagement';
 import TicketCategoryManagement from '../pages/platform/ticket-categories/TicketCategoryManagement';
 import SlaPoliciesPage from '../pages/platform/sla/SlaPoliciesPage';
+import SupportHoursPage from '../pages/platform/sla/SupportHoursPage';
 import PlatformMeetingsPage from '../pages/platform/meetings/PlatformMeetingsPage';
 import PlatformMailPage from '../pages/platform/mail/PlatformMailPage';
 import SuperAdminTicketsPage from '../pages/platform/tickets/SuperAdminTicketsPage';
@@ -108,6 +109,7 @@ export function AppRoutes() {
           <Route path="/platform/tickets" element={<SuperAdminTicketsPage />} />
           <Route path="/platform/ticket-categories" element={<TicketCategoryManagement />} />
           <Route path="/platform/sla" element={<SlaPoliciesPage />} />
+          <Route path="/platform/support-hours" element={<SupportHoursPage />} />
 
           {/* Client Admin — Support Tickets */}
           <Route path="/support/tickets" element={<ClientTicketsPage />} />

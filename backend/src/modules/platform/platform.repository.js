@@ -939,14 +939,18 @@ async function updatePlatformUser(id, data, db = null) {
       ]
     );
 
-    await client.query(
-      `
-        DELETE FROM platform_department_members
-        WHERE platform_user_id = $1
-          AND ($2::uuid IS NULL OR department_id <> $2::uuid)
-      `,
-      [id, data.department_id || null]
-    );
+    // Department membership is managed in Departments → Manage Members. Only
+    // touch it when the caller explicitly sends department_id (undefined = keep).
+    if (data.department_id !== undefined) {
+      await client.query(
+        `
+          DELETE FROM platform_department_members
+          WHERE platform_user_id = $1
+            AND ($2::uuid IS NULL OR department_id <> $2::uuid)
+        `,
+        [id, data.department_id || null]
+      );
+    }
 
     if (data.department_id) {
       const isManager = data.role === 'manager';

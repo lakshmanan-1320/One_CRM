@@ -55,7 +55,7 @@ function formatDuration(minutes) {
   return h ? `${d}d ${h}h` : `${d}d`;
 }
 
-function rowFromMinutes(fr, res, grace) {
+function rowFromMinutes(fr, res, grace, useBusinessHours = true) {
   const a = breakdownMinutes(fr);
   const b = breakdownMinutes(res);
   const c = breakdownMinutes(grace);
@@ -63,7 +63,7 @@ function rowFromMinutes(fr, res, grace) {
     frVal: a.val, frUnit: a.unit,
     resVal: b.val, resUnit: b.unit,
     graceVal: c.val, graceUnit: c.unit,
-    useBusinessHours: true,
+    useBusinessHours: useBusinessHours !== false,
   };
 }
 
@@ -72,7 +72,7 @@ function rowToPayload(row) {
     first_response_time_minutes: toMinutes(row.frVal, row.frUnit),
     resolution_time_minutes: toMinutes(row.resVal, row.resUnit),
     manager_grace_time_minutes: toMinutes(row.graceVal, row.graceUnit),
-    use_business_hours: true,
+    use_business_hours: row.useBusinessHours !== false,
     is_active: true,
   };
 }
@@ -88,7 +88,8 @@ function buildSavedRows(policies) {
     rows[p.priority.toLowerCase()] = rowFromMinutes(
       p.first_response_time_minutes,
       p.resolution_time_minutes,
-      p.manager_grace_time_minutes
+      p.manager_grace_time_minutes,
+      p.use_business_hours
     );
   });
   return rows;
@@ -300,7 +301,7 @@ export default function SlaPoliciesPage() {
 
         <div className="sla-footer">
           <p style={styles.footnote}>
-            <strong style={{ color: '#0f172a', fontWeight: 700 }}>Shift & Working Hours Enforced:</strong> All SLA response and resolution countdowns automatically follow configured working shifts. Timers pause outside working hours, overnight, and across weekends, and resume as soon as the shift begins.
+            Timers run around the clock (24×7). They pause only while a ticket is waiting on the client.
           </p>
 
           <div className="sla-actions">

@@ -233,6 +233,34 @@ const assignDepartmentToShiftSchema = z
     }
   );
 
+const distributeShiftsSchema = z.object({
+  department_id: z.string({ required_error: 'department_id is required' }).uuid('Invalid department_id UUID'),
+  shift_cycle: z.array(z.string().uuid('Invalid shift UUID')).min(1, 'Choose at least one shift'),
+  manager_shift_id: z.string().uuid('Invalid shift UUID').optional().nullable(),
+  start_date: z.string({ required_error: 'start_date is required' }).regex(dateRegex, 'start_date must be in YYYY-MM-DD format'),
+  replace: z.boolean().optional().default(true),
+  rotate: z.boolean().optional().default(false),
+  overrides: z
+    .array(z.object({
+      platform_user_id: z.string().uuid('Invalid user UUID'),
+      shift_id: z.string().uuid('Invalid shift UUID').nullable(),
+    }))
+    .optional()
+    .default([]),
+});
+
+const bulkAssignShiftSchema = z
+  .object({
+    user_ids: z.array(z.string().uuid('Invalid user UUID')).min(1, 'Select at least one person'),
+    effective_from: z.string({ required_error: 'effective_from is required' }).regex(dateRegex, 'effective_from must be in YYYY-MM-DD format'),
+    effective_to: z.string().regex(dateRegex, 'effective_to must be in YYYY-MM-DD format').optional().nullable(),
+    replace: z.boolean().optional().default(true),
+  })
+  .refine((d) => !d.effective_to || d.effective_to >= d.effective_from, {
+    message: 'effective_to must be on or after effective_from',
+    path: ['effective_to'],
+  });
+
 function validate(schema) {
   return (req, res, next) => {
     try {
@@ -251,6 +279,8 @@ module.exports = {
   assignShiftMemberSchema,
   updateShiftMemberSchema,
   assignDepartmentToShiftSchema,
+  distributeShiftsSchema,
+  bulkAssignShiftSchema,
   validate,
   normalizeTime,
 };

@@ -33,6 +33,7 @@ export default function TicketMetricsAndFilters({
   priorityFilter,
   setPriorityFilter,
   isSuperAdmin = true,
+  canTriage = false, // managers classify Needs Review tickets into their own departments
 }) {
   return (
     <>
@@ -626,6 +627,48 @@ export default function TicketMetricsAndFilters({
                 </span>
               )}
             </button>
+
+            {canTriage && (
+              <>
+                {/* Manager Tab: Needs Review (unclassified tickets they can take into their departments) */}
+                <button
+                  type="button"
+                  id="tab-needs-review-manager"
+                  onClick={() => setActiveTab('NEEDS_REVIEW')}
+                  style={{
+                    padding: '8px 16px',
+                    borderRadius: '8px',
+                    border: activeTab === 'NEEDS_REVIEW' ? '1px solid #b45309' : '1px solid #e2e8f0',
+                    background: activeTab === 'NEEDS_REVIEW' ? '#b45309' : '#ffffff',
+                    color: activeTab === 'NEEDS_REVIEW' ? '#ffffff' : '#92400e',
+                    fontSize: '13px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <span>Needs Review</span>
+                  {stats.needsReview > 0 && (
+                    <span
+                      style={{
+                        background: activeTab === 'NEEDS_REVIEW' ? '#ffffff' : '#fef3c7',
+                        color: activeTab === 'NEEDS_REVIEW' ? '#b45309' : '#92400e',
+                        padding: '1px 7px',
+                        borderRadius: '999px',
+                        fontSize: '11px',
+                        fontWeight: '800',
+                      }}
+                    >
+                      {stats.needsReview}
+                    </span>
+                  )}
+                </button>
+
+              </>
+            )}
 
             {/* Department Agent / Manager Tab: Escalated Tickets */}
             {(stats.managerEscalated || 0) > 0 && (

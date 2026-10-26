@@ -37,26 +37,19 @@ import { formatTime12h } from './CreateEditShiftModal';
 export default function ShiftMembersModal() {
   const {
     activeShift,
+    shifts,
+    prefillUser,
+    openMemberModal,
     members,
     availableUsers,
-    departments,
-    departmentMembers,
     isLoadingMembers,
     isMemberSubmitting,
-    isLoadingDepartments,
-    isLoadingDeptMembers,
     memberError,
     closeMemberModal,
     assignMember,
-    assignDepartmentMembers,
     updateMemberAssignment,
     removeMemberAssignment,
-    fetchDepartments,
-    fetchDepartmentMembers,
   } = useShiftStore();
-
-  // Mode switcher: 'solo' (Individual) | 'department' (Bulk by department)
-  const [assignMode, setAssignMode] = useState('solo');
 
   // Solo assignment state
   const [selectedUser, setSelectedUser] = useState(null);
@@ -68,13 +61,19 @@ export default function ShiftMembersModal() {
   const [effectiveTo, setEffectiveTo] = useState('');
   const dropdownRef = useRef(null);
 
-  // Department bulk assignment state
-  const [selectedDeptId, setSelectedDeptId] = useState('');
-  const [selectedDeptUserIds, setSelectedDeptUserIds] = useState([]);
-  const [deptEffectiveFrom, setDeptEffectiveFrom] = useState(
-    new Date().toISOString().substring(0, 10)
-  );
-  const [deptEffectiveTo, setDeptEffectiveTo] = useState('');
+  // Opened from the Roster for a specific person: pre-select them.
+  useEffect(() => {
+    if (prefillUser) {
+      setSelectedUser(prefillUser);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillUser]);
+
+  // Switch the shift being assigned without closing the panel (keeps the chosen person).
+  const handleSwitchShift = (shiftId) => {
+    const next = (shifts || []).find((s) => s.shift_id === shiftId);
+    if (next && next.shift_id !== activeShift?.shift_id) openMemberModal(next, { prefillUser: selectedUser || null });
+  };
 
   // Inline editing state for assigned members
   const [editingId, setEditingId] = useState(null);
@@ -83,31 +82,6 @@ export default function ShiftMembersModal() {
 
   // Delete confirmation
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
-
-  // Load departments on modal mount
-  useEffect(() => {
-    if (activeShift) {
-      fetchDepartments();
-    }
-  }, [activeShift, fetchDepartments]);
-
-  // When selected department changes, fetch members & pre-select all
-  useEffect(() => {
-    if (selectedDeptId) {
-      fetchDepartmentMembers(selectedDeptId);
-    } else {
-      setSelectedDeptUserIds([]);
-    }
-  }, [selectedDeptId, fetchDepartmentMembers]);
-
-  // Pre-select all department members once loaded
-  useEffect(() => {
-    if (departmentMembers && departmentMembers.length > 0) {
-      setSelectedDeptUserIds(departmentMembers.map((m) => m.platform_user_id));
-    } else {
-      setSelectedDeptUserIds([]);
-    }
-  }, [departmentMembers]);
 
   // Close custom user search dropdown when clicking outside
   useEffect(() => {
@@ -169,67 +143,6 @@ export default function ShiftMembersModal() {
       setEffectiveTo('');
     } else {
       toast.error(res.error || 'Failed to assign employee.');
-    }
-  };
-
-  // Department Bulk Assignment Submit
-  const handleDeptAssignSubmit = async (e) => {
-    e.preventDefault();
-    if (!selectedDeptId) {
-      toast.warning('Please select a department.');
-      return;
-    }
-    if (selectedDeptUserIds.length === 0) {
-      toast.warning('Please select at least one employee from the department.');
-      return;
-    }
-    if (!deptEffectiveFrom) {
-      toast.warning('Effective From date is required.');
-      return;
-    }
-    if (deptEffectiveTo && deptEffectiveTo < deptEffectiveFrom) {
-      toast.error('Effective To date must be on or after Effective From date.');
-      return;
-    }
-
-    const payload = {
-      department_id: selectedDeptId,
-      user_ids: selectedDeptUserIds,
-      effective_from: deptEffectiveFrom,
-      effective_to: deptEffectiveTo || null,
-      is_active: true,
-    };
-
-    const res = await assignDepartmentMembers(activeShift.shift_id, payload);
-    if (res.success) {
-      const { assigned_count, skipped_count, skipped } = res.data || {};
-      if (skipped_count > 0) {
-        toast.info(
-          `Assigned ${assigned_count} employee(s). ${skipped_count} skipped due to active overlapping shifts.`
-        );
-      } else {
-        toast.success(`Successfully assigned all ${assigned_count} department members!`);
-      }
-      setSelectedDeptId('');
-      setSelectedDeptUserIds([]);
-    } else {
-      toast.error(res.error || 'Failed to assign department team.');
-    }
-  };
-
-  const handleToggleSelectAllDeptUsers = () => {
-    if (selectedDeptUserIds.length === departmentMembers.length) {
-      setSelectedDeptUserIds([]);
-    } else {
-      setSelectedDeptUserIds(departmentMembers.map((m) => m.platform_user_id));
-    }
-  };
-
-  const handleToggleDeptUser = (userId) => {
-    if (selectedDeptUserIds.includes(userId)) {
-      setSelectedDeptUserIds(selectedDeptUserIds.filter((id) => id !== userId));
-    } else {
-      setSelectedDeptUserIds([...selectedDeptUserIds, userId]);
     }
   };
 
@@ -353,7 +266,32 @@ export default function ShiftMembersModal() {
                   letterSpacing: '-0.02em',
                 }}
               >
-                {activeShift.shift_name}
+                <select
+                  aria-label="Shift to assign"
+                  value={activeShift.shift_id}
+                  onChange={(e) => handleSwitchShift(e.target.value)}
+                  title="Choose which shift to assign"
+                  style={{
+                    fontSize: '20px',
+                    fontWeight: '800',
+                    color: '#0f172a',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '10px',
+                    padding: '4px 10px',
+                    background: '#ffffff',
+                    cursor: 'pointer',
+                    maxWidth: '100%',
+                  }}
+                >
+                  {[...(shifts || [])]
+                    .filter((s) => s.is_active || s.shift_id === activeShift.shift_id)
+                    .sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)))
+                    .map((s) => (
+                      <option key={s.shift_id} value={s.shift_id}>
+                        {s.shift_name} ({formatTime12h(s.start_time)} – {formatTime12h(s.end_time)})
+                      </option>
+                    ))}
+                </select>
               </h2>
               <span
                 style={{
@@ -454,67 +392,12 @@ export default function ShiftMembersModal() {
                 </h3>
               </div>
 
-              {/* Segmented Control */}
-              <div
-                style={{
-                  display: 'flex',
-                  background: '#f1f5f9',
-                  padding: '3px',
-                  borderRadius: '10px',
-                  gap: '2px',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setAssignMode('solo')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '6px 12px',
-                    borderRadius: '7px',
-                    border: 'none',
-                    fontSize: '12px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    background: assignMode === 'solo' ? '#ffffff' : 'transparent',
-                    color: assignMode === 'solo' ? '#1e293b' : '#64748b',
-                    boxShadow: assignMode === 'solo' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  <UserCheck size={14} />
-                  Individual
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAssignMode('department')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '6px 12px',
-                    borderRadius: '7px',
-                    border: 'none',
-                    fontSize: '12px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    background: assignMode === 'department' ? '#ffffff' : 'transparent',
-                    color: assignMode === 'department' ? '#1e293b' : '#64748b',
-                    boxShadow: assignMode === 'department' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  <Building size={14} />
-                  By Department
-                </button>
-              </div>
             </div>
 
             {/* ─────────────────────────────────────────────────────────────
                 MODE 1: SOLO ASSIGNMENT (MODERN USER PICKER)
                ───────────────────────────────────────────────────────────── */}
-            {assignMode === 'solo' && (
+            {(
               <form onSubmit={handleSoloAssignSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 {/* Searchable Custom User Picker */}
                 <div ref={dropdownRef} style={{ position: 'relative' }}>
@@ -871,281 +754,6 @@ export default function ShiftMembersModal() {
               </form>
             )}
 
-            {/* ─────────────────────────────────────────────────────────────
-                MODE 2: DEPARTMENT TEAM ASSIGNMENT (BULK)
-               ───────────────────────────────────────────────────────────── */}
-            {assignMode === 'department' && (
-              <form onSubmit={handleDeptAssignSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#334155', marginBottom: '6px' }}>
-                    Select Department *
-                  </label>
-                  <select
-                    value={selectedDeptId}
-                    onChange={(e) => setSelectedDeptId(e.target.value)}
-                    required
-                    style={{
-                      width: '100%',
-                      padding: '10px 14px',
-                      borderRadius: '9px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '14px',
-                      background: '#ffffff',
-                      outline: 'none',
-                    }}
-                  >
-                    <option value="">-- Choose a Department --</option>
-                    {departments.map((d) => (
-                      <option key={d.department_id} value={d.department_id}>
-                        {d.department_name} ({d.active_member_count || 0} active staff)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Department Members Checkbox List */}
-                {selectedDeptId && (
-                  <div>
-                    {isLoadingDeptMembers ? (
-                      <div style={{ padding: '24px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
-                        <Loader2 size={20} className="animate-spin" style={{ margin: '0 auto 8px' }} />
-                        Loading department members...
-                      </div>
-                    ) : departmentMembers.length === 0 ? (
-                      <div
-                        style={{
-                          padding: '16px',
-                          background: '#f8fafc',
-                          borderRadius: '8px',
-                          border: '1px solid #e2e8f0',
-                          textAlign: 'center',
-                          color: '#64748b',
-                          fontSize: '13px',
-                        }}
-                      >
-                        No active employees found in this department.
-                      </div>
-                    ) : (
-                      <div>
-                        {/* List Header with Select All */}
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            padding: '8px 12px',
-                            background: '#f8fafc',
-                            borderRadius: '8px 8px 0 0',
-                            border: '1px solid #e2e8f0',
-                            borderBottom: 'none',
-                          }}
-                        >
-                          <label
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '8px',
-                              fontSize: '12px',
-                              fontWeight: '700',
-                              color: '#334155',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={
-                                selectedDeptUserIds.length === departmentMembers.length &&
-                                departmentMembers.length > 0
-                              }
-                              onChange={handleToggleSelectAllDeptUsers}
-                              style={{ cursor: 'pointer' }}
-                            />
-                            Select All ({departmentMembers.length} members)
-                          </label>
-                          <span style={{ fontSize: '12px', color: '#64748b', fontWeight: '600' }}>
-                            {selectedDeptUserIds.length} of {departmentMembers.length} selected
-                          </span>
-                        </div>
-
-                        {/* Members scroll box */}
-                        <div
-                          style={{
-                            maxHeight: '180px',
-                            overflowY: 'auto',
-                            border: '1px solid #e2e8f0',
-                            borderRadius: '0 0 8px 8px',
-                          }}
-                        >
-                          {departmentMembers.map((m) => {
-                            const isChecked = selectedDeptUserIds.includes(m.platform_user_id);
-                            return (
-                              <div
-                                key={m.platform_user_id}
-                                onClick={() => handleToggleDeptUser(m.platform_user_id)}
-                                style={{
-                                  padding: '8px 12px',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'space-between',
-                                  borderBottom: '1px solid #f1f5f9',
-                                  cursor: 'pointer',
-                                  background: isChecked ? '#f8fafc' : '#ffffff',
-                                }}
-                              >
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                                  <input
-                                    type="checkbox"
-                                    checked={isChecked}
-                                    onChange={() => {}} // Handled by row onClick
-                                    style={{ cursor: 'pointer' }}
-                                  />
-                                  <div
-                                    style={{
-                                      width: '28px',
-                                      height: '28px',
-                                      borderRadius: '50%',
-                                      background: '#e2e8f0',
-                                      color: '#334155',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      justifyContent: 'center',
-                                      fontWeight: '700',
-                                      fontSize: '11px',
-                                    }}
-                                  >
-                                    {getInitials(m.name || m.platform_user_name)}
-                                  </div>
-                                  <div>
-                                    <div style={{ fontSize: '13px', fontWeight: '600', color: '#1e293b' }}>
-                                      {m.name || m.platform_user_name}
-                                    </div>
-                                    <div style={{ fontSize: '11px', color: '#64748b' }}>
-                                      {m.email || m.platform_user_email}
-                                    </div>
-                                  </div>
-                                </div>
-
-                                <div>
-                                  {m.current_active_shift_name ? (
-                                    <span
-                                      style={{
-                                        fontSize: '11px',
-                                        fontWeight: '600',
-                                        padding: '2px 8px',
-                                        borderRadius: '6px',
-                                        background: '#fef3c7',
-                                        color: '#b45309',
-                                      }}
-                                    >
-                                      Currently: {m.current_active_shift_name}
-                                    </span>
-                                  ) : (
-                                    <span
-                                      style={{
-                                        fontSize: '11px',
-                                        fontWeight: '500',
-                                        padding: '2px 6px',
-                                        borderRadius: '4px',
-                                        background: '#f1f5f9',
-                                        color: '#94a3b8',
-                                      }}
-                                    >
-                                      Unassigned
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Dates Row */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#475569', marginBottom: '4px' }}>
-                      Effective From *
-                    </label>
-                    <input
-                      type="date"
-                      value={deptEffectiveFrom}
-                      onChange={(e) => setDeptEffectiveFrom(e.target.value)}
-                      required
-                      style={{
-                        width: '100%',
-                        padding: '9px 12px',
-                        borderRadius: '8px',
-                        border: '1px solid #cbd5e1',
-                        fontSize: '13px',
-                        outline: 'none',
-                        boxSizing: 'border-box',
-                      }}
-                    />
-                  </div>
-
-                  <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#475569', marginBottom: '4px' }}>
-                      Effective To (Optional)
-                    </label>
-                    <input
-                      type="date"
-                      value={deptEffectiveTo}
-                      onChange={(e) => setDeptEffectiveTo(e.target.value)}
-                      placeholder="Indefinite / Ongoing"
-                      style={{
-                        width: '100%',
-                        padding: '9px 12px',
-                        borderRadius: '8px',
-                        border: '1px solid #cbd5e1',
-                        fontSize: '13px',
-                        outline: 'none',
-                        boxSizing: 'border-box',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '4px' }}>
-                  <button
-                    type="submit"
-                    disabled={isMemberSubmitting || !selectedDeptId || selectedDeptUserIds.length === 0}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      padding: '10px 20px',
-                      borderRadius: '8px',
-                      background: '#2563eb',
-                      color: '#ffffff',
-                      border: 'none',
-                      fontSize: '13px',
-                      fontWeight: '700',
-                      cursor:
-                        isMemberSubmitting || !selectedDeptId || selectedDeptUserIds.length === 0
-                          ? 'not-allowed'
-                          : 'pointer',
-                      opacity:
-                        isMemberSubmitting || !selectedDeptId || selectedDeptUserIds.length === 0 ? 0.6 : 1,
-                    }}
-                  >
-                    {isMemberSubmitting ? (
-                      <>
-                        <Loader2 size={16} className="animate-spin" />
-                        <span>Assigning Team...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Users size={16} />
-                        <span>Assign {selectedDeptUserIds.length} Members</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
-            )}
           </div>
 
           {/* ─────────────────────────────────────────────────────────────

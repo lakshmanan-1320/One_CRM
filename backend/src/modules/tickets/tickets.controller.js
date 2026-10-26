@@ -65,7 +65,7 @@ async function getClientTicket(req, res, next) {
  */
 async function listClientCategories(req, res, next) {
   try {
-    const categories = await ticketsService.listClientCategories();
+    const categories = await ticketsService.listClientCategories(req.auth);
     return res.json({
       success: true,
       data: categories,
@@ -132,7 +132,7 @@ async function classifyTicket(req, res, next) {
  */
 async function getAssignableMembers(req, res, next) {
   try {
-    const members = await ticketsService.getAssignableMembers(req.params.id);
+    const members = await ticketsService.getAssignableMembers(req.params.id, req.auth);
     return res.json({
       success: true,
       data: members,
@@ -165,6 +165,8 @@ async function manualAssignTicket(req, res, next) {
  */
 async function autoAssignTicket(req, res, next) {
   try {
+    // Access check first (department-based), then retry the assignment.
+    await ticketsService.getSuperAdminTicketById(req.auth, req.params.id);
     const assignResult = await ticketsService.tryAutoAssignTicket(req.params.id);
     const ticket = await ticketsService.getSuperAdminTicketById(req.auth, req.params.id);
 
