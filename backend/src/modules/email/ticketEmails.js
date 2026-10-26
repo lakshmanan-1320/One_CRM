@@ -33,6 +33,7 @@ const ESCALATION_REASON_LABELS = {
   ALL_AGENTS_AT_MAX_WORKLOAD: 'All agents are at capacity',
   NO_ON_DUTY_MEMBER: 'No agents are on duty',
   NO_ELIGIBLE_MEMBER: 'No eligible agents in the department',
+  ASSIGNEE_OFF_SHIFT_NO_COVERAGE: 'The assignee went off shift and nobody in the department is on duty',
 };
 
 const SLA_SUPER_ADMIN_REASONS = {
@@ -43,6 +44,10 @@ const SLA_SUPER_ADMIN_REASONS = {
   SLA_RESOLUTION_BREACHED: {
     title: 'SLA escalation: resolution breached',
     body: 'The ticket breached its Resolution SLA and is now in the Super Admin Concern Queue.',
+  },
+  SLA_FIRST_RESPONSE_BREACHED_NO_ON_DUTY_MANAGER: {
+    title: 'SLA escalation: no manager on duty',
+    body: 'The ticket breached its First Response SLA and no reporting manager or department supervisor is currently on shift.',
   },
   SLA_FIRST_RESPONSE_BREACHED_NO_MANAGER: {
     title: 'SLA escalation: no reporting manager',
@@ -261,6 +266,21 @@ function clientReplied(client, { ticket, messageId, clientName, message }) {
   });
 }
 
+/** Shift handover: ticket moved to an on-duty agent because the assignee went off shift. */
+function ticketHandover(client, { ticket, toUserId, fromUserName, activityId }) {
+  return enqueueSafely(client, 'ticketHandover', async () =>
+    enqueueEmail(client, {
+      eventType: 'TICKET_HANDOVER',
+      eventId: activityId,
+      ticket,
+      recipients: await platformRecipients(client, [toUserId]),
+      template: 'ticket_handover',
+      subject: subjectFor(ticket, 'Ticket handed over to you (shift change)'),
+      payload: { ticket: ticketSnapshot(ticket), from_user_name: fromUserName || null, app_url: platformTicketsUrl() },
+    })
+  );
+}
+
 function ticketReopened(client, { ticket, activityId, clientName, reason }) {
   if (!ticket.assigned_to) return Promise.resolve([]);
   return enqueueSafely(client, 'ticketReopened', async () =>
@@ -303,5 +323,6 @@ module.exports = {
   slaSuperAdminEscalation,
   clientReplied,
   ticketReopened,
+  ticketHandover,
   ticketClosed,
 };

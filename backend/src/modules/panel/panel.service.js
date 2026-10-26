@@ -89,6 +89,20 @@ const PLATFORM_NAVIGATION = [
     subItems: [],
   },
   {
+    key: 'ticket_management',
+    module: 'ticket_management',
+    label: 'Ticket Management',
+    path: '/platform/tickets',
+    icon: 'ticket_management',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'All Tickets', path: '/platform/tickets' },
+      { label: 'Ticket Categories', path: '/platform/ticket-categories' },
+      { label: 'SLA Policies', path: '/platform/sla' },
+      { label: 'Support Hours', path: '/platform/support-hours' },
+    ],
+  },
+  {
     key: 'clients',
     module: 'clients',
     label: 'Client Management',
@@ -155,19 +169,6 @@ const PLATFORM_NAVIGATION = [
     subItems: [
       { label: 'Meeting', path: '/platform/meetings' },
       { label: 'Mail', path: '/platform/mail' },
-    ],
-  },
-  {
-    key: 'ticket_management',
-    module: 'ticket_management',
-    label: 'Ticket Management',
-    path: '/platform/tickets',
-    icon: 'ticket_management',
-    isAlwaysAllowed: true,
-    subItems: [
-      { label: 'All Tickets', path: '/platform/tickets' },
-      { label: 'Ticket Categories', path: '/platform/ticket-categories' },
-      { label: 'SLA Policies', path: '/platform/sla' },
     ],
   },
   {

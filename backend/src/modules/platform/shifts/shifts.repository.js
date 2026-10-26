@@ -351,6 +351,7 @@ async function listAvailableUsersForShift(shiftId) {
       LIMIT 1
     ) curr_s ON true
     WHERE u.platform_user_status = 'active'
+      AND u.role <> 'super_admin' -- Super Admin is never on a shift
     ORDER BY u.platform_user_name ASC
   `;
   const { rows } = await masterDb.query(query);
@@ -658,6 +659,7 @@ async function listDepartmentMembersForShift(departmentId) {
     ) curr_s ON true
     WHERE pdm.department_id = $1
       AND pdm.is_active = true
+      AND u.role <> 'super_admin'
       AND u.platform_user_status = 'active'
     ORDER BY u.platform_user_name ASC
   `;
@@ -690,8 +692,21 @@ async function getRosterData({ departmentId, shiftId, search } = {}) {
       ps.start_time,
       ps.end_time,
       ps.timezone,
-      ps.working_days
+      ps.working_days,
+      EXISTS (SELECT 1 FROM platform_shift_rotation_members rm WHERE rm.platform_user_id = u.platform_user_id) AS in_rotation,
+      nxt.shift_name AS next_shift_name,
+      nxt.effective_from AS next_effective_from
     FROM platform_users u
+    LEFT JOIN LATERAL (
+      SELECT ps_n.shift_name, pus_n.effective_from
+      FROM platform_user_shifts pus_n
+      JOIN platform_shifts ps_n ON ps_n.shift_id = pus_n.shift_id
+      WHERE pus_n.platform_user_id = u.platform_user_id
+        AND pus_n.is_active = true
+        AND pus_n.effective_from > CURRENT_DATE
+      ORDER BY pus_n.effective_from
+      LIMIT 1
+    ) nxt ON true
     LEFT JOIN LATERAL (
       SELECT 
         string_agg(d.department_name, ', ' ORDER BY d.department_name) AS department_names,
@@ -717,6 +732,7 @@ async function getRosterData({ departmentId, shiftId, search } = {}) {
     ) pus ON true
     LEFT JOIN platform_shifts ps ON ps.shift_id = pus.shift_id
     WHERE u.platform_user_status = 'active'
+      AND u.role <> 'super_admin' -- Super Admin is never on a shift
   `;
 
   const params = [];

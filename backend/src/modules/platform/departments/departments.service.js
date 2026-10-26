@@ -6,6 +6,7 @@
 
 const ApiError = require('../../../common/errors/ApiError');
 const departmentsRepository = require('./departments.repository');
+const masterDb = require('../../../infrastructure/masterDb');
 const { audit } = require('../../../common/services/audit.service');
 
 function normalizeCode(code) {
@@ -26,7 +27,26 @@ async function getDepartmentById(departmentId) {
   return result.rows[0];
 }
 
-async function createDepartment(auth, { department_name, department_code, description, is_active = true }) {
+/** Support hours must exist and be active (null = use the default calendar). */
+async function assertBusinessHours(businessHoursId) {
+  if (!businessHoursId) return;
+  const res = await masterDb.query(
+    'SELECT is_active FROM platform_business_hours WHERE business_hours_id = $1',
+    [businessHoursId]
+  );
+  if (!res.rowCount) throw ApiError.badRequest('Selected support hours do not exist.', 'BUSINESS_HOURS_NOT_FOUND');
+  if (!res.rows[0].is_active) throw ApiError.badRequest('Selected support hours are inactive.', 'BUSINESS_HOURS_INACTIVE');
+}
+
+async function createDepartment(auth, {
+  department_name,
+  department_code,
+  description,
+  is_active = true,
+  business_hours_id = null,
+  handover_policy = 'NONE',
+  handover_grace_minutes = 15,
+}) {
   const cleanName = (department_name || '').trim();
   const cleanCode = normalizeCode(department_code);
 
@@ -46,11 +66,16 @@ async function createDepartment(auth, { department_name, department_code, descri
     );
   }
 
+  await assertBusinessHours(business_hours_id);
+
   const result = await departmentsRepository.createDepartment({
     department_name: cleanName,
     department_code: cleanCode,
     description: description ? description.trim() : null,
     is_active: is_active !== false,
+    business_hours_id: business_hours_id || null,
+    handover_policy,
+    handover_grace_minutes,
   });
 
   const createdDept = result.rows[0];
@@ -111,6 +136,13 @@ async function updateDepartment(auth, departmentId, payload) {
     updateData.is_active = Boolean(payload.is_active);
   }
 
+  if (payload.business_hours_id !== undefined) {
+    await assertBusinessHours(payload.business_hours_id);
+    updateData.business_hours_id = payload.business_hours_id || null;
+  }
+  if (payload.handover_policy !== undefined) updateData.handover_policy = payload.handover_policy;
+  if (payload.handover_grace_minutes !== undefined) updateData.handover_grace_minutes = payload.handover_grace_minutes;
+
   const result = await departmentsRepository.updateDepartment(departmentId, updateData);
   const updatedDept = result.rows[0];
 
@@ -126,6 +158,9 @@ async function updateDepartment(auth, departmentId, payload) {
         department_name: existing.rows[0].department_name,
         department_code: existing.rows[0].department_code,
         is_active: existing.rows[0].is_active,
+        business_hours_id: existing.rows[0].business_hours_id,
+        handover_policy: existing.rows[0].handover_policy,
+        handover_grace_minutes: existing.rows[0].handover_grace_minutes,
       },
       new_values: updateData,
     }

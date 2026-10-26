@@ -127,16 +127,22 @@ export const useNotificationStore = create((set, get) => ({
       unreadCount: get().unreadCount + 1,
     });
 
-    // 1. Play audible notification chime
-    playNotificationSound();
+    // 1. Audible chime for non-ticket notifications only (ticket notifications are silent)
+    const ticketId = notification.ticket_id;
+    if (!ticketId) {
+      playNotificationSound();
+    }
 
     // 2. Synchronize ticket list and unread badge in stores
-    const ticketId = notification.ticket_id;
     if (ticketId) {
       if (notification.notification_type === 'TICKET_CLIENT_REPLIED') {
         useTicketStore.getState().updateTicketInList(ticketId, { status: 'IN_PROGRESS' });
       }
-      useSupportChatStore.getState().incrementUnread(ticketId);
+      // Only replies are unread chat messages (not assigned / reopened / resolved ...)
+      const CHAT_REPLY_TYPES = ['TICKET_CLIENT_REPLIED', 'TICKET_AGENT_REPLIED', 'TICKET_WAITING_FOR_CLIENT'];
+      if (CHAT_REPLY_TYPES.includes(notification.notification_type)) {
+        useSupportChatStore.getState().incrementUnread(ticketId);
+      }
     }
 
     // 3. Show high-priority Toast notification for employee awareness

@@ -112,6 +112,7 @@ async function notifyTicketEscalatedToSuperAdmin({ ticket, reason, dbClient = nu
     ALL_AGENTS_AT_MAX_WORKLOAD: 'All agents at capacity',
     NO_ON_DUTY_MEMBER: 'No agents on duty',
     NO_ELIGIBLE_MEMBER: 'No eligible agents',
+    ASSIGNEE_OFF_SHIFT_NO_COVERAGE: 'Assignee off shift, nobody on duty',
   };
 
   const reasonLabel = reasonLabels[reason] || reason;
@@ -198,12 +199,14 @@ async function notifySlaSuperAdminEscalation({
     SLA_MANAGER_GRACE_EXPIRED: 'SLA Escalation: Manager Grace Expired',
     SLA_RESOLUTION_BREACHED: 'SLA Escalation: Resolution Breached',
     SLA_FIRST_RESPONSE_BREACHED_NO_MANAGER: 'SLA Escalation: No Reporting Manager',
+    SLA_FIRST_RESPONSE_BREACHED_NO_ON_DUTY_MANAGER: 'SLA Escalation: No Manager On Duty',
   };
 
   const reasonMessages = {
     SLA_MANAGER_GRACE_EXPIRED: `Ticket ${ticket.ticket_number} (assigned to ${assignedUserName || 'agent'}) exceeded manager grace period and is now in Super Admin Concern Queue.`,
     SLA_RESOLUTION_BREACHED: `Ticket ${ticket.ticket_number} has breached Resolution SLA and is now in Super Admin Concern Queue.`,
     SLA_FIRST_RESPONSE_BREACHED_NO_MANAGER: `Ticket ${ticket.ticket_number} breached First Response SLA with no reporting manager configured.`,
+    SLA_FIRST_RESPONSE_BREACHED_NO_ON_DUTY_MANAGER: `Ticket ${ticket.ticket_number} breached First Response SLA and no manager or supervisor is on shift.`,
   };
 
   const title = reasonTitles[reason] || 'Ticket Escalated to Concern Queue';

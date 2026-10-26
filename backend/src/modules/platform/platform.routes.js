@@ -13,6 +13,7 @@ const ticketCategoriesRoutes = require('./ticket-categories/ticketCategories.rou
 const hierarchyRoutes = require('./hierarchy/hierarchy.routes');
 const rolesRoutes = require('./roles/roles.routes');
 const shiftsRoutes = require('./shifts/shifts.routes');
+const businessHoursRoutes = require('./business-hours/businessHours.routes');
 const slaRoutes = require('./sla/sla.routes');
 const zoomMeetingsRoutes = require('./meetings/zoomMeetings.routes');
 const meetingProviderRoutes = require('./meetings/meetingProviders.routes');
@@ -231,6 +232,9 @@ router.use('/ticket-categories', ticketCategoriesRoutes);
 
 // Platform shifts (Dynamic Shift Master and Assignments)
 router.use('/shifts', shiftsRoutes);
+
+// Support-hours calendars (SLA clock per department; writes are Super Admin only)
+router.use('/business-hours', businessHoursRoutes);
 
 // All routes registered after this middleware require Super Admin.
 router.use(requirePanel('super_admin'));

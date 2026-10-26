@@ -1,7 +1,7 @@
 /**
  * frontend/src/pages/platform/departments/DepartmentMembersModal.jsx
  *
- * Slide-over / modal component for managing department members and workload capacities.
+ * Slide-over / modal component for managing department members and round-robin eligibility.
  */
 
 import React, { useState } from 'react';
@@ -14,8 +14,7 @@ import {
   AlertCircle,
   Loader2,
   Users,
-  ShieldCheck,
-  Sliders,
+  ShieldCheck,
   CheckCircle2,
   XCircle,
 } from 'lucide-react';
@@ -40,12 +39,9 @@ export default function DepartmentMembersModal() {
 
   // Add Member Form state
   const [selectedUserId, setSelectedUserId] = useState('');
-  const [newMaxWorkload, setNewMaxWorkload] = useState(5);
   const [newIsEligible, setNewIsEligible] = useState(true);
 
-  // Inline editing state for member workload: { [memberId]: number }
-  const [editingWorkloadId, setEditingWorkloadId] = useState(null);
-  const [editingWorkloadVal, setEditingWorkloadVal] = useState(5);
+
 
   // Removing confirmation state: memberId | null
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -59,23 +55,15 @@ export default function DepartmentMembersModal() {
       return;
     }
 
-    const workloadNum = parseInt(newMaxWorkload, 10);
-    if (isNaN(workloadNum) || workloadNum < 1 || workloadNum > 100) {
-      toast.error('Max workload must be between 1 and 100.');
-      return;
-    }
-
     const res = await addMember(activeDepartment.department_id, {
       platform_user_id: selectedUserId,
       is_eligible_for_assignment: newIsEligible,
-      max_workload: workloadNum,
       is_active: true,
     });
 
     if (res.success) {
       toast.success(`Added ${res.data.platform_user_name} to ${activeDepartment.department_name}.`);
       setSelectedUserId('');
-      setNewMaxWorkload(5);
       setNewIsEligible(true);
     } else {
       toast.error(res.error || 'Failed to add department member.');
@@ -113,29 +101,6 @@ export default function DepartmentMembersModal() {
     }
   };
 
-  const handleStartEditWorkload = (member) => {
-    setEditingWorkloadId(member.department_member_id);
-    setEditingWorkloadVal(member.max_workload || 5);
-  };
-
-  const handleSaveWorkload = async (member) => {
-    const workloadNum = parseInt(editingWorkloadVal, 10);
-    if (isNaN(workloadNum) || workloadNum < 1 || workloadNum > 100) {
-      toast.error('Workload capacity must be between 1 and 100.');
-      return;
-    }
-
-    const res = await updateMember(activeDepartment.department_id, member.department_member_id, {
-      max_workload: workloadNum,
-    });
-
-    if (res.success) {
-      toast.success(`Updated workload capacity for ${member.platform_user_name} to ${workloadNum}.`);
-      setEditingWorkloadId(null);
-    } else {
-      toast.error(res.error || 'Failed to update workload capacity.');
-    }
-  };
 
   const handleToggleStatus = async (member) => {
     const actionLabel = member.is_active ? 'deactivated' : 'activated';
@@ -253,7 +218,7 @@ export default function DepartmentMembersModal() {
                 </span>
               </div>
               <p style={{ margin: '3px 0 0', fontSize: '13px', color: '#64748b' }}>
-                Assign members, configure workload capacity, and control ticket assignment eligibility.
+                Add members and choose who receives tickets automatically.
               </p>
             </div>
           </div>
@@ -365,7 +330,7 @@ export default function DepartmentMembersModal() {
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: '1.5fr 1fr auto',
+                    gridTemplateColumns: '1fr auto',
                     gap: '12px',
                     alignItems: 'flex-start',
                   }}
@@ -383,10 +348,8 @@ export default function DepartmentMembersModal() {
                         const selectedUser = availableUsers.find((u) => u.platform_user_id === uid);
                         if (selectedUser?.role === 'manager') {
                           setNewIsEligible(false);
-                          setNewMaxWorkload('0');
                         } else if (selectedUser) {
                           setNewIsEligible(true);
-                          setNewMaxWorkload('5');
                         }
                       }}
                       required
@@ -407,37 +370,6 @@ export default function DepartmentMembersModal() {
                         </option>
                       ))}
                     </select>
-                  </div>
-
-                  {/* Max Workload Input */}
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                      <label style={{ fontSize: '12.5px', fontWeight: '600', color: '#475569' }}>
-                        Max Workload Capacity
-                      </label>
-                      <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                        {availableUsers.find((u) => u.platform_user_id === selectedUserId)?.role === 'manager'
-                          ? 'Default: 0 for Manager'
-                          : 'Default: 5 for Employee'}
-                      </span>
-                    </div>
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      value={newMaxWorkload}
-                      onChange={(e) => setNewMaxWorkload(e.target.value)}
-                      required
-                      style={{
-                        width: '100%',
-                        height: '40px',
-                        borderRadius: '8px',
-                        border: '1px solid #cbd5e1',
-                        padding: '0 10px',
-                        fontSize: '13.5px',
-                        background: '#ffffff',
-                      }}
-                    />
                   </div>
 
                   {/* Submit Button */}
@@ -526,9 +458,6 @@ export default function DepartmentMembersModal() {
                         User
                       </th>
                       <th style={{ padding: '12px 16px', fontSize: '12px', fontWeight: '800', color: '#000000', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
-                        Max Workload
-                      </th>
-                      <th style={{ padding: '12px 16px', fontSize: '12px', fontWeight: '800', color: '#000000', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
                         Assignment
                       </th>
                       <th style={{ padding: '12px 16px', fontSize: '12px', fontWeight: '800', color: '#000000', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
@@ -542,7 +471,6 @@ export default function DepartmentMembersModal() {
                   <tbody>
                     {members.map((member) => {
                       const isToggling = togglingMemberId === member.department_member_id;
-                      const isEditingWorkload = editingWorkloadId === member.department_member_id;
 
                       return (
                         <tr
@@ -581,92 +509,6 @@ export default function DepartmentMembersModal() {
                                 </div>
                               </div>
                             </div>
-                          </td>
-
-                          {/* Max Workload Capacity */}
-                          <td style={{ padding: '14px 16px' }}>
-                            {isEditingWorkload ? (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={100}
-                                  value={editingWorkloadVal}
-                                  onChange={(e) => setEditingWorkloadVal(e.target.value)}
-                                  style={{
-                                    width: '65px',
-                                    height: '32px',
-                                    padding: '0 8px',
-                                    borderRadius: '6px',
-                                    border: '1.5px solid #000000',
-                                    fontSize: '13px',
-                                    fontWeight: '800',
-                                    color: '#000000',
-                                  }}
-                                  autoFocus
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleSaveWorkload(member)}
-                                  title="Save Workload"
-                                  style={{
-                                    width: '30px',
-                                    height: '30px',
-                                    borderRadius: '6px',
-                                    background: '#16a34a',
-                                    color: '#ffffff',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    border: 'none',
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  <Check size={15} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingWorkloadId(null)}
-                                  title="Cancel"
-                                  style={{
-                                    width: '30px',
-                                    height: '30px',
-                                    borderRadius: '6px',
-                                    background: '#f1f5f9',
-                                    color: '#000000',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    border: '1px solid #cbd5e1',
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  <X size={15} />
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => handleStartEditWorkload(member)}
-                                title="Click to adjust workload capacity"
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '6px',
-                                  padding: '4px 10px',
-                                  borderRadius: '6px',
-                                  border: '1px solid #cbd5e1',
-                                  background: '#ffffff',
-                                  fontSize: '12.5px',
-                                  fontWeight: '800',
-                                  color: '#000000',
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                <span style={{ color: '#000000', fontWeight: '800' }}>{member.max_workload !== undefined ? member.max_workload : 5} tickets</span>
-                                <Sliders size={12} color="#000000" />
-                              </button>
-                            )}
                           </td>
 
                           {/* Eligibility Toggle */}

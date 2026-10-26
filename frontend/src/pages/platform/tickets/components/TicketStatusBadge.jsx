@@ -81,13 +81,10 @@ export function TicketSlaBadge({ ticket, style = {} }) {
   let border = '#bbf7d0';
   let dotColor = '#22c55e';
 
-  if (ticket.status === 'RESOLVED' || ticket.status === 'CLOSED') {
-    label = 'Fulfilled';
-    color = '#15803d';
-    bg = '#f0fdf4';
-    border = '#bbf7d0';
-    dotColor = '#22c55e';
-  } else if (ticket.resolution_sla_status === 'BREACHED') {
+  const isDone = ticket.status === 'RESOLVED' || ticket.status === 'CLOSED';
+
+  // Breaches take priority: a resolved ticket that missed a deadline is not "Fulfilled".
+  if (ticket.resolution_sla_status === 'BREACHED') {
     label = 'Resolution Breached';
     color = '#dc2626';
     bg = '#fef2f2';
@@ -99,6 +96,12 @@ export function TicketSlaBadge({ ticket, style = {} }) {
     bg = '#fef2f2';
     border = '#fecaca';
     dotColor = '#ef4444';
+  } else if (isDone) {
+    label = 'Fulfilled';
+    color = '#15803d';
+    bg = '#f0fdf4';
+    border = '#bbf7d0';
+    dotColor = '#22c55e';
   } else if (ticket.escalation_level === 2) {
     label = 'Concern Queue';
     color = '#b91c1c';

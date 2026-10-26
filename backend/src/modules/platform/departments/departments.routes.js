@@ -6,6 +6,7 @@
 
 const express = require('express');
 const departmentsController = require('./departments.controller');
+const { getDepartmentCoverage } = require('./departmentCoverage.service');
 const {
   createDepartmentSchema,
   updateDepartmentSchema,
@@ -16,8 +17,39 @@ const { requirePlatformNavigationPermission } = require('../../../common/middlew
 
 const router = express.Router();
 
-router.get('/', requirePlatformNavigationPermission('departments', 'all_departments', 'view'), departmentsController.listDepartments);
-router.get('/:departmentId', requirePlatformNavigationPermission('departments', 'all_departments', 'view'), departmentsController.getDepartment);
+router.get(
+  '/',
+  requirePlatformNavigationPermission([
+    ['departments', 'all_departments', 'view'],
+    ['ticket_management', 'support_hours', 'view'],
+    ['ticket_management', 'all_tickets', 'view'],
+  ]),
+  departmentsController.listDepartments
+);
+router.get(
+  '/:departmentId',
+  requirePlatformNavigationPermission([
+    ['departments', 'all_departments', 'view'],
+    ['ticket_management', 'support_hours', 'view'],
+    ['ticket_management', 'all_tickets', 'view'],
+  ]),
+  departmentsController.getDepartment
+);
+
+// Shift coverage vs support hours (7 × 24 grid + gaps)
+router.get(
+  '/:departmentId/coverage',
+  requirePlatformNavigationPermission([
+    ['departments', 'all_departments', 'view'],
+    ['ticket_management', 'support_hours', 'view'],
+  ]),
+  async (req, res, next) => {
+  try {
+    res.json({ success: true, data: await getDepartmentCoverage(req.params.departmentId) });
+  } catch (err) {
+    next(err);
+  }
+});
 router.post(
   '/',
   requirePlatformNavigationPermission('departments', 'all_departments', 'create'),
@@ -26,7 +58,10 @@ router.post(
 );
 router.put(
   '/:departmentId',
-  requirePlatformNavigationPermission('departments', 'all_departments', 'edit'),
+  requirePlatformNavigationPermission([
+    ['departments', 'all_departments', 'edit'],
+    ['ticket_management', 'support_hours', 'edit'],
+  ]),
   validate(updateDepartmentSchema),
   departmentsController.updateDepartment
 );

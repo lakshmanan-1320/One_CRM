@@ -95,6 +95,13 @@ const CONTENT = {
     quote: p.preview,
     cta: { label: 'Open ticket', url: p.app_url, staff: true },
   }),
+  ticket_handover: (p) => ({
+    heading: 'A ticket was handed over to you',
+    paragraphs: [
+      `${p.from_user_name || 'The previous assignee'} went off shift, so this open ticket was reassigned to you to keep its SLA on track.`,
+    ],
+    cta: { label: 'Open ticket', url: p.app_url, staff: true },
+  }),
   ticket_reopened: (p) => ({
     heading: 'Ticket reopened by client',
     paragraphs: [`${p.client_name || 'The client'} reopened this ticket.`],

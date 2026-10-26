@@ -81,6 +81,9 @@ test.before(async () => {
   if (!hasOutbox) {
     await client.query(fs.readFileSync(path.join(__dirname, '../migrations/master/032_create_platform_email_outbox.sql'), 'utf8'));
   }
+  if (!(await q("SELECT to_regclass('platform_business_hours') AS t"))[0].t) {
+    await client.query(fs.readFileSync(path.join(__dirname, '../migrations/master/045_business_hours_and_24x7_support.sql'), 'utf8'));
+  }
 
   // Route all DB access through the single test client; nested transactions -> savepoints.
   let sp = 0;

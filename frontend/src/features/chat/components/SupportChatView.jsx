@@ -405,7 +405,7 @@ export default function SupportChatView({
                     fontSize: '16px',
                   }}
                 >
-                  {(activeTicket.assigned_to_name || activeTicket.requester_name || 'S')
+                  {((isTenant ? activeTicket.assigned_to_name : activeTicket.requester_name) || 'S')
                     .charAt(0)
                     .toUpperCase()}
                 </div>

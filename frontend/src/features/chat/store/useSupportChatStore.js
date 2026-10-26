@@ -18,6 +18,29 @@ import {
 } from '../../../realtime/socketClient';
 import { playNotificationSound } from '../../../utils/soundNotification';
 
+/**
+ * The client's original request (description + files attached when the ticket
+ * was submitted) shown as the first chat bubble, so submission attachments live
+ * in the conversation instead of the ticket details.
+ */
+function withOpeningMessage(ticket, messages) {
+  const list = Array.isArray(messages) ? messages : [];
+  const files = Array.isArray(ticket?.attachments) ? ticket.attachments : [];
+  if (!ticket || (!files.length && !ticket.description)) return list;
+  const opening = {
+    message_id: `opening-${ticket.ticket_id}`,
+    ticket_id: ticket.ticket_id,
+    sender_type: 'client_user',
+    sender_name: ticket.requester_name || 'Client',
+    message: ticket.description || '',
+    attachments: files,
+    created_at: ticket.created_at,
+    read_at: ticket.created_at,
+    is_opening_request: true,
+  };
+  return [opening, ...list.filter((m) => m.message_id !== opening.message_id)];
+}
+
 export const useSupportChatStore = create((set, get) => ({
   // ── State ─────────────────────────────────────────────────────────────────
   widgetState: 'closed', // 'closed' | 'minimized' | 'expanded'
@@ -25,6 +48,7 @@ export const useSupportChatStore = create((set, get) => ({
   activeTicket: null,
   messages: [],
   unreadCounts: {}, // { [ticketId]: number }
+  lastUnreadTicketId: null, // ticket of the most recent unread reply (closed-widget bubble opens it)
   typingStatus: {}, // { [ticketId]: { isTyping: boolean, senderName: string } }
   isLoading: false,
   isSending: false,
@@ -86,7 +110,7 @@ export const useSupportChatStore = create((set, get) => ({
 
       set((state) => ({
         activeTicket: ticket,
-        messages: Array.isArray(ticket.messages) ? ticket.messages : [],
+        messages: withOpeningMessage(ticket, ticket.messages),
         unreadCounts: {
           ...state.unreadCounts,
           [ticketId]: 0,
@@ -190,7 +214,7 @@ export const useSupportChatStore = create((set, get) => ({
       // Reconcile optimistic message with persisted server data
       set((state) => {
         const serverMessages = Array.isArray(updatedTicket.messages)
-          ? updatedTicket.messages
+          ? withOpeningMessage({ ...state.activeTicket, ...updatedTicket }, updatedTicket.messages)
           : state.messages.map((m) =>
               m.message_id === tempId ? { ...m, status: 'delivered' } : m
             );
@@ -261,21 +285,24 @@ export const useSupportChatStore = create((set, get) => ({
         return {
           messages: newMessages,
           activeTicket: updatedTicket,
-          unreadCounts: isFocused
-            ? { ...state.unreadCounts, [ticket_id]: 0 }
+          unreadCounts: isFocused || !isCounterpart
+            ? { ...state.unreadCounts, [ticket_id]: isFocused ? 0 : state.unreadCounts[ticket_id] || 0 }
             : {
                 ...state.unreadCounts,
                 [ticket_id]: (state.unreadCounts[ticket_id] || 0) + 1,
               },
+          lastUnreadTicketId: !isFocused && isCounterpart ? ticket_id : state.lastUnreadTicketId,
         };
       });
     } else {
-      // Message belongs to another ticket: increment badge count only
+      // Message belongs to another ticket: increment badge count only (the other side's messages)
+      if (!isCounterpart) return;
       set((state) => ({
         unreadCounts: {
           ...state.unreadCounts,
           [ticket_id]: (state.unreadCounts[ticket_id] || 0) + 1,
         },
+        lastUnreadTicketId: ticket_id,
       }));
     }
   },
@@ -333,11 +360,14 @@ export const useSupportChatStore = create((set, get) => ({
    */
   incrementUnread: (ticketId) => {
     if (!ticketId) return;
+    // The open ticket's room already delivers its messages live (counted in handleIncomingMessage).
+    if (ticketId === get().activeTicketId) return;
     set((state) => ({
       unreadCounts: {
         ...state.unreadCounts,
         [ticketId]: (state.unreadCounts[ticketId] || 0) + 1,
       },
+      lastUnreadTicketId: ticketId,
     }));
   },
 

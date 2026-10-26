@@ -19,6 +19,8 @@ export const useShiftStore = create((set, get) => ({
 
   // ── Members State ──────────────────────────────────────────────────────────
   activeShift: null,
+  // Person to pre-select when the assign panel is opened from the Roster.
+  prefillUser: null,
   members: [],
   availableUsers: [],
   isLoadingMembers: false,
@@ -158,9 +160,10 @@ export const useShiftStore = create((set, get) => ({
 
   // ── Member Modal & Assignments ─────────────────────────────────────────────
 
-  openMemberModal: (shift) => {
+  openMemberModal: (shift, { prefillUser = null } = {}) => {
     set({
       activeShift: shift,
+      prefillUser,
       members: [],
       availableUsers: [],
       isLoadingMembers: true,
@@ -173,6 +176,7 @@ export const useShiftStore = create((set, get) => ({
   closeMemberModal: () => {
     set({
       activeShift: null,
+      prefillUser: null,
       members: [],
       availableUsers: [],
       isLoadingMembers: false,

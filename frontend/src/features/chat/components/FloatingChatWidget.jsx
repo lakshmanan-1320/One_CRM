@@ -45,10 +45,11 @@ export default function FloatingChatWidget({ isTenant = true, onExpandFull = nul
     initChatSocket(effectiveIsTenant);
   }, [initChatSocket, effectiveIsTenant]);
 
-  // If widget is completely closed and there are no unread messages, don't render or render small launcher
+  // Closed widget renders nothing; unread replies turn the ticket row's Chat button red.
   if (widgetState === 'closed') {
     return null;
   }
+
 
   const unreadCount = activeTicketId ? unreadCounts[activeTicketId] || 0 : 0;
   const currentTyping = activeTicketId ? typingStatus[activeTicketId] : null;
@@ -125,11 +126,13 @@ export default function FloatingChatWidget({ isTenant = true, onExpandFull = nul
   }
 
   // ── Expanded State: Floating Card Docked Bottom-Right ───────────────────────
-  const agentName =
-    activeTicket?.assigned_to_name ||
-    (effectiveIsTenant ? 'Support Specialist' : activeTicket?.requester_name) ||
-    'Support Specialist';
-  const departmentName = activeTicket?.department_name || 'Support Team';
+  // Header shows WHO YOU ARE TALKING TO: the client sees support, staff see the client.
+  const agentName = effectiveIsTenant
+    ? activeTicket?.assigned_to_name || 'Support Team'
+    : activeTicket?.requester_name || activeTicket?.client_name || 'Client';
+  const departmentName = effectiveIsTenant
+    ? `Support · ${activeTicket?.department_name || 'Support Team'}`
+    : activeTicket?.client_name || activeTicket?.tenant_name || 'Client';
 
   return (
     <div

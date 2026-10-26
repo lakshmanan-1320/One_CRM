@@ -33,7 +33,6 @@ import {
   LayoutList,
 } from 'lucide-react';
 import { useTicketStore } from '../../features/tickets/store/useTicketStore';
-import TicketAttachments from '../platform/tickets/components/TicketAttachments';
 import useSupportChatStore from '../../features/chat/store/useSupportChatStore';
 
 const STATUS_BADGES = {
@@ -1192,13 +1191,7 @@ export default function ClientTicketsPage() {
                   </div>
                 </div>
 
-                {/* Attachments Section */}
-                {activeTicket?.attachments && activeTicket.attachments.length > 0 && (
-                  <TicketAttachments
-                    attachments={activeTicket.attachments}
-                    isTenant={true}
-                  />
-                )}
+                {/* Files attached with the ticket are shown in the Live Chat (first message). */}
 
                 {/* Live Support Chat Action Card */}
                 <div

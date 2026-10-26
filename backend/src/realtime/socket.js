@@ -11,6 +11,7 @@ const { socketAuthMiddleware } = require('./socket.auth');
 const { getPlatformUserRoom, getSuperAdminRoom, getTenantUserRoom, getTicketRoom } = require('./socket.rooms');
 const socketEmitter = require('./socket.emitter');
 const masterDb = require('../infrastructure/masterDb');
+const { canAccessTicket } = require('../modules/tickets/ticketAccess');
 
 let io = null;
 
@@ -85,18 +86,16 @@ function initSocketServer(httpServer) {
           }
         } else if (user.type === 'platform_user') {
           if (user.role !== 'super_admin') {
-            const check = await masterDb.query(
-              `SELECT 1
-               FROM platform_tickets t
-               LEFT JOIN platform_department_members m
-                 ON m.department_id = t.department_id
-                AND m.platform_user_id = $2
-                AND m.is_active = true
-               WHERE t.ticket_id = $1
-                 AND (t.assigned_to = $2 OR m.platform_user_id IS NOT NULL)`,
-              [ticketId, user.platformUserId]
+            // Same department-based rule as the ticket API.
+            const ticketRow = (await masterDb.query(
+              'SELECT department_id, assigned_to, escalated_to_manager_id, needs_triage FROM platform_tickets WHERE ticket_id = $1',
+              [ticketId]
+            )).rows[0];
+            const allowed = await canAccessTicket(
+              { type: 'platform', platformUserId: user.platformUserId, user: { role: user.role, is_supervisory: user.is_supervisory === true } },
+              ticketRow
             );
-            if (check.rowCount === 0) {
+            if (!allowed) {
               console.warn(`[realtime] Unauthorized ticket:join attempt by platform user ${user.platformUserId} for ticket ${ticketId}`);
               if (typeof callback === 'function') callback({ error: 'UNAUTHORIZED_TICKET_ACCESS' });
               return;

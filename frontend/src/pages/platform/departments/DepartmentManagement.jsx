@@ -720,6 +720,14 @@ export default function DepartmentManagement() {
                           />
                           {dept.is_active ? 'Active' : 'Inactive'}
                         </span>
+                        <div style={{ marginTop: '6px', fontSize: '11.5px', color: '#475569' }} title="Support hours (SLA clock) — change in Ticket Management → Support Hours">
+                          {dept.business_hours_is_24x7 ? (
+                            <span style={{ fontWeight: 700, color: '#047857' }}>24×7</span>
+                          ) : (
+                            dept.business_hours_name || 'Default hours'
+                          )}
+                          {dept.handover_policy && dept.handover_policy !== 'NONE' ? ' · handover on' : ''}
+                        </div>
                       </td>
 
                       {/* Created */}

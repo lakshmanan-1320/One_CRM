@@ -6,6 +6,8 @@ const masterDb = require('./infrastructure/masterDb');
 const { initSocketServer, closeSocketServer } = require('./realtime/socket');
 const { startConcernQueueCron, stopConcernQueueCron } = require('./modules/tickets/concernQueue.cron');
 const { startSlaMonitorCron, stopSlaMonitorCron } = require('./modules/tickets/slaMonitor.cron');
+const { startShiftHandoverCron, stopShiftHandoverCron } = require('./modules/tickets/shiftHandover.cron');
+const { startShiftRotationCron, stopShiftRotationCron } = require('./modules/platform/shifts/shiftRotation.cron');
 const { startEmailWorker, stopEmailWorker } = require('./modules/email/email.worker');
 const { loadEmailSettings, startEmailSettingsRefresh, stopEmailSettingsRefresh } = require('./modules/email/emailSettings.store');
 
@@ -15,6 +17,8 @@ initSocketServer(server);
 // Start background workers (every 60s)
 startConcernQueueCron(60000);
 startSlaMonitorCron(60000);
+startShiftHandoverCron(60000);
+startShiftRotationCron(15 * 60000); // weekly rotation: checked every 15 min
 // Ticket email outbox delivery. Settings saved in System Settings → Email are
 // loaded first (falling back to .env) and refreshed periodically.
 loadEmailSettings().finally(() => {
@@ -32,6 +36,8 @@ async function shutdown(signal) {
   console.log(`\n[server] Received ${signal} — shutting down gracefully...`);
   stopConcernQueueCron();
   stopSlaMonitorCron();
+  stopShiftHandoverCron();
+  stopShiftRotationCron();
   stopEmailWorker();
   stopEmailSettingsRefresh();
   closeSocketServer();

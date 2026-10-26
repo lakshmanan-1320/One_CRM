@@ -32,12 +32,15 @@ import {
   Check,
   ChevronRight,
   UserX,
-  UserPlus,
+  Shuffle,
+  RotateCw,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useShiftStore } from '../../../features/shifts/store/useShiftStore';
 import CreateEditShiftModal, { formatTime12h } from './CreateEditShiftModal';
 import ShiftMembersModal from './ShiftMembersModal';
+import DistributeShiftsModal from './DistributeShiftsModal';
+import BulkAssignShiftModal from './BulkAssignShiftModal';
 
 export default function ShiftManagement() {
   const {
@@ -70,6 +73,11 @@ export default function ShiftManagement() {
   const [rosterDeptFilter, setRosterDeptFilter] = useState('');
   const [rosterShiftFilter, setRosterShiftFilter] = useState('ALL');
   const [rosterDutyFilter, setRosterDutyFilter] = useState('ALL'); // 'ALL' | 'ON_DUTY' | 'OFF_DUTY' | 'UNASSIGNED'
+
+  // Distribute department / multi-select bulk assign
+  const [isDistributeOpen, setIsDistributeOpen] = useState(false);
+  const [isBulkAssignOpen, setIsBulkAssignOpen] = useState(false);
+  const [selectedUserIds, setSelectedUserIds] = useState(() => new Set());
 
   // Quick Assign Shift from Roster modal state
   const [quickAssignShiftModalOpen, setQuickAssignShiftModalOpen] = useState(false);
@@ -126,6 +134,26 @@ export default function ShiftManagement() {
       return matchesSearch && matchesDept && matchesShift && matchesDuty;
     });
   }, [roster, rosterSearch, rosterDeptFilter, rosterShiftFilter, rosterDutyFilter]);
+
+  const selectedUsers = useMemo(
+    () => roster.filter((u) => selectedUserIds.has(u.platform_user_id)),
+    [roster, selectedUserIds]
+  );
+  const allFilteredSelected =
+    filteredRoster.length > 0 && filteredRoster.every((u) => selectedUserIds.has(u.platform_user_id));
+  const toggleUserSelected = (userId) =>
+    setSelectedUserIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(userId)) next.delete(userId);
+      else next.add(userId);
+      return next;
+    });
+  const toggleAllFiltered = () =>
+    setSelectedUserIds((prev) => {
+      const next = new Set(prev);
+      filteredRoster.forEach((u) => (allFilteredSelected ? next.delete(u.platform_user_id) : next.add(u.platform_user_id)));
+      return next;
+    });
 
   // Shift Master Metrics
   const shiftMetrics = useMemo(() => {
@@ -203,21 +231,28 @@ export default function ShiftManagement() {
     }
   };
 
+  // Opens the assign panel for this person. Pick the shift in the panel header.
   const handleOpenShiftDrawerForUser = (user) => {
-    if (user.shift_id) {
-      const targetShift = shifts.find((s) => s.shift_id === user.shift_id);
-      if (targetShift) {
-        openMemberModal(targetShift);
-        return;
-      }
-    }
-    // If unassigned, pick active shift or open quick assign
-    if (shifts.length > 0) {
-      const firstActive = shifts.find((s) => s.is_active) || shifts[0];
-      openMemberModal(firstActive);
-    } else {
+    const prefillUser = {
+      platform_user_id: user.platform_user_id,
+      platform_user_name: user.name || user.platform_user_name,
+      platform_user_email: user.email || user.platform_user_email,
+      department_name: (user.departments || []).map((d) => d.department_name).join(', ') || null,
+      current_active_shift_name: user.shift_name || null,
+    };
+    const current = user.shift_id && shifts.find((s) => s.shift_id === user.shift_id);
+    const fallback = shifts.find((s) => s.is_active && /general/i.test(s.shift_name)) || shifts.find((s) => s.is_active) || shifts[0];
+    if (!current && !fallback) {
       toast.info('Please create a shift first.');
+      return;
     }
+    openMemberModal(current || fallback, { prefillUser });
+  };
+
+  // Assignments are managed in one place: the Staff Roster tab.
+  const viewShiftRoster = (shift) => {
+    setRosterShiftFilter(shift.shift_id);
+    setActiveTab('roster');
   };
 
   const getInitials = (name) => {
@@ -244,8 +279,10 @@ export default function ShiftManagement() {
 
   const formatDisplayDate = (d) => {
     if (!d) return 'Ongoing';
-    if (typeof d === 'string') return d.substring(0, 10);
-    return new Date(d).toISOString().substring(0, 10);
+    if (typeof d === 'string' && d.length === 10) return d;
+    // DATE values arrive as UTC timestamps of local midnight; show the local calendar date.
+    const x = new Date(d);
+    return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
   };
 
   return (
@@ -427,7 +464,9 @@ export default function ShiftManagement() {
             {roster.length}
           </span>
         </button>
+
       </div>
+
 
       {/* ─────────────────────────────────────────────────────────────────
           TAB 1: SHIFT MASTER VIEW
@@ -837,7 +876,8 @@ export default function ShiftManagement() {
                         <td style={{ padding: '16px 16px' }}>
                           <button
                             type="button"
-                            onClick={() => openMemberModal(shift)}
+                            onClick={() => viewShiftRoster(shift)}
+                            title="View assigned staff in the Roster"
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
@@ -909,27 +949,6 @@ export default function ShiftManagement() {
                         {/* Actions */}
                         <td style={{ padding: '16px 20px', textAlign: 'right' }}>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }}>
-                            <button
-                              type="button"
-                              onClick={() => openMemberModal(shift)}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                padding: '6px 10px',
-                                borderRadius: '6px',
-                                background: '#f8fafc',
-                                border: '1px solid #cbd5e1',
-                                color: '#334155',
-                                fontSize: '12px',
-                                fontWeight: '600',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              <UserPlus size={13} />
-                              <span>Assign</span>
-                            </button>
-
                             <button
                               type="button"
                               onClick={() => handleOpenEdit(shift)}
@@ -1247,6 +1266,28 @@ export default function ShiftManagement() {
               </div>
             </div>
 
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setIsDistributeOpen(true)}
+              title="Split a department across shifts in one step"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '8px 14px',
+                borderRadius: '8px',
+                border: 'none',
+                background: '#2563eb',
+                color: '#ffffff',
+                fontSize: '13px',
+                fontWeight: '700',
+                cursor: 'pointer',
+              }}
+            >
+              <Shuffle size={14} />
+              <span>Distribute department</span>
+            </button>
             <button
               type="button"
               onClick={() => fetchRoster()}
@@ -1267,7 +1308,45 @@ export default function ShiftManagement() {
               <RefreshCw size={14} className={isLoadingRoster ? 'animate-spin' : ''} />
               <span>Refresh Roster</span>
             </button>
+            </div>
           </div>
+
+          {selectedUsers.length > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                flexWrap: 'wrap',
+                padding: '10px 16px',
+                marginBottom: '12px',
+                borderRadius: '10px',
+                background: '#eff6ff',
+                border: '1px solid #bfdbfe',
+                fontSize: '13px',
+                color: '#1e3a8a',
+              }}
+            >
+              <strong>{selectedUsers.length} selected</strong>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => setIsBulkAssignOpen(true)}
+                  style={{ padding: '6px 14px', borderRadius: '8px', border: 'none', background: '#2563eb', color: '#ffffff', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+                >
+                  Assign shift
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedUserIds(new Set())}
+                  style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #bfdbfe', background: '#ffffff', color: '#1d4ed8', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Roster Table */}
           <div
@@ -1308,6 +1387,15 @@ export default function ShiftManagement() {
                       fontWeight: '700',
                     }}
                   >
+                    <th style={{ padding: '14px 0 14px 20px', width: '32px' }}>
+                      <input
+                        type="checkbox"
+                        aria-label="Select all shown"
+                        checked={allFilteredSelected}
+                        onChange={toggleAllFiltered}
+                        style={{ cursor: 'pointer' }}
+                      />
+                    </th>
                     <th style={{ padding: '14px 20px' }}>Employee</th>
                     <th style={{ padding: '14px 16px' }}>Department</th>
                     <th style={{ padding: '14px 16px' }}>Assigned Shift</th>
@@ -1333,6 +1421,16 @@ export default function ShiftManagement() {
                         onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
                         onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                       >
+                        <td style={{ padding: '14px 0 14px 20px' }}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${user.name || user.platform_user_name}`}
+                            checked={selectedUserIds.has(user.platform_user_id)}
+                            onChange={() => toggleUserSelected(user.platform_user_id)}
+                            style={{ cursor: 'pointer' }}
+                          />
+                        </td>
+
                         {/* Employee Details with Avatar */}
                         <td style={{ padding: '14px 20px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -1399,6 +1497,24 @@ export default function ShiftManagement() {
                               <div style={{ fontSize: '11px', color: '#64748b', fontFamily: 'monospace' }}>
                                 {user.shift_code}
                               </div>
+                              {user.in_rotation && (
+                                <span
+                                  title="Moves to the next shift every week"
+                                  style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', marginTop: '3px', fontSize: '10px', fontWeight: '700', color: '#6d28d9', background: '#f5f3ff', padding: '1px 6px', borderRadius: '4px' }}
+                                >
+                                  <RotateCw size={10} /> weekly
+                                </span>
+                              )}
+                              {user.next_shift_name && (
+                                <div style={{ fontSize: '11px', color: '#2563eb', marginTop: '2px' }}>
+                                  Next: {user.next_shift_name} from {formatDisplayDate(user.next_effective_from)}
+                                </div>
+                              )}
+                            </div>
+                          ) : user.next_shift_name ? (
+                            <div style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600' }}>
+                              {user.next_shift_name} from {formatDisplayDate(user.next_effective_from)}
+                              {user.in_rotation && <span style={{ marginLeft: '4px', color: '#6d28d9' }}>↻</span>}
                             </div>
                           ) : (
                             <span
@@ -1555,6 +1671,30 @@ export default function ShiftManagement() {
       />
 
       <ShiftMembersModal />
+
+      <DistributeShiftsModal
+        isOpen={isDistributeOpen}
+        onClose={() => setIsDistributeOpen(false)}
+        onApplied={() => {
+          fetchRoster();
+          fetchShifts(true);
+        }}
+        shifts={shifts}
+        departments={departments}
+        initialDepartmentId={rosterDeptFilter}
+      />
+
+      <BulkAssignShiftModal
+        isOpen={isBulkAssignOpen}
+        onClose={() => setIsBulkAssignOpen(false)}
+        onApplied={() => {
+          setSelectedUserIds(new Set());
+          fetchRoster();
+          fetchShifts(true);
+        }}
+        shifts={shifts}
+        users={selectedUsers}
+      />
     </div>
   );
 }

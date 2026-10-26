@@ -26,10 +26,16 @@ export function TicketClassification({
 }) {
   if (!activeTicket) return null;
 
+  // Managers classify Needs Review tickets into their own departments only (server enforces this too).
+  const limitToOwnDepartments = activeTicket.needs_triage && !isSuperAdmin;
+  const categoryOptions = limitToOwnDepartments
+    ? availableCategories.filter((c) => c.can_claim !== false)
+    : availableCategories;
+
   return (
     <>
-      {/* Needs Review Banner (for non-super-admin viewing unclassified ticket) */}
-      {activeTicket.needs_triage && !isSuperAdmin && (
+      {/* Needs Review Banner (for users who cannot classify, i.e. agents) */}
+      {activeTicket.needs_triage && !showAdminActions && (
         <div
           style={{
             background: '#fffbeb',
@@ -46,7 +52,7 @@ export function TicketClassification({
         >
           <AlertTriangle size={20} color="#d97706" style={{ flexShrink: 0 }} />
           <span>
-            This ticket was submitted under <strong>Other / Not Listed</strong> and is awaiting Super Admin classification.
+            This ticket was submitted under <strong>Other / Not Listed</strong> and is awaiting classification by a manager or Super Admin.
           </span>
         </div>
       )}
@@ -94,7 +100,9 @@ export function TicketClassification({
                 </h3>
                 <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#64748b' }}>
                   {activeTicket.needs_triage
-                    ? 'Assign a Category to route this unclassified ticket to its designated department.'
+                    ? limitToOwnDepartments
+                      ? 'Pick a category from your own departments to take this ticket into your team. If it belongs to another department, leave it for Super Admin.'
+                      : 'Assign a Category to route this unclassified ticket to its designated department.'
                     : 'Select the updated Category. Assigned department and priority will be re-derived automatically.'}
                 </p>
               </div>
@@ -149,7 +157,7 @@ export function TicketClassification({
                   }}
                 >
                   <option value="">Select Category...</option>
-                  {availableCategories.map((c) => (
+                  {categoryOptions.map((c) => (
                     <option key={c.category_id} value={c.category_id}>
                       {c.category_name} ({c.department_name || 'Dept'})
                     </option>

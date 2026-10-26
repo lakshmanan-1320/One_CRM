@@ -20,6 +20,7 @@ export const pageTitle = (path, panelTitle = 'Workspace') => {
   if (path === '/platform/sla') return 'SLA Policies';
   if (path === '/platform/hierarchy/tree') return 'Hierarchy Tree';
   if (path === '/platform/hierarchy/roles') return 'Role Hierarchy';
+  if (path === '/platform/support-hours') return 'Support Hours';
   const parts = path.split('/').filter(Boolean);
   if (parts.length >= 2 && parts[0] === 'module') {
     return parts[1].replace(/-/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());

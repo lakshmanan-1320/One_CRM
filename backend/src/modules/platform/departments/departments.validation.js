@@ -33,6 +33,12 @@ const createDepartmentSchema = z.object({
     .nullable(),
 
   is_active: z.boolean().optional().default(true),
+
+  // Support hours: SLA calendar for this department's tickets (null = default).
+  business_hours_id: z.string().uuid('Invalid business_hours_id').nullable().optional(),
+  // Reassign open tickets when their assignee goes off shift.
+  handover_policy: z.enum(['NONE', 'URGENT_HIGH', 'ALL_OPEN']).optional(),
+  handover_grace_minutes: z.coerce.number().int().min(0).max(240).optional(),
 });
 
 const updateDepartmentSchema = z.object({
@@ -62,6 +68,12 @@ const updateDepartmentSchema = z.object({
     .nullable(),
 
   is_active: z.boolean().optional(),
+
+  // Support hours: SLA calendar for this department's tickets (null = default).
+  business_hours_id: z.string().uuid('Invalid business_hours_id').nullable().optional(),
+  // Reassign open tickets when their assignee goes off shift.
+  handover_policy: z.enum(['NONE', 'URGENT_HIGH', 'ALL_OPEN']).optional(),
+  handover_grace_minutes: z.coerce.number().int().min(0).max(240).optional(),
 });
 
 const updateDepartmentStatusSchema = z.object({

@@ -32,9 +32,10 @@ const masterDb = require('../../infrastructure/masterDb');
 const ticketsRepository = require('./tickets.repository');
 const slaRepository = require('../platform/sla/sla.repository');
 const slaService = require('../platform/sla/sla.service');
-const shiftsRepository = require('../platform/shifts/shifts.repository');
 const notificationsService = require('../notifications/notifications.service');
 const ticketEmails = require('../email/ticketEmails');
+const slaCalendar = require('../platform/sla/slaCalendar');
+const { findOnDutyEscalationTarget } = require('./escalationTarget');
 
 let intervalId = null;
 let isProcessing = false;
@@ -74,19 +75,12 @@ async function processSlaEvaluations() {
         try {
           const graceMinutes = getManagerGraceMinutes(ticket.priority);
 
-          // Shift-aware calculation: original SLA breach deadline + configured grace period in working minutes
-          const defaultShift = await shiftsRepository.getDefaultActiveShift().catch(() => null);
-          const managerResponseDueAt = slaService.addBusinessMinutes(
-            ticket.first_response_due_at,
-            graceMinutes,
-            defaultShift
-          );
+          // Grace period in working minutes on the ticket's own SLA calendar (24×7 or business hours)
+          const calendar = await slaService.calendarForTicket(ticket);
+          const managerResponseDueAt = slaCalendar.addWorkingMinutes(ticket.first_response_due_at, graceMinutes, calendar);
 
-          // Find active reporting manager via recursive CTE
-          let manager = null;
-          if (ticket.assigned_to) {
-            manager = await ticketsRepository.findActiveReportingManager(masterDb, ticket.assigned_to);
-          }
+          // On-duty escalation: reporting manager -> senior in chain -> department supervisor
+          const { target: manager, path: escalationPath } = await findOnDutyEscalationTarget({ ticket });
 
           if (manager) {
             // Case A: Reporting Manager exists -> Escalate to Manager (Level 1)
@@ -109,6 +103,7 @@ async function processSlaEvaluations() {
                   escalated_to_manager_name: manager.platform_user_name,
                   manager_response_due_at: managerResponseDueAt,
                   grace_minutes: graceMinutes,
+                  escalation_path: escalationPath,
                 },
               });
               await ticketEmails.slaManagerEscalation(tx, {
@@ -136,10 +131,14 @@ async function processSlaEvaluations() {
               );
             }
           } else {
-            // Case B: No Reporting Manager configured -> Escalate directly to Super Admin Concern Queue
+            // Case B: no reporting manager, or nobody in the chain/department is on duty
+            // -> Escalate directly to Super Admin Concern Queue
+            const noManagerReason = escalationPath === 'NO_ON_DUTY_MANAGER'
+              ? 'SLA_FIRST_RESPONSE_BREACHED_NO_ON_DUTY_MANAGER'
+              : 'SLA_FIRST_RESPONSE_BREACHED_NO_MANAGER';
             const updated = await masterDb.withTransaction(async (tx) => {
               const won = await ticketsRepository.atomicEscalateToSuperAdmin(tx, ticket.ticket_id, {
-                escalationReason: 'SLA_FIRST_RESPONSE_BREACHED_NO_MANAGER',
+                escalationReason: noManagerReason,
                 previousLevel: 0,
               });
               if (!won) return null;
@@ -150,13 +149,13 @@ async function processSlaEvaluations() {
                 actor_name: 'SLA Watchdog',
                 activity_type: 'SLA_FIRST_RESPONSE_BREACHED',
                 details: {
-                  reason: 'NO_ACTIVE_REPORTING_MANAGER',
+                  reason: escalationPath === 'NO_ON_DUTY_MANAGER' ? 'NO_ON_DUTY_MANAGER' : 'NO_ACTIVE_REPORTING_MANAGER',
                   escalated_to: 'Super Admin Concern Queue',
                 },
               });
               await ticketEmails.slaSuperAdminEscalation(tx, {
                 ticket,
-                reason: 'SLA_FIRST_RESPONSE_BREACHED_NO_MANAGER',
+                reason: noManagerReason,
                 deadline: ticket.first_response_due_at,
                 assignedUserName: ticket.assigned_user_name,
               });
@@ -167,7 +166,7 @@ async function processSlaEvaluations() {
 
               await notificationsService.notifySlaSuperAdminEscalation({
                 ticket,
-                reason: 'SLA_FIRST_RESPONSE_BREACHED_NO_MANAGER',
+                reason: noManagerReason,
                 assignedUserName: ticket.assigned_user_name,
               });
 

@@ -7,7 +7,8 @@
 const ApiError = require('../../../common/errors/ApiError');
 const slaRepository = require('./sla.repository');
 const shiftsRepository = require('../shifts/shifts.repository');
-const { getZonedTimeComponents } = require('../shifts/shifts.service');
+const slaCalendar = require('./slaCalendar');
+const masterDb = require('../../../infrastructure/masterDb');
 const { audit } = require('../../../common/services/audit.service');
 
 // In-memory cache of SLA policies for fast synchronous deadline computations
@@ -153,207 +154,120 @@ async function resetDefaults(authContext) {
   return policies;
 }
 
-function parseTimeStr(timeStr) {
-  if (!timeStr) return 0;
-  const [h, m] = String(timeStr).split(':').map(Number);
-  return (h || 0) * 60 + (m || 0);
-}
-
-function advanceToNextCalendarDayStart(currentDate, timezone, targetMinutesFromMidnight) {
-  const zoned = getZonedTimeComponents(currentDate, timezone);
-  const [curH, curM] = zoned.timeString.split(':').map(Number);
-  const curMins = curH * 60 + curM;
-  const minutesTillMidnight = 1440 - curMins;
-  return new Date(currentDate.getTime() + (minutesTillMidnight + targetMinutesFromMidnight) * 60 * 1000);
-}
-
-function advanceToTimeToday(currentDate, timezone, targetMinutesFromMidnight) {
-  const zoned = getZonedTimeComponents(currentDate, timezone);
-  const [curH, curM] = zoned.timeString.split(':').map(Number);
-  const curMins = curH * 60 + curM;
-  if (curMins < targetMinutesFromMidnight) {
-    return new Date(currentDate.getTime() + (targetMinutesFromMidnight - curMins) * 60 * 1000);
-  } else {
-    return advanceToNextCalendarDayStart(currentDate, timezone, targetMinutesFromMidnight);
-  }
-}
-
 /**
- * Calculates a future Date by adding working business minutes, respecting shifts and weekends.
- * Outside working hours: pauses the countdown and resumes when working hours begin.
- *
- * @param {Date|string|number} startDate
- * @param {number} minutesToAdd
- * @param {object} [shift] - { start_time, end_time, timezone, working_days }
- * @returns {Date}
+ * Adds working minutes using a legacy shift object ({ start_time, end_time,
+ * working_days, timezone }). Kept for compatibility; new code passes a ticket
+ * calendar to slaCalendar.addWorkingMinutes directly.
  */
 function addBusinessMinutes(startDate, minutesToAdd, shift = null) {
-  const timezone = shift?.timezone || 'Asia/Kolkata';
-  const startTimeStr = shift?.start_time || '09:00:00';
-  const endTimeStr = shift?.end_time || '18:00:00';
-  const workingDays = (Array.isArray(shift?.working_days) ? shift.working_days : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'])
-    .map((d) => String(d).toLowerCase());
+  return slaCalendar.addWorkingMinutes(startDate, minutesToAdd, slaCalendar.calendarFromShift(shift));
+}
 
-  const startMins = parseTimeStr(startTimeStr);
-  const endMins = parseTimeStr(endTimeStr);
-  const isOvernight = startMins > endMins;
+let businessHoursReady = false;
+async function businessHoursTableExists(db) {
+  if (businessHoursReady) return true;
+  const res = await db.query("SELECT to_regclass('platform_business_hours') IS NOT NULL AS ok");
+  businessHoursReady = Boolean(res.rows[0]?.ok);
+  return businessHoursReady;
+}
 
-  let remainingMinutes = Math.max(0, Math.round(Number(minutesToAdd) || 0));
-  let cursor = startDate instanceof Date ? new Date(startDate.getTime()) : new Date(startDate);
-
-  if (remainingMinutes === 0) {
-    return cursor;
+async function findPolicyCached(priority) {
+  const normalized = (priority || 'medium').toLowerCase();
+  try {
+    const all = await listPolicies();
+    const found = all.find((p) => p.priority.toLowerCase() === normalized);
+    if (found) return found;
+  } catch (err) {
+    console.error('[sla.service] Error fetching SLA policies, using fallback:', err.message);
   }
-
-  // Safety guard against infinite loops (max 500 loop cycles)
-  let loopCount = 0;
-  const MAX_LOOPS = 500;
-
-  while (remainingMinutes > 0 && loopCount < MAX_LOOPS) {
-    loopCount++;
-    const zoned = getZonedTimeComponents(cursor, timezone);
-    const dayOfWeek = zoned.dayOfWeek.toLowerCase();
-    const [curH, curM] = zoned.timeString.split(':').map(Number);
-    const curMins = curH * 60 + curM;
-
-    if (!isOvernight) {
-      // Normal daytime shift (e.g., 09:00 - 18:00)
-      const isWorkingDay = workingDays.includes(dayOfWeek);
-
-      if (!isWorkingDay) {
-        cursor = advanceToNextCalendarDayStart(cursor, timezone, startMins);
-        continue;
-      }
-
-      if (curMins < startMins) {
-        // Working day, but before shift starts -> advance to start of shift
-        const diffMins = startMins - curMins;
-        cursor = new Date(cursor.getTime() + diffMins * 60 * 1000);
-        continue;
-      }
-
-      if (curMins >= endMins) {
-        // Shift ended for today -> advance to start of next calendar day's shift
-        cursor = advanceToNextCalendarDayStart(cursor, timezone, startMins);
-        continue;
-      }
-
-      // Cursor is currently inside the active shift window
-      const availableToday = endMins - curMins;
-      if (remainingMinutes <= availableToday) {
-        cursor = new Date(cursor.getTime() + remainingMinutes * 60 * 1000);
-        remainingMinutes = 0;
-        break;
-      } else {
-        cursor = new Date(cursor.getTime() + availableToday * 60 * 1000);
-        remainingMinutes -= availableToday;
-        cursor = advanceToNextCalendarDayStart(cursor, timezone, startMins);
-      }
-    } else {
-      // Overnight shift (e.g., 22:00 - 06:00)
-      const yesterdayDay = zoned.yesterdayDayOfWeek.toLowerCase();
-      const inEvening = workingDays.includes(dayOfWeek) && curMins >= startMins;
-      const inMorning = workingDays.includes(yesterdayDay) && curMins < endMins;
-
-      if (inEvening) {
-        const availableTillMidnight = 1440 - curMins;
-        const availableInShift = availableTillMidnight + endMins;
-        if (remainingMinutes <= availableInShift) {
-          cursor = new Date(cursor.getTime() + remainingMinutes * 60 * 1000);
-          remainingMinutes = 0;
-          break;
-        } else {
-          cursor = new Date(cursor.getTime() + availableInShift * 60 * 1000);
-          remainingMinutes -= availableInShift;
-          cursor = advanceToTimeToday(cursor, timezone, startMins);
-        }
-      } else if (inMorning) {
-        const availableInMorning = endMins - curMins;
-        if (remainingMinutes <= availableInMorning) {
-          cursor = new Date(cursor.getTime() + remainingMinutes * 60 * 1000);
-          remainingMinutes = 0;
-          break;
-        } else {
-          cursor = new Date(cursor.getTime() + availableInMorning * 60 * 1000);
-          remainingMinutes -= availableInMorning;
-          cursor = advanceToTimeToday(cursor, timezone, startMins);
-        }
-      } else {
-        // Daytime off-duty period between shifts
-        cursor = advanceToTimeToday(cursor, timezone, startMins);
-      }
-    }
-  }
-
-  return cursor;
+  return DEFAULT_SLA_POLICY_MAP[normalized] || DEFAULT_SLA_POLICY_MAP.medium;
 }
 
 /**
- * Calculates dynamic First Response and Resolution deadlines based on current active policy.
- * SLA deadlines strictly follow the configured business working hours and calendar.
- * Outside working hours, the SLA timer pauses and resumes when working hours begin again.
+ * Resolves the SLA calendar for a ticket:
+ *   1. priority policy with use_business_hours = false  -> 24×7
+ *   2. the department's support hours (if set and active)
+ *   3. the default support hours calendar
+ *   4. legacy fallback (newest active shift / Mon–Fri 09–18) if 045 not applied
+ * Returns a snapshot suitable for platform_tickets.sla_calendar.
+ */
+async function resolveSlaCalendar({ priority, departmentId = null, policy = null, db = masterDb } = {}) {
+  const effectivePolicy = policy || (await findPolicyCached(priority));
+  if (effectivePolicy && effectivePolicy.use_business_hours === false) {
+    return { ...slaCalendar.TWENTY_FOUR_SEVEN, name: `24×7 (${(priority || '').toLowerCase()} priority policy)` };
+  }
+  // Probe instead of catching: inside a transaction a failed query aborts the
+  // whole transaction, so "table missing" must never be raised before 045.
+  if (await businessHoursTableExists(db)) {
+    if (departmentId) {
+      const dept = await db.query(
+        `SELECT bh.* FROM platform_departments d
+         JOIN platform_business_hours bh ON bh.business_hours_id = d.business_hours_id AND bh.is_active = true
+         WHERE d.department_id = $1`,
+        [departmentId]
+      );
+      if (dept.rows[0]) return slaCalendar.snapshotOf(dept.rows[0]);
+    }
+    const def = await db.query(
+      `SELECT * FROM platform_business_hours WHERE is_default = true AND is_active = true LIMIT 1`
+    );
+    if (def.rows[0]) return slaCalendar.snapshotOf(def.rows[0]);
+  }
+  const legacyShift = await shiftsRepository.getDefaultActiveShift().catch(() => null);
+  return slaCalendar.calendarFromShift(legacyShift);
+}
+
+/** The ticket's stored calendar, or a freshly resolved one for pre-045 tickets. */
+async function calendarForTicket(ticket, db = masterDb) {
+  if (ticket?.sla_calendar) return ticket.sla_calendar;
+  return resolveSlaCalendar({ priority: ticket?.priority, departmentId: ticket?.department_id, db });
+}
+
+/**
+ * Calculates First Response / Resolution deadlines, at-risk moments (75% of
+ * working time used) and the calendar snapshot for a ticket.
  *
- * @param {string} priority - 'urgent' | 'high' | 'medium' | 'low'
- * @param {Date} [startTime=new Date()]
- * @param {object} [options={}] - { shift, userId }
- * @returns {Promise<{
- *   first_response_due_at: Date,
- *   resolution_due_at: Date,
- *   manager_grace_time_minutes: number,
- *   use_business_hours: boolean,
- *   active_shift: object|null,
- *   policy: object
- * }>}
+ * @param {string} priority
+ * @param {Date} [startTime]
+ * @param {object} [options] - { departmentId, db }
  */
 async function calculateDynamicSlaDeadlines(priority, startTime = new Date(), options = {}) {
-  const normalized = (priority || 'medium').toLowerCase();
-
-  let policy = null;
-  try {
-    const all = await listPolicies();
-    policy = all.find((p) => p.priority.toLowerCase() === normalized);
-  } catch (err) {
-    console.error('[sla.service] Error fetching SLA policies, using fallback:', err);
-  }
-
-  if (!policy) {
-    policy = DEFAULT_SLA_POLICY_MAP[normalized] || DEFAULT_SLA_POLICY_MAP.medium;
-  }
-
-  // Resolve active shift schedule (passed shift > active platform shift > fallback)
-  let activeShift = options.shift || null;
-  if (!activeShift) {
-    try {
-      activeShift = await shiftsRepository.getDefaultActiveShift();
-    } catch (err) {
-      console.warn('[sla.service] Could not fetch default active shift, using standard business hours:', err.message);
-    }
-  }
+  const policy = await findPolicyCached(priority);
+  const calendar = await resolveSlaCalendar({ priority, departmentId: options.departmentId, policy, db: options.db });
 
   const frtMinutes = Number(policy.first_response_time_minutes) || 60;
   const resMinutes = Number(policy.resolution_time_minutes) || 240;
   const graceMinutes = Number(policy.manager_grace_time_minutes) || 60;
 
-  // Compute shift-aware business hours deadlines
-  const firstResponseDueAt = addBusinessMinutes(startTime, frtMinutes, activeShift);
-  const resolutionDueAt = addBusinessMinutes(startTime, resMinutes, activeShift);
-
   return {
-    first_response_due_at: firstResponseDueAt,
-    resolution_due_at: resolutionDueAt,
+    first_response_due_at: slaCalendar.addWorkingMinutes(startTime, frtMinutes, calendar),
+    resolution_due_at: slaCalendar.addWorkingMinutes(startTime, resMinutes, calendar),
+    first_response_at_risk_at: slaCalendar.addWorkingMinutes(startTime, frtMinutes * 0.75, calendar),
+    resolution_at_risk_at: slaCalendar.addWorkingMinutes(startTime, resMinutes * 0.75, calendar),
     manager_grace_time_minutes: graceMinutes,
-    use_business_hours: true,
-    active_shift: activeShift
-      ? {
-          shift_id: activeShift.shift_id,
-          shift_name: activeShift.shift_name,
-          start_time: activeShift.start_time,
-          end_time: activeShift.end_time,
-          working_days: activeShift.working_days,
-          timezone: activeShift.timezone,
-        }
-      : null,
+    use_business_hours: !calendar.is_24x7,
+    sla_calendar: calendar,
     policy,
+  };
+}
+
+/**
+ * Re-plans a paused SLA clock on resume: the WORKING minutes that were left at
+ * pause time are re-applied from `now` on the ticket's calendar (wall-clock
+ * remaining time would over-count nights and weekends).
+ *
+ * @returns {{ due_at: Date, at_risk_at: Date|null, status: 'ON_TRACK'|'AT_RISK'|'BREACHED' }}
+ */
+function replanPausedClock({ dueAt, pausedAt, now, targetMinutes, calendar }) {
+  const remaining = slaCalendar.workingMinutesBetween(pausedAt, dueAt, calendar);
+  if (remaining <= 0) return { due_at: new Date(now), at_risk_at: null, status: 'BREACHED' };
+  const riskThreshold = 0.25 * targetMinutes;
+  const due = slaCalendar.addWorkingMinutes(now, remaining, calendar);
+  if (remaining <= riskThreshold) return { due_at: due, at_risk_at: new Date(now), status: 'AT_RISK' };
+  return {
+    due_at: due,
+    at_risk_at: slaCalendar.addWorkingMinutes(now, remaining - riskThreshold, calendar),
+    status: 'ON_TRACK',
   };
 }
 
@@ -364,5 +278,9 @@ module.exports = {
   resetDefaults,
   addBusinessMinutes,
   calculateDynamicSlaDeadlines,
+  resolveSlaCalendar,
+  calendarForTicket,
+  replanPausedClock,
+  findPolicyCached,
   invalidateCache,
 };

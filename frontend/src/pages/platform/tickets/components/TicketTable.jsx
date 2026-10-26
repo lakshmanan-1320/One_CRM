@@ -358,35 +358,37 @@ export default function TicketTable({
                           type="button"
                           id={`btn-chat-platform-ticket-${t.ticket_id}`}
                           onClick={() => openChat(t.ticket_id, false)}
+                          title={unreadCounts[t.ticket_id] > 0 ? 'New client message. Click to open live chat' : 'Open live chat'}
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '5px',
                             padding: '6px 12px',
                             borderRadius: '6px',
-                            border: '1px solid #fed7aa',
-                            background: '#fff7ed',
-                            color: '#ea580c',
+                            // Red while the client has unread messages
+                            border: unreadCounts[t.ticket_id] > 0 ? '1px solid #fca5a5' : '1px solid #fed7aa',
+                            background: unreadCounts[t.ticket_id] > 0 ? '#fef2f2' : '#fff7ed',
+                            color: unreadCounts[t.ticket_id] > 0 ? '#dc2626' : '#ea580c',
                             fontSize: '12px',
                             fontWeight: '700',
                             cursor: 'pointer',
                             transition: 'all 0.15s ease',
                           }}
                         >
-                          <MessageSquare size={13} color="#ea580c" />
+                          <MessageSquare size={13} color={unreadCounts[t.ticket_id] > 0 ? '#dc2626' : '#ea580c'} />
                           <span>Chat</span>
                           {unreadCounts[t.ticket_id] > 0 && (
                             <span
                               style={{
-                                backgroundColor: '#ea580c',
+                                backgroundColor: '#ef4444',
                                 color: '#ffffff',
                                 fontSize: '10px',
                                 fontWeight: '800',
-                                padding: '1px 5px',
+                                padding: '1px 6px',
                                 borderRadius: '8px',
                               }}
                             >
-                              {unreadCounts[t.ticket_id]}
+                              {unreadCounts[t.ticket_id]} New
                             </span>
                           )}
                         </button>

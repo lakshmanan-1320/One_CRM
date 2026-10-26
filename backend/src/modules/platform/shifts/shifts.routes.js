@@ -13,6 +13,8 @@ const {
   assignShiftMemberSchema,
   updateShiftMemberSchema,
   assignDepartmentToShiftSchema,
+  distributeShiftsSchema,
+  bulkAssignShiftSchema,
   validate,
 } = require('./shifts.validation');
 const { requirePlatformNavigationPermission } = require('../../../common/middlewares/permissions');
@@ -52,6 +54,34 @@ router.get(
   '/departments/:departmentId/members',
   requirePlatformNavigationPermission('shifts', 'all_shifts', 'view'),
   shiftsController.listDepartmentMembers
+);
+
+// ── Distribute a department across shifts / weekly rotation ─────────────────
+
+router.post(
+  '/distribute/preview',
+  requirePlatformNavigationPermission('shifts', 'all_shifts', 'view'),
+  validate(distributeShiftsSchema),
+  shiftsController.previewDistribution
+);
+
+router.post(
+  '/distribute/apply',
+  requirePlatformNavigationPermission('shifts', 'all_shifts', 'edit'),
+  validate(distributeShiftsSchema),
+  shiftsController.applyDistribution
+);
+
+router.get(
+  '/rotations/:departmentId',
+  requirePlatformNavigationPermission('shifts', 'all_shifts', 'view'),
+  shiftsController.getRotation
+);
+
+router.delete(
+  '/rotations/:departmentId',
+  requirePlatformNavigationPermission('shifts', 'all_shifts', 'edit'),
+  shiftsController.stopRotation
 );
 
 // ── Shift Master CRUD ────────────────────────────────────────────────────────
@@ -114,6 +144,13 @@ router.post(
   requirePlatformNavigationPermission('shifts', 'all_shifts', 'create'),
   validate(assignShiftMemberSchema),
   shiftsController.assignMember
+);
+
+router.post(
+  '/:shiftId/members/bulk',
+  requirePlatformNavigationPermission('shifts', 'all_shifts', 'create'),
+  validate(bulkAssignShiftSchema),
+  shiftsController.bulkAssignMembers
 );
 
 router.post(
