@@ -13,8 +13,18 @@ async function createClient(req, res, next) {
 
 async function listClients(req, res, next) {
   try {
-    const data = await platformService.listClients(req.auth);
-    return ok(res, data);
+    const result = await platformService.listClients(req.auth, req.query);
+    return res.json({
+      success: true,
+      data: result.rows,
+      pagination: {
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPages: result.totalPages,
+      },
+      stats: result.stats,
+    });
   } catch (err) {
     next(err);
   }
@@ -207,8 +217,12 @@ async function listUsers(req, res, next) {
 
 async function listAuditLogs(req, res, next) {
   try {
-    const data = await platformService.listAuditLogs(req.auth);
-    return ok(res, data);
+    const result = await platformService.listAuditLogs(req.auth, req.query);
+    return res.json({
+      success: true,
+      data: result.logs,
+      pagination: result.pagination,
+    });
   } catch (err) {
     next(err);
   }
@@ -320,7 +334,25 @@ async function deleteUserAccess(req, res, next) {
   }
 }
 
+async function uploadClientLogo(req, res, next) {
+  try {
+    return ok(res, await platformService.uploadClientLogo(req.auth, req.params.id, req.body));
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function removeClientLogo(req, res, next) {
+  try {
+    return ok(res, await platformService.removeClientLogo(req.auth, req.params.id));
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
+  uploadClientLogo,
+  removeClientLogo,
   createClient,
   listClients,
   getClient,

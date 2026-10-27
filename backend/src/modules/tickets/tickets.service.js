@@ -694,12 +694,50 @@ async function listSuperAdminTickets(auth, query) {
     offset,
   });
 
+  // Enrich current page tickets with real-time assignee duty & shift status
+  const assignedUserIds = [...new Set((result.tickets || []).map((t) => t.assigned_to).filter(Boolean))];
+  if (assignedUserIds.length > 0) {
+    const dutyMap = {};
+    await Promise.all(
+      assignedUserIds.map(async (uid) => {
+        try {
+          const duty = await shiftsService.isUserCurrentlyOnShift(uid);
+          dutyMap[uid] = {
+            is_on_duty: Boolean(duty?.on_duty),
+            duty_status: duty?.status || 'OFF_DUTY',
+            shift_name: duty?.shift?.shift_name || null,
+            start_time: duty?.shift?.start_time ? duty.shift.start_time.slice(0, 5) : null,
+            end_time: duty?.shift?.end_time ? duty.shift.end_time.slice(0, 5) : null,
+          };
+        } catch (e) {
+          dutyMap[uid] = null;
+        }
+      })
+    );
+    result.tickets.forEach((t) => {
+      if (t.assigned_to && dutyMap[t.assigned_to]) {
+        t.assignee_duty = dutyMap[t.assigned_to];
+      }
+    });
+  }
+
   return {
     ...result,
     page: safePage,
     limit: safeLimit,
     totalPages: Math.ceil(result.total / safeLimit) || 1,
   };
+}
+
+/**
+ * Returns real-time duty status for all department members.
+ *
+ * @param {object} query - { departmentId }
+ * @returns {Promise<Array>}
+ */
+async function getLiveDutyRoster(query = {}) {
+  const departmentId = query.departmentId || query.department_id || undefined;
+  return shiftsService.getRoster({ departmentId });
 }
 
 /**
@@ -1204,19 +1242,17 @@ async function manualAssignTicket(auth, ticketId, payload) {
     throw ApiError.badRequest('Target user account or department membership is inactive.', 'INACTIVE_MEMBER');
   }
 
-  const isTargetManager = targetMember.role === 'manager';
-
-  // 2. Shift Check & Explicit Shift Override
+  // 2. Shift check: assigning to someone off shift needs an explicit admin override
+  //    (Super Admin / manager ticks "Assign anyway" and usually calls the person).
   const dutyStatus = await shiftsService.isUserCurrentlyOnShift(platform_user_id);
   const isOffDuty = !dutyStatus || !dutyStatus.on_duty;
-  if (isOffDuty && !override_shift && !override_capacity) {
+  const hasOverride = isOffDuty && Boolean(override_shift || override_capacity);
+  if (isOffDuty && !hasOverride) {
     throw ApiError.badRequest(
-      `User ${targetMember.name} is currently OFF_DUTY. Enable Admin Override to proceed.`,
+      `${targetMember.name} is off shift. Tick "Assign anyway (admin override)" to assign the ticket to them.`,
       'OFF_DUTY_MEMBER'
     );
   }
-
-  const hasOverride = isOffDuty && (override_shift || override_capacity);
   const assignmentMethod = hasOverride ? 'ADMIN_OVERRIDE' : 'MANUAL';
   const isReassignment = Boolean(ticket.assigned_to);
   const previousAssigneeId = ticket.assigned_to;
@@ -1236,6 +1272,8 @@ async function manualAssignTicket(auth, ticketId, payload) {
       assigned_to: platform_user_id,
       assigned_at: assignedAt,
       status: newStatus,
+      // Admin override to someone off shift: shift handover must not move it away again.
+      assignment_override: hasOverride,
     });
 
     const actorId = auth.platformUserId || auth.userId || null;
@@ -1280,7 +1318,7 @@ async function manualAssignTicket(auth, ticketId, payload) {
         max_workload: targetMember.max_workload,
         shift_status: isOffDuty ? 'OFF_DUTY' : 'ON_DUTY',
         shift_name: dutyStatus?.shift?.shift_name || null,
-        override_shift: isOffDuty && Boolean(override_shift || override_capacity),
+        override_shift: hasOverride,
         override_reason: override_reason || null,
       },
     });
@@ -2276,5 +2314,6 @@ module.exports = {
   addClientTicketReply,
   markClientTicketAsRead,
   markPlatformTicketAsRead,
+  getLiveDutyRoster,
 };
 

@@ -182,6 +182,16 @@ export const ticketService = {
   },
 
   /**
+   * Fetches the real-time duty roster and shift status for all agents across departments.
+   *
+   * @param {Object} params - { departmentId }
+   */
+  async getLiveDutyRoster(params = {}) {
+    const response = await axiosClient.get(ENDPOINTS.PLATFORM.TICKET_DUTY_ROSTER, { params });
+    return response.data;
+  },
+
+  /**
    * Manually assigns or reassigns a ticket to a platform user in the ticket's department.
    *
    * @param {string} ticketId

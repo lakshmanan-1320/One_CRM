@@ -37,11 +37,13 @@ export default function TicketAssignModal({
   const isSelectedMemberManager = Boolean(
     selectedMember && (selectedMember.role === 'manager' || selectedMember.department_role === 'manager')
   );
-  // Managers are exempt from frontline capacity thresholds for intentional manual escalations
+  // Off-duty check (informative)
   const isSelectedMemberOffDuty = Boolean(
     selectedMember && !selectedMember.is_on_duty
   );
-  const isConfirmDisabled = !selectedAssigneeId || isAssigning;
+  // Assigning to someone off shift needs an explicit admin override (the server enforces this too).
+  const needsOverride = isSelectedMemberOffDuty && !overrideCapacity;
+  const isConfirmDisabled = !selectedAssigneeId || isAssigning || needsOverride;
 
   return (
     <div
@@ -323,6 +325,68 @@ export default function TicketAssignModal({
               })}
             </div>
 
+            {/* Off-duty agent: warning + explicit admin override */}
+            {isSelectedMemberOffDuty && (
+              <div
+                style={{
+                  marginBottom: '16px',
+                  padding: '12px 14px',
+                  borderRadius: '8px',
+                  background: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  fontSize: '12.5px',
+                  color: '#92400e',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                  <AlertTriangle size={15} color="#d97706" style={{ flexShrink: 0, marginTop: '1px' }} />
+                  <span>
+                    <strong>{selectedMember?.name}</strong> is off shift and may not see this ticket until their next shift.
+                    The SLA timer keeps running.
+                  </span>
+                </div>
+
+                <label
+                  style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px', fontWeight: '700', color: '#78350f', cursor: 'pointer' }}
+                >
+                  <input
+                    id="chk-admin-override"
+                    type="checkbox"
+                    checked={Boolean(overrideCapacity)}
+                    onChange={(e) => setOverrideCapacity(e.target.checked)}
+                  />
+                  Assign anyway (admin override)
+                </label>
+
+                {overrideCapacity && (
+                  <div style={{ marginTop: '8px' }}>
+                    <label htmlFor="input-override-reason" style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#78350f', marginBottom: '4px' }}>
+                      Reason (recommended, saved to the timeline)
+                    </label>
+                    <input
+                      id="input-override-reason"
+                      type="text"
+                      maxLength={500}
+                      value={overrideReason}
+                      onChange={(e) => setOverrideReason(e.target.value)}
+                      placeholder="e.g. Only ashmitha knows this client's setup"
+                      style={{
+                        width: '100%',
+                        boxSizing: 'border-box',
+                        padding: '8px 10px',
+                        borderRadius: '6px',
+                        border: '1px solid #fcd34d',
+                        background: '#ffffff',
+                        fontSize: '12.5px',
+                        color: '#0f172a',
+                        outline: 'none',
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Footer Buttons */}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
               <button
@@ -360,7 +424,8 @@ export default function TicketAssignModal({
                   fontWeight: '700',
                   cursor: isConfirmDisabled ? 'not-allowed' : 'pointer',
                   opacity: isConfirmDisabled ? 0.5 : 1,
-                  boxShadow: '0 2px 8px rgba(242, 107, 56, 0.25)',
+                  boxShadow: isConfirmDisabled ? 'none' : '0 2px 8px rgba(242, 107, 56, 0.25)',
+                  transition: 'all 0.15s ease',
                 }}
               >
                 {isAssigning ? <Loader2 size={16} className="spin" /> : <CheckCircle2 size={16} />}

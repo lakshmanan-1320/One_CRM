@@ -9,12 +9,14 @@ export const ENDPOINTS = {
     PLATFORM_LOGIN: '/auth/platform/login', // Super Admin login (Master DB)
     LOGIN: '/auth/login',                   // Tenant user login
     REFRESH: '/auth/refresh',               // Refresh access token
+    CHANGE_PASSWORD: '/auth/change-password', // Own password (current password required)
   },
   PANEL: {
     ME: '/panel/me',                        // Active user & navigation metadata
   },
   PLATFORM: {
     CLIENTS: '/platform/clients',
+    CLIENT_LOGO: (id) => `/platform/clients/${id}/logo`,
     PLANS: '/platform/plans',
     USERS: '/platform/users',
     AUDIT_LOGS: '/platform/audit-logs',
@@ -25,6 +27,7 @@ export const ENDPOINTS = {
     TICKET_CATEGORY_STATUS: (id) => `/platform/ticket-categories/${id}/status`,
     TICKET_CATEGORY_PARENTS: (deptId) => `/platform/ticket-categories/parents/${deptId}`,
     TICKETS: '/platform/tickets',
+    TICKET_DUTY_ROSTER: '/platform/tickets/duty-roster',
     TICKET_CATEGORIES_LIST: '/platform/tickets/categories',
     TICKET_DETAIL: (id) => `/platform/tickets/${id}`,
     TICKET_CLASSIFY: (id) => `/platform/tickets/${id}/classify`,
@@ -45,7 +48,7 @@ export const ENDPOINTS = {
     SHIFTS: '/platform/shifts',
     BUSINESS_HOURS: '/platform/business-hours',
     BUSINESS_HOURS_DETAIL: (id) => `/platform/business-hours/${id}`,
-    BUSINESS_HOURS_DEFAULT: (id) => `/platform/business-hours/${id}/default`,
+    BUSINESS_HOURS_DEFAULT: (id) => `/platform/business-hours/${id}/default`,
     SHIFT_DETAIL: (id) => `/platform/shifts/${id}`,
     SHIFT_STATUS: (id) => `/platform/shifts/${id}/status`,
     SHIFT_MEMBERS: (shiftId) => `/platform/shifts/${shiftId}/members`,
@@ -75,6 +78,9 @@ export const ENDPOINTS = {
     TICKET_REPLY: (id) => `/tenant/tickets/${id}/reply`,
     TICKET_READ: (id) => `/tenant/tickets/${id}/read`,
     TICKET_ATTACHMENT_DOWNLOAD: (attachmentId) => `/tenant/tickets/attachments/${attachmentId}/download`,
+    COMPANY_PROFILE: '/tenant/company-profile',
+    COMPANY_PROFILE_LOGO: '/tenant/company-profile/logo',
+    MY_PROFILE: '/tenant/me',
   },
   NOTIFICATIONS: {
     LIST: '/notifications',

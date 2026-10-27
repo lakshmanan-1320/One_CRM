@@ -65,6 +65,12 @@ platformTicketsRouter.get(
   requirePlatformNavigationPermission('ticket_management', 'all_tickets', 'view'),
   ticketsController.listPlatformTickets
 );
+platformTicketsRouter.get(
+  '/duty-roster',
+  requirePlatformNavigationPermission('ticket_management', 'all_tickets', 'view'),
+  ticketsController.getLiveDutyRoster
+);
+
 // Maintenance trigger: strictly reserved for Super Admin (manual testing / debugging / recovery)
 platformTicketsRouter.post(
   '/maintenance/auto-close',

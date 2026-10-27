@@ -299,16 +299,57 @@ export default function TicketTable({
                             <div
                               style={{
                                 fontSize: '13px',
-                                fontWeight: '600',
+                                fontWeight: '700',
                                 color: '#1e293b',
                                 whiteSpace: 'nowrap',
                                 overflow: 'hidden',
                                 textOverflow: 'ellipsis',
-                                maxWidth: '130px',
+                                maxWidth: '140px',
                               }}
                             >
                               {t.assigned_to_name}
                             </div>
+                            {t.assignee_duty && (
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  marginTop: '2px',
+                                }}
+                                title={
+                                  t.assignee_duty.shift_name
+                                    ? `${t.assignee_duty.shift_name}: ${t.assignee_duty.start_time || ''}–${t.assignee_duty.end_time || ''}`
+                                    : 'Shift Status'
+                                }
+                              >
+                                <span
+                                  style={{
+                                    display: 'inline-block',
+                                    width: '6px',
+                                    height: '6px',
+                                    borderRadius: '50%',
+                                    backgroundColor: t.assignee_duty.is_on_duty ? '#10b981' : '#94a3b8',
+                                    boxShadow: t.assignee_duty.is_on_duty ? '0 0 5px rgba(16, 185, 129, 0.6)' : 'none',
+                                    flexShrink: 0,
+                                  }}
+                                />
+                                <span
+                                  style={{
+                                    fontSize: '11px',
+                                    fontWeight: '600',
+                                    color: t.assignee_duty.is_on_duty ? '#047857' : '#64748b',
+                                    whiteSpace: 'nowrap',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    maxWidth: '135px',
+                                  }}
+                                >
+                                  {t.assignee_duty.is_on_duty ? 'On Duty' : 'Off Duty'}
+                                  {t.assignee_duty.shift_name ? ` · ${t.assignee_duty.shift_name}` : ''}
+                                </span>
+                              </div>
+                            )}
                           </div>
                         </div>
                       ) : t.escalation_reason ? (

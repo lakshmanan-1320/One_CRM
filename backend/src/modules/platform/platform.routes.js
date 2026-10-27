@@ -1,5 +1,6 @@
 const express = require('express');
 const platformController = require('./platform.controller');
+const { logoUploadSchema } = require('../tenant/tenant.validation');
 const platformSettingsController = require('./platformSettings.controller');
 const emailSettingsController = require('../email/emailSettings.controller');
 const {
@@ -83,6 +84,20 @@ router.delete(
   '/clients/:id',
   requirePlatformRoutePermission(),
   platformController.deleteClient
+);
+
+// Company logo (PNG/JPG/WebP/SVG, max 1 MB), same permission as editing a client.
+router.put(
+  '/clients/:id/logo',
+  requirePlatformRoutePermission(),
+  validate(logoUploadSchema),
+  platformController.uploadClientLogo
+);
+
+router.delete(
+  '/clients/:id/logo',
+  requirePlatformRoutePermission(),
+  platformController.removeClientLogo
 );
 
 router.patch(

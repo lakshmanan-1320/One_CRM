@@ -896,7 +896,9 @@ async function lockTicketForAssignment(dbClient, ticketId) {
  * @param {object} param2 - { assigned_to, status, assigned_at }
  * @returns {Promise<object>}
  */
-async function updateTicketAssignment(dbClient, ticketId, { assigned_to, status, assigned_at = new Date() }) {
+async function updateTicketAssignment(dbClient, ticketId, { assigned_to, status, assigned_at = new Date(), assignment_override = false }) {
+  // assignment_override: true only for an admin override to someone off shift
+  // (shift handover then leaves the ticket alone); any other assignment clears it.
   const res = await dbClient.query(
     `UPDATE platform_tickets
      SET
@@ -904,10 +906,11 @@ async function updateTicketAssignment(dbClient, ticketId, { assigned_to, status,
        assigned_at = $2,
        status = COALESCE($3, status),
        escalation_reason = NULL,
+       assignment_override = $5,
        updated_at = NOW()
      WHERE ticket_id = $4
      RETURNING *`,
-    [assigned_to, assigned_at, status, ticketId]
+    [assigned_to, assigned_at, status, ticketId, Boolean(assignment_override)]
   );
 
   return res.rows[0];

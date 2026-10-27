@@ -11,8 +11,30 @@ async function listDepartments(req, res, next) {
   try {
     const includeInactive =
       req.query.includeInactive === 'true' || req.query.include_inactive === 'true';
-    const departments = await departmentsService.getAllDepartments(includeInactive);
-    return ok(res, departments);
+    const isPaginated = req.query.page !== undefined || req.query.limit !== undefined || req.query.search !== undefined;
+
+    const options = isPaginated
+      ? {
+          includeInactive,
+          page: req.query.page,
+          limit: req.query.limit,
+          search: req.query.search,
+          status: req.query.status,
+        }
+      : includeInactive;
+
+    const result = await departmentsService.getAllDepartments(options);
+
+    if (isPaginated && result.pagination) {
+      return res.json({
+        success: true,
+        data: result.departments,
+        pagination: result.pagination,
+        stats: result.stats,
+      });
+    }
+
+    return ok(res, result);
   } catch (err) {
     next(err);
   }

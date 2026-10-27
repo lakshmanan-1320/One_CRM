@@ -14,8 +14,21 @@ function normalizeCode(code) {
   return code.trim().toLowerCase();
 }
 
-async function getAllDepartments(includeInactive = false) {
-  const result = await departmentsRepository.findAllDepartments(includeInactive);
+async function getAllDepartments(options = false) {
+  const result = await departmentsRepository.findAllDepartments(options);
+  const isPaginated = typeof options === 'object' && options !== null && (options.page !== undefined || options.limit !== undefined || options.search !== undefined);
+  if (isPaginated) {
+    return {
+      departments: result.rows,
+      pagination: {
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPages: result.totalPages,
+      },
+      stats: result.stats,
+    };
+  }
   return result.rows;
 }
 

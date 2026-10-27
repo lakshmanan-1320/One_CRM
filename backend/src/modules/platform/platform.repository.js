@@ -3,7 +3,65 @@ const { tenantQuery } = require('../../../config/db');
 const masterDb = require('../../infrastructure/masterDb');
 const { createTenantPool } = require('../tenant/tenantProvisioning.service');
 
-async function findClients(auth) {
+async function findClients(auth, filters = {}) {
+  const params = [];
+  const conditions = [];
+
+  if (filters.search && filters.search.trim()) {
+    params.push(`%${filters.search.trim()}%`);
+    const idx = params.length;
+    conditions.push(`(
+      t.tenant_name ILIKE $${idx} OR
+      t.company_code ILIKE $${idx} OR
+      d.domain ILIKE $${idx} OR
+      t.industry_type ILIKE $${idx} OR
+      t.company_email ILIKE $${idx} OR
+      t.settings->>'industry' ILIKE $${idx}
+    )`);
+  }
+
+  if (filters.status && filters.status !== 'all' && filters.status !== 'ALL') {
+    params.push(filters.status.toUpperCase());
+    conditions.push(`t.tenant_status = $${params.length}`);
+  }
+
+  if (filters.industry && filters.industry !== 'all') {
+    params.push(filters.industry.toLowerCase());
+    conditions.push(`LOWER(COALESCE(NULLIF(t.industry_type, ''), t.settings->>'industry', 'general')) = $${params.length}`);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  // Get total count matching conditions and overall KPI stats
+  const countSql = `
+    SELECT
+      COUNT(*)::int AS total_count,
+      COUNT(*) FILTER (WHERE t.tenant_status = 'ACTIVE')::int AS active_count,
+      COUNT(*) FILTER (WHERE t.tenant_status = 'SUSPENDED')::int AS suspended_count,
+      COUNT(*) FILTER (WHERE t.tenant_status = 'DISABLED')::int AS disabled_count
+    FROM tenants t
+    LEFT JOIN tenant_domains d ON d.tenant_id = t.tenant_id AND d.is_primary = true
+    ${whereClause}
+  `;
+  const countRes = await masterDb.query(countSql, params);
+  const stats = countRes.rows[0] || { total_count: 0, active_count: 0, suspended_count: 0, disabled_count: 0 };
+  const total = stats.total_count;
+
+  // Pagination parameters
+  const isPaginated = filters.page !== undefined || filters.limit !== undefined;
+  const page = Math.max(1, parseInt(filters.page, 10) || 1);
+  const limit = Math.max(1, parseInt(filters.limit, 10) || 10);
+  const offset = (page - 1) * limit;
+
+  let paginationClause = '';
+  const dataParams = [...params];
+  if (isPaginated) {
+    dataParams.push(limit);
+    paginationClause += ` LIMIT $${dataParams.length}`;
+    dataParams.push(offset);
+    paginationClause += ` OFFSET $${dataParams.length}`;
+  }
+
   const sql = `
     SELECT
       t.tenant_id,
@@ -28,16 +86,35 @@ async function findClients(auth) {
       t.currency,
       t.settings,
       t.created_at,
+      CASE WHEN t.logo_path IS NOT NULL
+           THEN '/api/branding/' || t.tenant_id || '/logo?v=' || (EXTRACT(EPOCH FROM t.updated_at) * 1000)::bigint
+      END AS logo_url,
       d.domain,
       db.database_name,
       db.database_status
     FROM tenants t
     LEFT JOIN tenant_domains d ON d.tenant_id = t.tenant_id AND d.is_primary = true
     LEFT JOIN tenant_databases db ON db.tenant_id = t.tenant_id
+    ${whereClause}
     ORDER BY t.created_at DESC
+    ${paginationClause}
   `;
 
-  return masterDb.query(sql);
+  const dataRes = await masterDb.query(sql, dataParams);
+  return {
+    rows: dataRes.rows,
+    total,
+    page: isPaginated ? page : 1,
+    limit: isPaginated ? limit : total,
+    totalPages: isPaginated ? (Math.ceil(total / limit) || 1) : 1,
+    stats: {
+      total: stats.total_count,
+      active: stats.active_count,
+      suspended: stats.suspended_count,
+      disabled: stats.disabled_count,
+    },
+    rowCount: dataRes.rowCount,
+  };
 }
 
 async function findClientById(auth, id) {
@@ -65,6 +142,9 @@ async function findClientById(auth, id) {
       t.currency,
       t.settings,
       t.created_at,
+      CASE WHEN t.logo_path IS NOT NULL
+           THEN '/api/branding/' || t.tenant_id || '/logo?v=' || (EXTRACT(EPOCH FROM t.updated_at) * 1000)::bigint
+      END AS logo_url,
       d.domain,
       db.database_name,
       db.database_status
@@ -589,7 +669,61 @@ async function findPlatformUserById(id) {
 }
 
 
-async function findAuditLogs(auth, { client } = {}) {
+async function findAuditLogs(auth, options = {}) {
+  const { client, page = 1, limit = 20, search, module, action, entity_type } = options;
+
+  const params = [];
+  const conditions = [];
+
+  if (search && search.trim()) {
+    params.push(`%${search.trim()}%`);
+    const idx = params.length;
+    conditions.push(`(
+      pal.action ILIKE $${idx} OR
+      pal.module ILIKE $${idx} OR
+      pal.entity_type ILIKE $${idx} OR
+      pal.platform_user_id ILIKE $${idx} OR
+      COALESCE(pal.entity_id, '') ILIKE $${idx} OR
+      pal.new_data::text ILIKE $${idx}
+    )`);
+  }
+
+  if (module && module !== 'all') {
+    params.push(module);
+    conditions.push(`pal.module = $${params.length}`);
+  }
+
+  if (action && action !== 'all') {
+    params.push(action);
+    conditions.push(`pal.action = $${params.length}`);
+  }
+
+  if (entity_type && entity_type !== 'all') {
+    params.push(entity_type);
+    conditions.push(`pal.entity_type = $${params.length}`);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  // Count total matching logs
+  const countSql = `
+    SELECT COUNT(*)::int AS total_count
+    FROM platform_audit_logs pal
+    ${whereClause}
+  `;
+  const dbClient = client || masterDb;
+  const countRes = await dbClient.query(countSql, params);
+  const total = countRes.rows[0]?.total_count || 0;
+
+  // Pagination parameters
+  const safePage = Math.max(1, parseInt(page, 10) || 1);
+  const safeLimit = Math.max(1, parseInt(limit, 10) || 20);
+  const offset = (safePage - 1) * safeLimit;
+
+  const dataParams = [...params, safeLimit, offset];
+  const limitIdx = dataParams.length - 1;
+  const offsetIdx = dataParams.length;
+
   const sql = `
     SELECT
       pal.platform_audit_log_id,
@@ -604,13 +738,20 @@ async function findAuditLogs(auth, { client } = {}) {
       pal.user_agent,
       pal.created_at
     FROM platform_audit_logs pal
+    ${whereClause}
     ORDER BY pal.created_at DESC
-    LIMIT 500
+    LIMIT $${limitIdx} OFFSET $${offsetIdx}
   `;
 
-  return client
-    ? client.query(sql)
-    : masterDb.query(sql);
+  const dataRes = await dbClient.query(sql, dataParams);
+  return {
+    rows: dataRes.rows,
+    total,
+    page: safePage,
+    limit: safeLimit,
+    totalPages: Math.ceil(total / safeLimit) || 1,
+    rowCount: dataRes.rowCount,
+  };
 }
 
 async function updateClient(auth, id, data) {

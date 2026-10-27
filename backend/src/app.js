@@ -125,6 +125,7 @@ app.use(
 // ── Module Routes ─────────────────────────────────────────────────────────────
 app.use('/api/panel', panelModule.router);
 app.use('/api/dashboard', dashboardModule.router);
+app.use('/api/branding', require('./modules/tenant/branding.routes'));
 app.use('/api/tenant/tickets', ticketsModule.tenantTicketsRouter);
 app.use('/api/tenant', tenantModule.router);
 app.use('/api/users', usersModule.router);

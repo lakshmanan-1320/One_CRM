@@ -371,6 +371,27 @@ test('DB scenarios', async (t) => {
       assert.equal(again.resolution_sla_status, 'ON_TRACK');
     });
 
+    await t.test('a ticket deliberately given to an off-shift agent is not moved by shift handover', async () => {
+      // Department moves Urgent/High at shift end (set earlier); esha works nights (22-06).
+      const ticket = await mkTicket({ departmentId: deptId, assignedTo: esha, priority: 'urgent' });
+      await q('UPDATE platform_tickets SET assignment_override = true WHERE ticket_id = $1', [ticket.ticket_id]);
+      await processShiftHandovers({ now: ist('2026-10-25T10:00:00') }); // esha off shift for hours
+      assert.equal((await q('SELECT assigned_to FROM platform_tickets WHERE ticket_id=$1', [ticket.ticket_id]))[0].assigned_to, esha, 'override assignment stays put');
+
+      // Without the flag the same ticket would be handed over (control case).
+      const control = await mkTicket({ departmentId: deptId, assignedTo: esha, priority: 'urgent' });
+      await processShiftHandovers({ now: ist('2026-10-25T10:00:00') });
+      assert.equal((await q('SELECT assigned_to FROM platform_tickets WHERE ticket_id=$1', [control.ticket_id]))[0].assigned_to, asha);
+
+      // A manual assignment sets the flag from the assignee's duty status at that moment.
+      const saAuth = { type: 'platform', panel: 'super_admin', platformUserId: manager, user: { role: 'super_admin', platform_user_name: 'QA' } };
+      await ticketsService.manualAssignTicket(saAuth, ticket.ticket_id, { platform_user_id: asha, override_shift: true, override_reason: 'QA' });
+      const ashaOnDuty = (await shiftsService.isUserCurrentlyOnShift(asha)).on_duty;
+      const row = (await q('SELECT assigned_to, assignment_override FROM platform_tickets WHERE ticket_id=$1', [ticket.ticket_id]))[0];
+      assert.equal(row.assigned_to, asha);
+      assert.equal(row.assignment_override, !ashaOnDuty, 'flag only when the chosen person is off shift');
+    });
+
     await t.test('replies are not part of the client activity timeline (they live in the chat)', async () => {
       const ticket = await mkTicket({ departmentId: deptId, assignedTo: asha, status: 'IN_PROGRESS' });
       await q(

@@ -18,6 +18,7 @@ import TicketMetricsAndFilters from './components/TicketMetricsAndFilters';
 import TicketTable from './components/TicketTable';
 import TicketDetailsModal from './components/TicketDetailsModal';
 import TicketAssignModal from './components/TicketAssignModal';
+import LiveDutyRosterDrawer from './components/LiveDutyRosterDrawer';
 
 export default function SuperAdminTicketsPage() {
   const { user } = useAuth();
@@ -69,6 +70,7 @@ export default function SuperAdminTicketsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+  const [isDutyRosterOpen, setIsDutyRosterOpen] = useState(false);
 
   // Reset pagination to page 1 when search or any filters change
   useEffect(() => {
@@ -577,6 +579,7 @@ export default function SuperAdminTicketsPage() {
         setPriorityFilter={setPriorityFilter}
         isSuperAdmin={isSuperAdmin}
         canTriage={isManager}
+        onOpenDutyRoster={() => setIsDutyRosterOpen(true)}
       />
 
       {/* Tickets Table */}
@@ -640,6 +643,13 @@ export default function SuperAdminTicketsPage() {
         setOverrideReason={setOverrideReason}
         isAssigning={isAssigning}
         onConfirmAssignment={handleConfirmAssignment}
+      />
+
+      {/* Live Agent Duty & Shift Status Drawer */}
+      <LiveDutyRosterDrawer
+        isOpen={isDutyRosterOpen}
+        onClose={() => setIsDutyRosterOpen(false)}
+        departments={departments}
       />
     </div>
   );

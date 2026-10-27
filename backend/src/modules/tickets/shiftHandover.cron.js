@@ -30,6 +30,7 @@ async function findHandoverCandidates(db = masterDb) {
      WHERE t.assigned_to IS NOT NULL
        AND t.status IN ('OPEN', 'IN_PROGRESS')
        AND d.handover_policy <> 'NONE'
+       AND t.assignment_override = false  -- admin override: stays with the chosen person
        AND (d.handover_policy = 'ALL_OPEN' OR LOWER(t.priority) IN ('urgent', 'high'))
      ORDER BY t.created_at ASC
      LIMIT 200`

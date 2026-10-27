@@ -21,6 +21,18 @@ export const useClientStore = create((set) => ({
 
   // ── Client List State ──────────────────────────────────────────────────────
   clients: [],
+  pagination: {
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 1,
+  },
+  clientStats: {
+    total: 0,
+    active: 0,
+    suspended: 0,
+    disabled: 0,
+  },
   isLoadingClients: false,
   listError: null,
 
@@ -108,14 +120,27 @@ export const useClientStore = create((set) => ({
   },
 
   /**
-   * Fetches the list of all active client tenants from the Master Database.
+   * Fetches the list of all active client tenants from the Master Database with pagination and search.
    */
-  fetchClients: async () => {
+  fetchClients: async (params = {}) => {
     set({ isLoadingClients: true, listError: null });
     try {
-      const clients = await clientService.getClients();
+      const res = await clientService.getClients(params);
+      const clientList = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
       set({
-        clients: Array.isArray(clients) ? clients : [],
+        clients: clientList,
+        pagination: res?.pagination || {
+          page: params.page || 1,
+          limit: params.limit || 10,
+          total: clientList.length,
+          totalPages: 1,
+        },
+        clientStats: res?.stats || {
+          total: clientList.length,
+          active: clientList.filter((c) => c.tenant_status === 'ACTIVE').length,
+          suspended: clientList.filter((c) => c.tenant_status === 'SUSPENDED').length,
+          disabled: clientList.filter((c) => c.tenant_status === 'DISABLED').length,
+        },
         isLoadingClients: false,
       });
     } catch (err) {
@@ -148,6 +173,31 @@ export const useClientStore = create((set) => ({
       const msg = err.response?.data?.message || err.response?.data?.error?.message || 'Failed to update client.';
       set({ isUpdating: false, updateError: msg });
       return { success: false, error: msg };
+    }
+  },
+
+  /**
+   * Sets or replaces a client's logo and updates the list entry.
+   * @returns {Promise<{ success: boolean, error?: string }>}
+   */
+  uploadClientLogo: async (id, logo) => {
+    try {
+      const { logo_url } = await clientService.uploadClientLogo(id, logo);
+      set((state) => ({ clients: state.clients.map((c) => (c.tenant_id === id ? { ...c, logo_url } : c)) }));
+      return { success: true, logo_url };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.error?.message || err.response?.data?.message || 'Failed to upload the logo.' };
+    }
+  },
+
+  /** Removes a client's logo (company initials are shown instead). */
+  removeClientLogo: async (id) => {
+    try {
+      await clientService.removeClientLogo(id);
+      set((state) => ({ clients: state.clients.map((c) => (c.tenant_id === id ? { ...c, logo_url: null } : c)) }));
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err.response?.data?.error?.message || err.response?.data?.message || 'Failed to remove the logo.' };
     }
   },
 

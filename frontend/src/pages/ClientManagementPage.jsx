@@ -27,6 +27,9 @@ import { CompanyInformationForm, INDUSTRY_OPTIONS, TIMEZONE_OPTIONS, CURRENCY_OP
 import { ClientAdminForm } from '../features/clients/components/ClientAdminForm';
 import { CreateClientSummary } from '../features/clients/components/CreateClientSummary';
 import { FormError } from '../components/form/FormError';
+import { LogoPicker } from '../features/clients/components/LogoPicker';
+import { assetUrl, companyInitials, readLogoFile } from '../utils/branding';
+import Pagination from '../components/ui/Pagination';
 
 const INITIAL_FORM = {
   company_name: '',
@@ -61,6 +64,8 @@ export function ClientManagementPage() {
   const [formData, setFormData] = useState(INITIAL_FORM);
   const [validationErrors, setValidationErrors] = useState({});
   const [clientSearch, setClientSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   // Edit & Delete Modal States
   const [editingClient, setEditingClient] = useState(null);
@@ -85,8 +90,39 @@ export function ClientManagementPage() {
   const deleteClientAction = useClientStore((state) => state.deleteClient);
 
   const clients = useClientStore((state) => state.clients);
+  const pagination = useClientStore((state) => state.pagination);
   const isLoadingClients = useClientStore((state) => state.isLoadingClients);
   const fetchClients = useClientStore((state) => state.fetchClients);
+  const uploadClientLogo = useClientStore((state) => state.uploadClientLogo);
+  const removeClientLogo = useClientStore((state) => state.removeClientLogo);
+  const [isLogoBusy, setIsLogoBusy] = useState(false);
+
+  // Edit dialog: logo changes apply immediately (separate from the Save button).
+  const handleEditLogoPick = async (file) => {
+    if (!editingClient) return;
+    setIsLogoBusy(true);
+    const res = await uploadClientLogo(editingClient.tenant_id, await readLogoFile(file));
+    setIsLogoBusy(false);
+    if (res.success) {
+      setEditingClient((c) => ({ ...c, logo_url: res.logo_url }));
+      toast.success('Logo updated.');
+    } else {
+      toast.error(res.error);
+    }
+  };
+
+  const handleEditLogoRemove = async () => {
+    if (!editingClient) return;
+    setIsLogoBusy(true);
+    const res = await removeClientLogo(editingClient.tenant_id);
+    setIsLogoBusy(false);
+    if (res.success) {
+      setEditingClient((c) => ({ ...c, logo_url: null }));
+      toast.success('Logo removed.');
+    } else {
+      toast.error(res.error);
+    }
+  };
 
   // Sync tab with URL
   useEffect(() => {
@@ -96,12 +132,16 @@ export function ClientManagementPage() {
     }
   }, [activeTabParam]);
 
-  // Load clients on initial mount or tab switch to 'all'
+  // Load clients with pagination and search
   useEffect(() => {
     if (activeTab === 'all') {
-      fetchClients();
+      fetchClients({
+        page: currentPage,
+        limit: pageSize,
+        search: clientSearch,
+      });
     }
-  }, [activeTab, fetchClients]);
+  }, [activeTab, currentPage, pageSize, clientSearch, fetchClients]);
 
   const handleTabChange = (tab) => {
     if (tab === 'create') {
@@ -111,7 +151,7 @@ export function ClientManagementPage() {
     setActiveTab(tab);
     setSearchParams(tab === 'all' ? { tab: 'all-clients' } : { tab: 'create-client' });
     if (tab === 'all') {
-      fetchClients();
+      fetchClients({ page: currentPage, limit: pageSize, search: clientSearch });
     }
   };
 
@@ -560,7 +600,7 @@ if (originalStatus !== newStatus) {
             <div style={{ display: 'flex', gap: '10px' }}>
               <button
                 type="button"
-                onClick={fetchClients}
+                onClick={() => fetchClients({ page: currentPage, limit: pageSize, search: clientSearch })}
                 disabled={isLoadingClients}
                 style={{
                   display: 'flex',
@@ -608,7 +648,7 @@ if (originalStatus !== newStatus) {
               <Loader2 size={32} className="animate-spin" style={{ margin: '0 auto 12px' }} />
               <div style={{ fontSize: '15px', fontWeight: '600' }}>Loading clients...</div>
             </div>
-          ) : filteredClients.length === 0 ? (
+          ) : clients.length === 0 ? (
             <div style={{ padding: '60px', textAlign: 'center', color: '#64748b' }}>
               <Building2 size={40} color="#cbd5e1" style={{ margin: '0 auto 14px' }} />
               <div style={{ fontSize: '16px', fontWeight: '700', color: '#0f172a', marginBottom: '6px' }}>
@@ -651,10 +691,17 @@ if (originalStatus !== newStatus) {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredClients.map((client) => (
+                  {clients.map((client) => (
                     <tr key={client.tenant_id} style={{ borderBottom: '1px solid #f1f5f9', transition: 'background 0.15s' }}>
                       <td style={{ padding: '16px', fontSize: '15px', fontWeight: '700', color: '#0f172a' }}>
-                        {client.company_name}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                          <span style={{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid #e2e8f0', background: client.logo_url ? '#fff' : '#fff7ed', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0, fontSize: '12px', fontWeight: '800', color: '#ea580c' }}>
+                            {client.logo_url
+                              ? <img src={assetUrl(client.logo_url)} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+                              : companyInitials(client.company_name)}
+                          </span>
+                          <span>{client.company_name}</span>
+                        </div>
                       </td>
                       <td style={{ padding: '16px', fontSize: '13.5px', fontWeight: '700', color: '#475569' }}>
                         <span style={{ background: '#f1f5f9', padding: '4px 10px', borderRadius: '6px' }}>
@@ -734,6 +781,19 @@ if (originalStatus !== newStatus) {
                   ))}
                 </tbody>
               </table>
+
+              {/* Reusable Pagination */}
+              <Pagination
+                page={currentPage}
+                totalPages={pagination?.totalPages || 1}
+                totalItems={pagination?.total ?? clients.length}
+                limit={pageSize}
+                onPageChange={(page) => setCurrentPage(page)}
+                onLimitChange={(newLimit) => {
+                  setPageSize(newLimit);
+                  setCurrentPage(1);
+                }}
+              />
             </div>
           )}
         </div>
@@ -789,6 +849,17 @@ if (originalStatus !== newStatus) {
                 {updateError}
               </div>
             )}
+
+            <div style={{ marginBottom: '20px', padding: '14px 16px', border: '1px solid #e2e8f0', borderRadius: '12px', background: '#f8fafc' }}>
+              <div style={{ fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '10px' }}>Company Logo</div>
+              <LogoPicker
+                logoUrl={editingClient.logo_url}
+                companyName={editingClient.company_name}
+                onPick={handleEditLogoPick}
+                onRemove={handleEditLogoRemove}
+                busy={isLogoBusy}
+              />
+            </div>
 
             <form onSubmit={handleSaveEdit}>
               {/* Section Header */}
