@@ -236,7 +236,7 @@ export function CreateClientPage() {
   };
 
   return (
-    <div style={{ maxWidth: '960px', margin: '0 auto', padding: '10px 16px 80px' }}>
+    <div style={{ width: '100%', boxSizing: 'border-box', padding: '10px 0 80px' }}>
       {/* Top Breadcrumb / Back Action */}
       <div style={{ marginBottom: '22px' }}>
         <button
