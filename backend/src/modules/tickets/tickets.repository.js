@@ -418,9 +418,21 @@ async function findTicketsByTenant(tenantId, options = {}) {
   values.push(limit, offset);
   const dataRes = await masterDb.query(query, values);
 
+  const statsRes = await masterDb.query(
+    `SELECT
+       COUNT(*)::int AS total,
+       COUNT(*) FILTER (WHERE t.status = 'OPEN')::int AS open,
+       COUNT(*) FILTER (WHERE t.status IN ('IN_PROGRESS', 'PENDING_CLIENT'))::int AS in_progress,
+       COUNT(*) FILTER (WHERE t.status IN ('RESOLVED', 'CLOSED'))::int AS resolved
+     FROM platform_tickets t
+     WHERE t.tenant_id = $1`,
+    [tenantId]
+  );
+
   return {
     total: countRes.rows[0].total,
     tickets: dataRes.rows,
+    stats: statsRes.rows[0] || null,
   };
 }
 
@@ -576,9 +588,49 @@ async function findPlatformTickets(options = {}) {
   values.push(limit, offset);
   const dataRes = await masterDb.query(query, values);
 
+  // Compute scope-wide stats (ignoring pagination & tab/status filter so metric cards stay global to the scope)
+  const scopeConditions = [];
+  const scopeValues = [];
+  let sIdx = 1;
+  if (tenantId && tenantId !== 'all') {
+    scopeConditions.push(`t.tenant_id = $${sIdx++}`);
+    scopeValues.push(tenantId);
+  }
+  if (departmentId && departmentId !== 'all') {
+    scopeConditions.push(`t.department_id = $${sIdx++}`);
+    scopeValues.push(departmentId);
+  }
+  if (scope) {
+    scopeConditions.push(
+      `(t.department_id = ANY($${sIdx}::uuid[]) OR t.assigned_to = $${sIdx + 1} OR t.escalated_to_manager_id = $${sIdx + 1}
+        OR ($${sIdx + 2}::boolean AND t.department_id IS NULL AND t.needs_triage = true))`
+    );
+    scopeValues.push(scope.departmentIds, scope.userId, Boolean(scope.canTriage));
+    sIdx += 3;
+  }
+  const scopeWhere = scopeConditions.length ? `WHERE ${scopeConditions.join(' AND ')}` : '';
+
+  const statsRes = await masterDb.query(
+    `SELECT
+       COUNT(*)::int AS total,
+       COUNT(*) FILTER (WHERE t.status NOT IN ('RESOLVED', 'CLOSED'))::int AS active_total,
+       COUNT(*) FILTER (WHERE t.status = 'OPEN')::int AS open,
+       COUNT(*) FILTER (WHERE t.needs_triage = true)::int AS needs_review,
+       COUNT(*) FILTER (WHERE t.assigned_to IS NULL AND t.needs_triage = false AND t.status NOT IN ('RESOLVED', 'CLOSED'))::int AS unassigned,
+       COUNT(*) FILTER (WHERE t.assigned_to IS NOT NULL AND t.status NOT IN ('RESOLVED', 'CLOSED'))::int AS assigned,
+       COUNT(*) FILTER (WHERE (t.escalation_level >= 2 OR t.escalation_reason IS NOT NULL) AND t.status NOT IN ('RESOLVED', 'CLOSED'))::int AS concern_queue,
+       COUNT(*) FILTER (WHERE t.escalation_level = 1 AND t.status NOT IN ('RESOLVED', 'CLOSED'))::int AS manager_escalated,
+       COUNT(*) FILTER (WHERE LOWER(t.priority) IN ('urgent', 'high') AND t.status NOT IN ('RESOLVED', 'CLOSED'))::int AS urgent_or_high
+     FROM platform_tickets t
+     INNER JOIN tenants ten ON ten.tenant_id = t.tenant_id
+     ${scopeWhere}`,
+    scopeValues
+  );
+
   return {
     total: countRes.rows[0].total,
     tickets: dataRes.rows,
+    stats: statsRes.rows[0] || null,
   };
 }
 

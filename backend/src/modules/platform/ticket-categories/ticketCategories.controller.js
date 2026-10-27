@@ -15,15 +15,37 @@ async function listCategories(req, res, next) {
     const parentOnly =
       req.query.parentOnly === 'true' || req.query.parent_only === 'true';
     const search = req.query.search || undefined;
+    const status = req.query.status || undefined;
+    const page = req.query.page ? parseInt(req.query.page, 10) : undefined;
+    const limit = req.query.limit ? parseInt(req.query.limit, 10) : undefined;
 
-    const categories = await ticketCategoriesService.getAllCategories({
+    const result = await ticketCategoriesService.getAllCategories({
       departmentId,
       includeInactive,
       search,
       parentOnly,
+      status,
+      page,
+      limit,
     });
 
-    return ok(res, categories);
+    if (page || limit) {
+      return res.json({
+        success: true,
+        data: result.rows,
+        categories: result.rows,
+        total: result.total,
+        pagination: {
+          page: result.page,
+          limit: result.limit,
+          total: result.total,
+          totalPages: result.totalPages,
+        },
+        stats: result.stats || null,
+      });
+    }
+
+    return ok(res, result.rows || result);
   } catch (err) {
     next(err);
   }

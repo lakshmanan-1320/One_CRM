@@ -11,6 +11,8 @@ import { departmentService } from '../../departments/services/departmentService'
 export const useTicketCategoryStore = create((set, get) => ({
   // ── State ──────────────────────────────────────────────────────────────────
   categories: [],
+  categoryPagination: { page: 1, limit: 15, total: 0, totalPages: 1 },
+  categoryStats: null,
   departments: [],
   parentCategories: [],
   isLoading: false,
@@ -33,10 +35,26 @@ export const useTicketCategoryStore = create((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const data = await ticketCategoryService.getCategories(filters);
-      set({
-        categories: Array.isArray(data) ? data : [],
-        isLoading: false,
-      });
+      if (data && data.pagination) {
+        set({
+          categories: data.categories || [],
+          categoryPagination: data.pagination,
+          categoryStats: data.stats || null,
+          isLoading: false,
+        });
+      } else {
+        const catList = Array.isArray(data) ? data : [];
+        set({
+          categories: catList,
+          categoryPagination: {
+            page: 1,
+            limit: catList.length || 15,
+            total: catList.length,
+            totalPages: 1,
+          },
+          isLoading: false,
+        });
+      }
     } catch (err) {
       const message =
         err.response?.data?.error?.message ||

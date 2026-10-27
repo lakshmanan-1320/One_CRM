@@ -30,6 +30,7 @@ export default function SuperAdminTicketsPage() {
   const {
     platformTickets,
     platformPagination,
+    platformStats,
     isLoading,
     activeTicket,
     isLoadingTicket,
@@ -65,7 +66,14 @@ export default function SuperAdminTicketsPage() {
   const [selectedDeptId, setSelectedDeptId] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [priorityFilter, setPriorityFilter] = useState('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+
+  // Reset pagination to page 1 when search or any filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedDeptId, statusFilter, priorityFilter, activeTab, searchQuery]);
 
   // Classification Form state inside Review Modal
   const [classifyCategoryId, setClassifyCategoryId] = useState('');
@@ -144,7 +152,9 @@ export default function SuperAdminTicketsPage() {
     tab: activeTab === 'ALL' || activeTab === 'MY_TICKETS' ? undefined : activeTab.toLowerCase(),
     assigned_to: activeTab === 'MY_TICKETS' ? currentUserId : undefined,
     search: searchQuery || undefined,
-  }), [selectedDeptId, statusFilter, priorityFilter, activeTab, searchQuery, currentUserId]);
+    page: currentPage,
+    limit: pageSize,
+  }), [selectedDeptId, statusFilter, priorityFilter, activeTab, searchQuery, currentUserId, currentPage, pageSize]);
 
   useEffect(() => {
     fetchPlatformTickets(fetchParams);
@@ -490,6 +500,25 @@ export default function SuperAdminTicketsPage() {
     ).length;
     const liveUniqueTenants = new Set(platformTickets.map((t) => t.tenant_id)).size;
 
+    if (platformStats) {
+      return {
+        total: platformStats.total ?? 0,
+        activeTotal: platformStats.active_total ?? 0,
+        needsReview: platformStats.needs_review ?? 0,
+        unassigned: platformStats.unassigned ?? 0,
+        assigned: platformStats.assigned ?? 0,
+        activeAssigned: platformStats.assigned ?? 0,
+        assignedToMe: liveAssignedToMe,
+        activeAssignedToMe: liveActiveAssignedToMe,
+        open: platformStats.open ?? 0,
+        urgentOrHigh: platformStats.urgent_or_high ?? 0,
+        activeUrgentOrHigh: platformStats.urgent_or_high ?? 0,
+        concernQueue: platformStats.concern_queue ?? 0,
+        managerEscalated: platformStats.manager_escalated ?? 0,
+        uniqueTenants: liveUniqueTenants,
+      };
+    }
+
     if (!queueStats) {
       return {
         total: liveTotal,
@@ -555,6 +584,12 @@ export default function SuperAdminTicketsPage() {
         isLoading={isLoading}
         platformTickets={platformTickets}
         onOpenReview={handleOpenReview}
+        pagination={platformPagination}
+        onPageChange={setCurrentPage}
+        onLimitChange={(newLimit) => {
+          setPageSize(newLimit);
+          setCurrentPage(1);
+        }}
       />
 
       {/* Review Modal */}

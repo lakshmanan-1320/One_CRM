@@ -29,6 +29,7 @@ import {
 import { toast } from 'react-toastify';
 import { useTicketCategoryStore } from '../../../features/ticket-categories/store/useTicketCategoryStore';
 import CategoryModal from './CategoryModal';
+import Pagination from '../../../components/ui/Pagination';
 
 const PRIORITY_BADGES = {
   low: { label: 'Low', color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
@@ -40,6 +41,8 @@ const PRIORITY_BADGES = {
 export default function TicketCategoryManagement() {
   const {
     categories,
+    categoryPagination,
+    categoryStats,
     departments,
     isLoading,
     togglingId,
@@ -56,6 +59,8 @@ export default function TicketCategoryManagement() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDeptId, setSelectedDeptId] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive'
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -64,9 +69,24 @@ export default function TicketCategoryManagement() {
   const [initialDeptId, setInitialDeptId] = useState(null);
 
   useEffect(() => {
-    fetchCategories({ includeInactive: true });
     fetchDepartments();
-  }, [fetchCategories, fetchDepartments]);
+  }, [fetchDepartments]);
+
+  // Reset pagination to 1 when search or filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedDeptId, statusFilter, searchQuery]);
+
+  useEffect(() => {
+    fetchCategories({
+      includeInactive: true,
+      departmentId: selectedDeptId === 'all' ? undefined : selectedDeptId,
+      status: statusFilter === 'all' ? undefined : statusFilter,
+      search: searchQuery || undefined,
+      page: currentPage,
+      limit: pageSize,
+    });
+  }, [fetchCategories, selectedDeptId, statusFilter, searchQuery, currentPage, pageSize]);
 
   // Derived filtered categories
   const filteredCategories = useMemo(() => {
@@ -101,6 +121,15 @@ export default function TicketCategoryManagement() {
 
   // Stats calculation
   const stats = useMemo(() => {
+    if (categoryStats) {
+      return {
+        total: categoryStats.total ?? 0,
+        parents: categoryStats.parents ?? 0,
+        subCategories: categoryStats.sub_categories ?? 0,
+        active: categoryStats.active ?? 0,
+        inactive: categoryStats.inactive ?? 0,
+      };
+    }
     const total = categories.length;
     const parents = categories.filter((c) => !c.parent_category_id).length;
     const subCategories = total - parents;
@@ -108,7 +137,7 @@ export default function TicketCategoryManagement() {
     const inactive = total - active;
 
     return { total, parents, subCategories, active, inactive };
-  }, [categories]);
+  }, [categories, categoryStats]);
 
   // Group filtered categories by Department -> Parent -> Sub-Categories
   const groupedData = useMemo(() => {
@@ -1201,6 +1230,22 @@ export default function TicketCategoryManagement() {
               );
             })}
           </div>
+        )}
+
+        {/* Pagination Footer */}
+        {!isLoading && categoryPagination && categoryPagination.total > 0 && (
+          <Pagination
+            currentPage={categoryPagination.page}
+            totalPages={categoryPagination.totalPages}
+            totalItems={categoryPagination.total}
+            limit={categoryPagination.limit}
+            onPageChange={setCurrentPage}
+            onLimitChange={(newLimit) => {
+              setPageSize(newLimit);
+              setCurrentPage(1);
+            }}
+            isLoading={isLoading}
+          />
         )}
       </div>
 

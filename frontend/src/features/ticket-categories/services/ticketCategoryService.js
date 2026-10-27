@@ -15,6 +15,15 @@ import { ENDPOINTS } from '../../../api/endpoints';
  */
 export async function getCategories(params = { includeInactive: true }) {
   const response = await axiosClient.get(ENDPOINTS.PLATFORM.TICKET_CATEGORIES, { params });
+  const payload = response.data;
+  if (payload && payload.pagination) {
+    return {
+      categories: Array.isArray(payload.data) ? payload.data : Array.isArray(payload.categories) ? payload.categories : [],
+      pagination: payload.pagination,
+      stats: payload.stats || null,
+      total: payload.total || payload.pagination.total,
+    };
+  }
   return response.data?.data || response.data;
 }
 

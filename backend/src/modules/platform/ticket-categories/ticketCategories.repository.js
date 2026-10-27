@@ -14,22 +14,29 @@ const masterDb = require('../../../infrastructure/masterDb');
 async function findAllCategories({
   departmentId,
   includeInactive = false,
+  status,
   search,
   parentOnly = false,
+  limit,
+  offset,
 } = {}) {
   const values = [];
   const whereClauses = [];
   let paramIndex = 1;
 
-  if (departmentId) {
+  if (departmentId && departmentId !== 'all') {
     whereClauses.push(`c.department_id = $${paramIndex}`);
     values.push(departmentId);
     paramIndex++;
   }
 
-  if (!includeInactive) {
+  if (status === 'active') {
     whereClauses.push(`c.is_active = true`);
-    // If a subcategory's parent is inactive, hide it as well in active-only mode
+    whereClauses.push(`(c.parent_category_id IS NULL OR p.is_active = true)`);
+  } else if (status === 'inactive') {
+    whereClauses.push(`(c.is_active = false OR (c.parent_category_id IS NOT NULL AND p.is_active = false))`);
+  } else if (!includeInactive) {
+    whereClauses.push(`c.is_active = true`);
     whereClauses.push(`(c.parent_category_id IS NULL OR p.is_active = true)`);
   }
 
@@ -47,6 +54,49 @@ async function findAllCategories({
   }
 
   const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
+
+  // Calculate total count
+  const countRes = await masterDb.query(
+    `SELECT COUNT(*)::int AS total
+     FROM platform_ticket_categories c
+     INNER JOIN platform_departments d ON d.department_id = c.department_id
+     LEFT JOIN platform_ticket_categories p ON p.category_id = c.parent_category_id
+     ${whereSql}`,
+    values
+  );
+
+  // Compute department-filtered stats for metric cards
+  const statsValues = [];
+  let sIdx = 1;
+  let statsWhere = '';
+  if (departmentId && departmentId !== 'all') {
+    statsWhere = `WHERE c.department_id = $${sIdx++}`;
+    statsValues.push(departmentId);
+  }
+
+  const statsRes = await masterDb.query(
+    `SELECT
+       COUNT(*)::int AS total,
+       COUNT(*) FILTER (WHERE c.parent_category_id IS NULL)::int AS parents,
+       COUNT(*) FILTER (WHERE c.parent_category_id IS NOT NULL)::int AS sub_categories,
+       COUNT(*) FILTER (WHERE c.is_active = true)::int AS active,
+       COUNT(*) FILTER (WHERE c.is_active = false)::int AS inactive
+     FROM platform_ticket_categories c
+     INNER JOIN platform_departments d ON d.department_id = c.department_id
+     ${statsWhere}`,
+    statsValues
+  );
+
+  let paginationSql = '';
+  const queryValues = [...values];
+  if (typeof limit === 'number') {
+    queryValues.push(limit);
+    paginationSql += ` LIMIT $${paramIndex++}`;
+    if (typeof offset === 'number') {
+      queryValues.push(offset);
+      paginationSql += ` OFFSET $${paramIndex++}`;
+    }
+  }
 
   const query = `
     SELECT
@@ -81,9 +131,16 @@ async function findAllCategories({
       CASE WHEN c.parent_category_id IS NULL THEN 0 ELSE 1 END ASC,
       c.sort_order ASC,
       c.category_name ASC
+    ${paginationSql}
   `;
 
-  return masterDb.query(query, values);
+  const dataRes = await masterDb.query(query, queryValues);
+
+  return {
+    rows: dataRes.rows,
+    total: countRes.rows[0].total,
+    stats: statsRes.rows[0] || null,
+  };
 }
 
 /**
