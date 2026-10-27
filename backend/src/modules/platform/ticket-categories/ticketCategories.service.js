@@ -18,8 +18,35 @@ function normalizeCode(code) {
  * Lists categories matching the specified filter criteria.
  */
 async function getAllCategories(filters = {}) {
-  const result = await ticketCategoriesRepository.findAllCategories(filters);
-  return result.rows;
+  const { page, limit } = filters;
+  let safePage;
+  let safeLimit;
+  let offset;
+
+  if (page || limit) {
+    safePage = Math.max(1, parseInt(page, 10) || 1);
+    safeLimit = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
+    offset = (safePage - 1) * safeLimit;
+  }
+
+  const result = await ticketCategoriesRepository.findAllCategories({
+    ...filters,
+    limit: safeLimit,
+    offset,
+  });
+
+  if (safePage || safeLimit) {
+    return {
+      rows: result.rows || [],
+      total: result.total || 0,
+      page: safePage,
+      limit: safeLimit,
+      totalPages: Math.ceil((result.total || 0) / safeLimit) || 1,
+      stats: result.stats || null,
+    };
+  }
+
+  return result.rows || [];
 }
 
 /**

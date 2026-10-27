@@ -11,12 +11,14 @@ export const useTicketStore = create((set, get) => ({
   // ── Client Admin State ─────────────────────────────────────────────────────
   clientTickets: [],
   clientPagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
+  clientStats: null,
   clientCategories: [],
   isLoadingCategories: false,
 
   // ── Super Admin (Platform) State ───────────────────────────────────────────
   platformTickets: [],
   platformPagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
+  platformStats: null,
 
   // ── Shared Detail & Async State ────────────────────────────────────────────
   activeTicket: null,
@@ -83,20 +85,24 @@ export const useTicketStore = create((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const response = await ticketService.getClientTickets(params);
-      const tickets = Array.isArray(response)
-        ? response
-        : Array.isArray(response?.tickets)
+      const tickets = Array.isArray(response?.tickets)
         ? response.tickets
         : Array.isArray(response?.data)
         ? response.data
+        : Array.isArray(response)
+        ? response
         : [];
 
       const total =
-        typeof response?.total === 'number' ? response.total : tickets.length;
-      const limit = Number(params.limit) || 20;
-      const page = Number(params.page) || 1;
+        typeof response?.pagination?.total === 'number'
+          ? response.pagination.total
+          : typeof response?.total === 'number'
+          ? response.total
+          : tickets.length;
+      const limit = Number(params.limit) || Number(response?.pagination?.limit) || 20;
+      const page = Number(params.page) || Number(response?.pagination?.page) || 1;
 
-      const pagination = {
+      const pagination = response?.pagination || {
         page,
         limit,
         total,
@@ -106,6 +112,7 @@ export const useTicketStore = create((set, get) => ({
       set({
         clientTickets: tickets,
         clientPagination: pagination,
+        clientStats: response?.stats || null,
         isLoading: false,
       });
     } catch (err) {
@@ -197,20 +204,24 @@ export const useTicketStore = create((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const response = await ticketService.getSuperAdminTickets(params);
-      const tickets = Array.isArray(response)
-        ? response
-        : Array.isArray(response?.tickets)
+      const tickets = Array.isArray(response?.tickets)
         ? response.tickets
         : Array.isArray(response?.data)
         ? response.data
+        : Array.isArray(response)
+        ? response
         : [];
 
       const total =
-        typeof response?.total === 'number' ? response.total : tickets.length;
-      const limit = Number(params.limit) || 20;
-      const page = Number(params.page) || 1;
+        typeof response?.pagination?.total === 'number'
+          ? response.pagination.total
+          : typeof response?.total === 'number'
+          ? response.total
+          : tickets.length;
+      const limit = Number(params.limit) || Number(response?.pagination?.limit) || 20;
+      const page = Number(params.page) || Number(response?.pagination?.page) || 1;
 
-      const pagination = {
+      const pagination = response?.pagination || {
         page,
         limit,
         total,
@@ -220,6 +231,7 @@ export const useTicketStore = create((set, get) => ({
       set({
         platformTickets: tickets,
         platformPagination: pagination,
+        platformStats: response?.stats || null,
         isLoading: false,
       });
     } catch (err) {

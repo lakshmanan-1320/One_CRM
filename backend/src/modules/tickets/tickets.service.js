@@ -565,15 +565,24 @@ async function listClientTickets(auth, query) {
   }
 
   const { status, needs_triage, search, page = 1, limit = 20 } = query;
-  const offset = (Math.max(1, parseInt(page, 10)) - 1) * parseInt(limit, 10);
+  const safePage = Math.max(1, parseInt(page, 10) || 1);
+  const safeLimit = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
+  const offset = (safePage - 1) * safeLimit;
 
-  return ticketsRepository.findTicketsByTenant(tenantId, {
+  const result = await ticketsRepository.findTicketsByTenant(tenantId, {
     status,
     needs_triage,
     search,
-    limit: parseInt(limit, 10),
+    limit: safeLimit,
     offset,
   });
+
+  return {
+    ...result,
+    page: safePage,
+    limit: safeLimit,
+    totalPages: Math.ceil(result.total / safeLimit) || 1,
+  };
 }
 
 /**
@@ -664,11 +673,13 @@ async function listSuperAdminTickets(auth, query) {
   const assigned = query.assigned || query.assigned_status;
   const assignedTo = query.assigned_to || query.assignedTo;
   const { status, priority, search, page = 1, limit = 20 } = query;
-  const offset = (Math.max(1, parseInt(page, 10)) - 1) * parseInt(limit, 10);
+  const safePage = Math.max(1, parseInt(page, 10) || 1);
+  const safeLimit = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
+  const offset = (safePage - 1) * safeLimit;
 
   const scope = await ticketAccess.getTicketScope(auth);
 
-  return ticketsRepository.findPlatformTickets({
+  const result = await ticketsRepository.findPlatformTickets({
     scope,
     tenantId,
     departmentId,
@@ -679,9 +690,16 @@ async function listSuperAdminTickets(auth, query) {
     assigned,
     assignedTo,
     search,
-    limit: parseInt(limit, 10),
+    limit: safeLimit,
     offset,
   });
+
+  return {
+    ...result,
+    page: safePage,
+    limit: safeLimit,
+    totalPages: Math.ceil(result.total / safeLimit) || 1,
+  };
 }
 
 /**

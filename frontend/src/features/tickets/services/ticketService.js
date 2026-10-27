@@ -45,8 +45,18 @@ export const ticketService = {
       : Array.isArray(payload)
       ? payload
       : [];
-    const total = typeof payload?.total === 'number' ? payload.total : tickets.length;
-    return { tickets, total };
+    const total = typeof payload?.pagination?.total === 'number'
+      ? payload.pagination.total
+      : typeof payload?.total === 'number'
+      ? payload.total
+      : tickets.length;
+    const pagination = payload?.pagination || {
+      page: Number(params.page) || 1,
+      limit: Number(params.limit) || 20,
+      total,
+      totalPages: Math.ceil(total / (Number(params.limit) || 20)) || 1,
+    };
+    return { tickets, total, pagination, stats: payload?.stats || null };
   },
 
   /**
@@ -113,8 +123,18 @@ export const ticketService = {
       : Array.isArray(payload)
       ? payload
       : [];
-    const total = typeof payload?.total === 'number' ? payload.total : tickets.length;
-    return { tickets, total };
+    const total = typeof payload?.pagination?.total === 'number'
+      ? payload.pagination.total
+      : typeof payload?.total === 'number'
+      ? payload.total
+      : tickets.length;
+    const pagination = payload?.pagination || {
+      page: Number(params.page) || 1,
+      limit: Number(params.limit) || 20,
+      total,
+      totalPages: Math.ceil(total / (Number(params.limit) || 20)) || 1,
+    };
+    return { tickets, total, pagination, stats: payload?.stats || null };
   },
 
   /**

@@ -11,11 +11,15 @@ import React from 'react';
 import { Loader2, LifeBuoy, Layers, Eye, MessageSquare } from 'lucide-react';
 import { STATUS_BADGES, PRIORITY_BADGES, TicketSlaBadge } from './TicketStatusBadge';
 import useSupportChatStore from '../../../../features/chat/store/useSupportChatStore';
+import Pagination from '../../../../components/ui/Pagination';
 
 export default function TicketTable({
   isLoading,
   platformTickets = [],
   onOpenReview,
+  pagination,
+  onPageChange,
+  onLimitChange,
 }) {
   const { openChat, unreadCounts } = useSupportChatStore();
   return (
@@ -422,6 +426,19 @@ export default function TicketTable({
             </tbody>
           </table>
         </div>
+      )}
+
+      {/* Pagination Footer */}
+      {!isLoading && pagination && pagination.total > 0 && (
+        <Pagination
+          currentPage={pagination.page}
+          totalPages={pagination.totalPages}
+          totalItems={pagination.total}
+          limit={pagination.limit}
+          onPageChange={onPageChange}
+          onLimitChange={onLimitChange}
+          isLoading={isLoading}
+        />
       )}
     </div>
   );

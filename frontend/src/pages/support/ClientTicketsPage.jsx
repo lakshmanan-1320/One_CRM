@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { useTicketStore } from '../../features/tickets/store/useTicketStore';
 import useSupportChatStore from '../../features/chat/store/useSupportChatStore';
+import Pagination from '../../components/ui/Pagination';
 
 const STATUS_BADGES = {
   OPEN: { label: 'Open', color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
@@ -69,6 +70,7 @@ export default function ClientTicketsPage() {
   const {
     clientTickets,
     clientPagination,
+    clientStats,
     isLoading,
     activeTicket,
     isLoadingTicket,
@@ -84,11 +86,18 @@ export default function ClientTicketsPage() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isReopenModalOpen, setIsReopenModalOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
   const [isReopening, setIsReopening] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
+
+  // Reset pagination to 1 when search or status filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [statusFilter, searchQuery]);
 
   const [searchParams] = useSearchParams();
   const openTicketId = searchParams.get('openTicketId');
@@ -100,8 +109,10 @@ export default function ClientTicketsPage() {
     fetchClientTickets({
       status: statusFilter === 'ALL' ? undefined : statusFilter,
       search: searchQuery || undefined,
+      page: currentPage,
+      limit: pageSize,
     });
-  }, [fetchClientTickets, statusFilter]);
+  }, [fetchClientTickets, statusFilter, searchQuery, currentPage, pageSize]);
 
   // Sync initial unread counts from tickets list
   useEffect(() => {
@@ -138,9 +149,12 @@ export default function ClientTicketsPage() {
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
+    setCurrentPage(1);
     fetchClientTickets({
       status: statusFilter === 'ALL' ? undefined : statusFilter,
       search: searchQuery || undefined,
+      page: 1,
+      limit: pageSize,
     });
   };
 
@@ -148,6 +162,8 @@ export default function ClientTicketsPage() {
     fetchClientTickets({
       status: statusFilter === 'ALL' ? undefined : statusFilter,
       search: searchQuery || undefined,
+      page: currentPage,
+      limit: pageSize,
     });
   };
 
@@ -194,12 +210,20 @@ export default function ClientTicketsPage() {
 
   // Metrics
   const stats = useMemo(() => {
+    if (clientStats) {
+      return {
+        total: clientStats.total ?? 0,
+        open: clientStats.open ?? 0,
+        inProgress: clientStats.in_progress ?? 0,
+        resolved: clientStats.resolved ?? 0,
+      };
+    }
     const total = clientTickets.length;
     const open = clientTickets.filter((t) => t.status === 'OPEN').length;
     const inProgress = clientTickets.filter((t) => t.status === 'IN_PROGRESS' || t.status === 'PENDING_CLIENT').length;
     const resolved = clientTickets.filter((t) => t.status === 'RESOLVED' || t.status === 'CLOSED').length;
     return { total, open, inProgress, resolved };
-  }, [clientTickets]);
+  }, [clientTickets, clientStats]);
 
   return (
     <div style={{ width: '100%', margin: '0', padding: '0 0 60px' }}>
@@ -841,6 +865,22 @@ export default function ClientTicketsPage() {
               </tbody>
             </table>
           </div>
+        )}
+
+        {/* Pagination Footer */}
+        {!isLoading && clientPagination && clientPagination.total > 0 && (
+          <Pagination
+            currentPage={clientPagination.page}
+            totalPages={clientPagination.totalPages}
+            totalItems={clientPagination.total}
+            limit={clientPagination.limit}
+            onPageChange={setCurrentPage}
+            onLimitChange={(newLimit) => {
+              setPageSize(newLimit);
+              setCurrentPage(1);
+            }}
+            isLoading={isLoading}
+          />
         )}
       </div>
 

@@ -37,6 +37,13 @@ async function listClientTickets(req, res, next) {
       data: result.tickets,
       tickets: result.tickets,
       total: result.total,
+      pagination: {
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPages: result.totalPages,
+      },
+      stats: result.stats || null,
     });
   } catch (err) {
     next(err);
@@ -87,6 +94,13 @@ async function listPlatformTickets(req, res, next) {
       data: result.tickets,
       tickets: result.tickets,
       total: result.total,
+      pagination: {
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPages: result.totalPages,
+      },
+      stats: result.stats || null,
     });
   } catch (err) {
     next(err);
