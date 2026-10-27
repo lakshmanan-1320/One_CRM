@@ -54,9 +54,8 @@ export function ClientManagementPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const activeTabParam = searchParams.get('tab');
-  const [activeTab, setActiveTab] = useState(
-    activeTabParam === 'all-clients' ? 'all' : 'create'
-  );
+  // This page is the client list. Creating a client happens on /platform/clients/create.
+  const [activeTab, setActiveTab] = useState('all');
 
   // Local form state
   const [formData, setFormData] = useState(INITIAL_FORM);
@@ -91,10 +90,9 @@ export function ClientManagementPage() {
 
   // Sync tab with URL
   useEffect(() => {
-    if (activeTabParam === 'all-clients') {
-      setActiveTab('all');
-    } else if (activeTabParam === 'create-client' || activeTabParam === 'create-client-admin') {
-      setActiveTab('create');
+    // Old links (?tab=create-client) go to the dedicated Create Client page.
+    if (activeTabParam === 'create-client' || activeTabParam === 'create-client-admin') {
+      navigate('/platform/clients/create', { replace: true });
     }
   }, [activeTabParam]);
 
@@ -106,6 +104,10 @@ export function ClientManagementPage() {
   }, [activeTab, fetchClients]);
 
   const handleTabChange = (tab) => {
+    if (tab === 'create') {
+      navigate('/platform/clients/create');
+      return;
+    }
     setActiveTab(tab);
     setSearchParams(tab === 'all' ? { tab: 'all-clients' } : { tab: 'create-client' });
     if (tab === 'all') {
@@ -489,167 +491,27 @@ if (originalStatus !== newStatus) {
           </h1>
         </div>
 
-        {/* Tab Toggle Navigation */}
-        <div
+        <button
+          type="button"
+          onClick={() => navigate('/platform/clients/create')}
           style={{
-            display: 'inline-flex',
-            background: '#f1f5f9',
-            padding: '5px',
-            borderRadius: '12px',
-            border: '1px solid #e2e8f0',
+            padding: '10px 20px',
+            borderRadius: '10px',
+            fontWeight: '700',
+            fontSize: '14px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            background: 'var(--accent, #f26b38)',
+            color: '#ffffff',
+            border: 'none',
+            cursor: 'pointer',
           }}
         >
-          <button
-            type="button"
-            onClick={() => handleTabChange('create')}
-            style={{
-              padding: '10px 20px',
-              borderRadius: '9px',
-              fontWeight: '700',
-              fontSize: '14.5px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              background: activeTab === 'create' ? '#ffffff' : 'transparent',
-              color: activeTab === 'create' ? '#0f172a' : '#64748b',
-              boxShadow: activeTab === 'create' ? '0 2px 8px rgba(0,0,0,0.06)' : 'none',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <UserPlus size={17} color={activeTab === 'create' ? 'var(--accent)' : '#64748b'} />
-            <span>Create Client</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleTabChange('all')}
-            style={{
-              padding: '10px 20px',
-              borderRadius: '9px',
-              fontWeight: '700',
-              fontSize: '14.5px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              background: activeTab === 'all' ? '#ffffff' : 'transparent',
-              color: activeTab === 'all' ? '#0f172a' : '#64748b',
-              boxShadow: activeTab === 'all' ? '0 2px 8px rgba(0,0,0,0.06)' : 'none',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <Building2 size={17} color={activeTab === 'all' ? 'var(--accent)' : '#64748b'} />
-            <span>All Clients</span>
-            {clients.length > 0 && (
-              <span
-                style={{
-                  background: '#e2e8f0',
-                  color: '#334155',
-                  padding: '2px 8px',
-                  borderRadius: '12px',
-                  fontSize: '12px',
-                  fontWeight: '800',
-                }}
-              >
-                {clients.length}
-              </span>
-            )}
-          </button>
-        </div>
+          <UserPlus size={17} color="#ffffff" />
+          <span>Create Client</span>
+        </button>
       </div>
-
-      {/* TAB 1: CREATE CLIENT */}
-      {activeTab === 'create' && (
-        <div>
-          {/* Server Error Banner */}
-          <FormError message={createError} onDismiss={clearErrors} />
-
-          {/* Success Summary View */}
-          {createdClient ? (
-            <CreateClientSummary
-              clientData={createdClient}
-              onCreateAnother={handleCreateAnother}
-              onNavigateToList={() => handleTabChange('all')}
-            />
-          ) : (
-            <form onSubmit={handleSubmit} noValidate>
-              <CompanyInformationForm
-                formData={formData}
-                errors={combinedErrors}
-                onChange={handleFieldChange}
-                disabled={isCreating}
-              />
-
-              <ClientAdminForm
-                formData={formData}
-                errors={combinedErrors}
-                onChange={handleFieldChange}
-                disabled={isCreating}
-              />
-
-              {/* Action Buttons */}
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'flex-end',
-                  alignItems: 'center',
-                  gap: '16px',
-                  marginTop: '24px',
-                  paddingTop: '8px',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleTabChange('all');
-                  }}
-                  disabled={isCreating}
-                  style={{
-                    padding: '12px 24px',
-                    borderRadius: '10px',
-                    fontSize: '14.5px',
-                    fontWeight: '700',
-                    color: '#64748b',
-                    background: '#f1f5f9',
-                    border: '1px solid #cbd5e1',
-                    cursor: isCreating ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isCreating}
-                  style={{
-                    padding: '12px 32px',
-                    borderRadius: '10px',
-                    fontSize: '15px',
-                    fontWeight: '800',
-                    color: '#ffffff',
-                    background: isCreating ? '#94a3b8' : 'var(--accent, #f26b38)',
-                    border: 'none',
-                    boxShadow: isCreating ? 'none' : '0 4px 14px rgba(242, 107, 56, 0.28)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '10px',
-                    cursor: isCreating ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  {isCreating ? (
-                    <>
-                      <Loader2 size={18} className="animate-spin" />
-                      <span>Creating Client...</span>
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus size={18} />
-                      <span>Create Client</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
-      )}
 
       {/* TAB 2: ALL CLIENTS */}
       {activeTab === 'all' && (

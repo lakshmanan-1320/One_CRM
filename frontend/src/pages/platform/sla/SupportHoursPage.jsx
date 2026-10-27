@@ -21,7 +21,7 @@ function DepartmentSupportTable({ refreshKey }) {
   const [departments, setDepartments] = useState([]);
   const [calendars, setCalendars] = useState([]);
   const [drafts, setDrafts] = useState({});
-  const [savingId, setSavingId] = useState('');
+  const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const load = async () => {
@@ -56,22 +56,30 @@ function DepartmentSupportTable({ refreshKey }) {
   };
   const setDraft = (id, patch) => setDrafts((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
 
-  const save = async (d) => {
-    const v = drafts[d.department_id];
-    setSavingId(d.department_id);
-    try {
-      await axiosClient.put(`${ENDPOINTS.PLATFORM.DEPARTMENTS}/${d.department_id}`, {
-        business_hours_id: v.business_hours_id || null,
-        handover_policy: v.handover_policy,
-        handover_grace_minutes: Number(v.handover_grace_minutes) || 0,
-      });
-      toast.success(`${d.department_name}: saved. New tickets use it straight away.`);
-      await load();
-    } catch (e) {
-      toast.error(errorText(e, 'Unable to save department settings.'));
-    } finally {
-      setSavingId('');
+  const changed = departments.filter(isDirty);
+
+  // One Save for the whole table: saves every department that was changed.
+  const saveAll = async () => {
+    if (!changed.length) return;
+    setSaving(true);
+    const failed = [];
+    for (const d of changed) {
+      const v = drafts[d.department_id];
+      try {
+        await axiosClient.put(`${ENDPOINTS.PLATFORM.DEPARTMENTS}/${d.department_id}`, {
+          business_hours_id: v.business_hours_id || null,
+          handover_policy: v.handover_policy,
+          handover_grace_minutes: Number(v.handover_grace_minutes) || 0,
+        });
+      } catch (e) {
+        failed.push(`${d.department_name}: ${errorText(e, 'not saved')}`);
+      }
     }
+    const savedCount = changed.length - failed.length;
+    if (savedCount) toast.success(`Saved ${savedCount} department${savedCount === 1 ? '' : 's'}. Changes apply straight away.`);
+    if (failed.length) toast.error(failed.join(' · '));
+    setSaving(false);
+    await load();
   };
 
   return (
@@ -88,15 +96,14 @@ function DepartmentSupportTable({ refreshKey }) {
               <th style={head}>Hours plan</th>
               <th style={head}>When an agent&apos;s shift ends</th>
               <th style={head}>Wait before moving</th>
-              <th style={{ ...head, textAlign: 'right' }}>Actions</th>
             </tr>
           </thead>
           <tbody>
             {loading && (
-              <tr><td style={cell} colSpan={5}><Loader2 size={14} /> Loading…</td></tr>
+              <tr><td style={cell} colSpan={4}><Loader2 size={14} /> Loading…</td></tr>
             )}
             {!loading && departments.length === 0 && (
-              <tr><td style={{ ...cell, color: '#94a3b8' }} colSpan={5}>No active departments.</td></tr>
+              <tr><td style={{ ...cell, color: '#94a3b8' }} colSpan={4}>No active departments.</td></tr>
             )}
             {!loading && departments.map((d) => {
               const v = drafts[d.department_id] || {};
@@ -107,12 +114,22 @@ function DepartmentSupportTable({ refreshKey }) {
                     <div style={{ fontSize: 12, color: '#64748b' }}>{d.active_member_count ?? 0} active member{d.active_member_count === 1 ? '' : 's'}</div>
                   </td>
                   <td style={cell}>
-                    <select style={control} value={v.business_hours_id} onChange={(e) => setDraft(d.department_id, { business_hours_id: e.target.value })} aria-label={`${d.department_name} support hours`}>
-                      <option value="">Default{defaultCal ? ` — ${defaultCal.name}` : ''}</option>
-                      {calendars.map((c) => (
-                        <option key={c.business_hours_id} value={c.business_hours_id}>{c.name}{c.is_24x7 ? ' — all day, every day' : ''}</option>
-                      ))}
-                    </select>
+                    {calendars.length <= 1 ? (
+                      // One plan only: nothing to choose, every department uses it.
+                      <span style={{ fontSize: 13, color: '#0f172a' }}>
+                        {(calendars[0] || defaultCal)?.name || '—'}
+                        {(calendars[0] || defaultCal)?.is_24x7 ? ' — all day, every day' : ''}
+                      </span>
+                    ) : (
+                      // Departments without their own plan follow the default plan; show it as selected.
+                      <select style={control} value={v.business_hours_id || defaultCal?.business_hours_id || ''} onChange={(e) => setDraft(d.department_id, { business_hours_id: e.target.value })} aria-label={`${d.department_name} support hours`}>
+                        {calendars.map((c) => (
+                          <option key={c.business_hours_id} value={c.business_hours_id}>
+                            {c.name}{c.is_24x7 ? ' — all day, every day' : ''}{c.is_default ? ' (default)' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                   </td>
                   <td style={cell}>
                     <select style={control} value={v.handover_policy} onChange={(e) => setDraft(d.department_id, { handover_policy: e.target.value })} aria-label={`${d.department_name} handover`}>
@@ -130,17 +147,22 @@ function DepartmentSupportTable({ refreshKey }) {
                       aria-label={`${d.department_name} handover grace minutes`}
                     /> <span style={{ fontSize: 12, color: '#64748b' }}>min</span>
                   </td>
-                  <td style={{ ...cell, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <button type="button" onClick={() => save(d)} disabled={!isDirty(d) || savingId === d.department_id}
-                      style={{ ...control, cursor: isDirty(d) ? 'pointer' : 'not-allowed', fontWeight: 700, border: 'none', color: '#fff', background: isDirty(d) ? 'var(--accent, #f26b38)' : '#cbd5e1', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      {savingId === d.department_id ? <Loader2 size={13} /> : <Save size={13} />} Save
-                    </button>
-                  </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12, marginTop: 12 }}>
+        {changed.length > 0 && (
+          <span style={{ fontSize: 12, color: '#64748b' }}>
+            {changed.length} unsaved change{changed.length === 1 ? '' : 's'}
+          </span>
+        )}
+        <button type="button" onClick={saveAll} disabled={!changed.length || saving}
+          style={{ ...control, padding: '9px 18px', cursor: changed.length ? 'pointer' : 'not-allowed', fontWeight: 700, border: 'none', color: '#fff', background: changed.length ? 'var(--accent, #f26b38)' : '#cbd5e1', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          {saving ? <Loader2 size={14} /> : <Save size={14} />} Save changes
+        </button>
       </div>
     </section>
   );
