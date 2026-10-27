@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
+import MailInboxPage from './MailInboxPage';
 import '../styles/LeadTimelinePage.css';
 
 const EVENT_ICONS = {
@@ -109,6 +110,7 @@ export default function LeadTimelinePage() {
   const leadsPath = location.pathname.startsWith('/module/') ? '/module/leads' : '/crm/leads';
   const [lead, setLead] = useState(null);
   const [events, setEvents] = useState([]);
+  const [connectedMailProviders, setConnectedMailProviders] = useState([]);
   const [activeTab, setActiveTab] = useState('Overview');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -139,8 +141,15 @@ export default function LeadTimelinePage() {
   };
 
   useEffect(() => { loadLead(); }, [id]);
+  useEffect(() => {
+    axiosClient.get('/tenant/integrations').then(({ data }) => {
+      const mailKeys = new Set(['gmail', 'zoho_mail', 'outlook_mail']);
+      setConnectedMailProviders((data?.data || []).filter((provider) => mailKeys.has(provider.key) && provider.connected === true));
+    }).catch(() => setConnectedMailProviders([]));
+  }, []);
 
   const visibleEvents = useMemo(() => events.filter((event) => eventMatchesTab(event, activeTab)), [events, activeTab]);
+  const tabs = connectedMailProviders.length ? [...TABS, 'Emails'] : TABS;
   const activityGroups = useMemo(() => {
     const grouped = new Map();
     events.forEach((event) => {
@@ -214,7 +223,7 @@ export default function LeadTimelinePage() {
             </section>
 
             <nav className="lead-detail-tabs" aria-label="Lead detail sections" role="tablist">
-              {TABS.map((tab) => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? 'active' : ''} onClick={() => setActiveTab(tab)}>{tab}{tab !== 'Overview' && <span>{tab === 'Documents' ? events.filter((event) => event.event_type === 'document').length : events.filter((event) => eventMatchesTab(event, tab)).length}</span>}</button>)}
+              {tabs.map((tab) => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? 'active' : ''} onClick={() => setActiveTab(tab)}>{tab}{tab !== 'Overview' && tab !== 'Emails' && <span>{tab === 'Documents' ? events.filter((event) => event.event_type === 'document').length : events.filter((event) => eventMatchesTab(event, tab)).length}</span>}</button>)}
             </nav>
 
             {activeTab === 'Overview' ? <>
@@ -227,7 +236,7 @@ export default function LeadTimelinePage() {
                 <div className="lead-detail-panel-heading"><div><span className="lead-detail-eyebrow">ENGAGEMENT</span><h2>Recent activities</h2></div><span className="lead-detail-panel-hint">{events.length} total records</span></div>
                 {activityGroups.length ? <div className="lead-detail-recent-groups">{activityGroups.map((group) => { const Icon = EVENT_ICONS[group.type] || History; return <div className="lead-detail-recent-group" key={group.type}><span className={`recent-icon type-${group.type}`}><Icon size={16} /></span><div><strong>{EVENT_LABELS[group.type] || pretty(group.type)}</strong><small>Latest {formatDate(group.latest)}</small></div><b>{group.count}</b></div>; })}</div> : <div className="lead-detail-inline-empty"><Activity size={17} /><span>No activities recorded for this lead yet.</span></div>}
               </section>
-            </> : <section className="lead-detail-panel lead-detail-tab-panel" role="tabpanel">
+            </> : activeTab === 'Emails' ? <MailInboxPage leadId={id} leadEmail={lead.email || ''} leadName={lead.name || ''} embedded /> : <section className="lead-detail-panel lead-detail-tab-panel" role="tabpanel">
               <div className="lead-detail-panel-heading"><div><span className="lead-detail-eyebrow">LEAD RECORD</span><h2>{activeTab}</h2></div><span className="lead-detail-panel-hint">{visibleEvents.length} {visibleEvents.length === 1 ? 'record' : 'records'}</span></div>
               {visibleEvents.length ? <ol className="lead-detail-tab-list">{visibleEvents.map((event) => <TimelineEvent key={`${event.event_type}-${event.id}`} event={event} />)}</ol> : <div className="lead-detail-inline-empty"><Activity size={18} /><span>No {activeTab.toLowerCase()} have been recorded for this lead.</span></div>}
             </section>}

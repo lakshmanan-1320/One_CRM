@@ -109,6 +109,13 @@ const CLIENT_ADMIN_MENU = [
       { label: 'Create Ticket', path: '/support/tickets/create' },
     ],
   },
+  {
+    key: 'communication', module: 'communication', label: 'Communication', path: '/module/mail-inbox', icon: 'communication', isAlwaysAllowed: true,
+    subItems: [
+      { label: 'Mail Inbox', path: '/module/mail-inbox' },
+      { label: 'WhatsApp', path: '/module/whatsapp' },
+    ],
+  },
 ];
 const PLATFORM_MENU = [
   {
@@ -189,6 +196,32 @@ const PLATFORM_MENU = [
     isAlwaysAllowed: true,
     subItems: [
       { label: 'All Shifts', path: '/platform/shifts' },
+    ],
+  },
+  {
+    key: 'communication',
+    module: 'communication',
+    label: 'Communication',
+    path: '/platform/meetings',
+    icon: 'communication',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'Meeting', path: '/platform/meetings' },
+      { label: 'Mail', path: '/platform/mail' },
+      { label: 'WhatsApp', path: '/platform/whatsapp' },
+    ],
+  },
+  {
+    key: 'ticket_management',
+    module: 'ticket_management',
+    label: 'Ticket Management',
+    path: '/platform/tickets',
+    icon: 'ticket_management',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'All Tickets', path: '/platform/tickets' },
+      { label: 'Ticket Categories', path: '/platform/ticket-categories' },
+      { label: 'SLA Policies', path: '/platform/sla' },
     ],
   },
   {
@@ -414,9 +447,10 @@ export function Sidebar({
           dashboard,
           userManagement,
           activities,
+          CLIENT_ADMIN_MENU[5],
           settings,
           ...supplied.filter(
-            (item) => !['dashboard', 'users', 'activities', 'settings'].includes(item.key)
+            (item) => !['dashboard', 'users', 'activities', 'settings', 'communication'].includes(item.key)
           ),
           ...(supplied.some((item) => item.key === 'support') ? [] : [CLIENT_ADMIN_MENU[4]]),
         ];

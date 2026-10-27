@@ -3,6 +3,7 @@ const masterDb = require('../../infrastructure/masterDb');
 const zoomMeetings = require('../platform/meetings/zoomMeetings.service');
 const meetingProviders = require('../platform/meetings/meetingProviders.service');
 const mailProviders = require('../platform/mail/mail.service');
+const mailbox = require('../platform/mail/mailbox.service');
 const { requirePanel } = require('../../common/middlewares/auth');
 
 const router = express.Router();
@@ -84,6 +85,31 @@ router.post('/mail/:provider/connect', async (req,res) => {
 router.delete('/mail/:provider/connection', async (req,res) => {
   try { const provider=mailProviders.providerOf(req.params.provider); await mailProviders.disconnect(provider,req.auth.tenantId); return res.json({success:true,data:{connected:false}}); }
   catch(error){return sendError(res,error);}
+});
+
+router.get('/mail/inbox', async (req,res) => {
+  try {
+    const provider=req.query.provider&&req.query.provider!=='all'?mailProviders.providerOf(req.query.provider):'all';
+    const result=await mailbox.inbox(provider,req.auth.tenantId,req.auth.tenantPool);
+    return res.json({success:true,data:result});
+  } catch(error) { return sendError(res,error); }
+});
+router.get('/mail/lead/:leadId', async (req,res) => {
+  try { return res.json({success:true,data:await mailbox.leadMail(req.params.leadId,req.auth.tenantId,req.auth.tenantPool)}); }
+  catch(error) { return sendError(res,error); }
+});
+router.post('/mail/:provider/send', async (req,res) => {
+  try {
+    const provider=mailProviders.providerOf(req.params.provider);
+    return res.status(202).json({success:true,data:await mailbox.send(provider,req.auth.tenantId,req.auth.tenantPool,req.body)});
+  } catch(error) { return sendError(res,error); }
+});
+router.patch('/mail/:provider/conversations/:threadId/read', async (req,res) => {
+  try {
+    const provider=mailProviders.providerOf(req.params.provider);
+      const result=await mailbox.markRead(provider,req.auth.tenantId,req.auth.tenantPool,req.body.leadId,req.body.threadIds||req.params.threadId);
+    return res.json({success:true,data:result});
+  } catch(error) { return sendError(res,error); }
 });
 
 router.post('/:provider/connect', async (req, res, next) => {

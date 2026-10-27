@@ -34,7 +34,13 @@ export default function TenantIntegrationsPage() {
     try {
       const path = ['gmail','zoho_mail','outlook_mail'].includes(provider.key) ? `/tenant/integrations/mail/${provider.key}/connect` : provider.key === 'zoom' ? '/tenant/integrations/zoom/connect' : `/tenant/integrations/${provider.key}/connect`;
       const { data } = await axiosClient.post(path); window.location.assign(data.data.authorizationUrl);
-    } catch (error) { toast.error(error.response?.data?.error?.message || `Could not start ${provider.name} connection.`); setBusy(''); }
+    } catch (error) {
+      const message = error.response?.data?.error?.message || '';
+      toast.error(/super.?admin|client.?secret|client.?id|scope|redirect.?uri|oauth app/i.test(message)
+        ? `${provider.name} is currently unavailable. Please try again later.`
+        : message || `Could not start ${provider.name} connection.`);
+      setBusy('');
+    }
   };
   const disconnect = async (provider) => {
     setBusy(provider.key);
@@ -47,17 +53,18 @@ export default function TenantIntegrationsPage() {
 
   return <section style={{ display: 'grid', gap: 20 }}>
     <header className="card" style={{ padding: 22 }}><span className="eyebrow">WORKSPACE SETTINGS</span><h1 style={{ margin: '5px 0 8px' }}>Integrations</h1><p className="muted" style={{ margin: 0 }}>Connect mail and meeting providers enabled for your workspace. Connections are shared with your workspace administrators.</p></header>
-    {loading ? <div className="card" style={{ padding: 24 }}>Loading enabled integrations…</div> : providers.length === 0 ? <div className="card" style={{ padding: 24 }}>No integrations are enabled. Contact your Super Admin to enable a provider.</div> :
+    {loading ? <div className="card" style={{ padding: 24 }}>Loading enabled integrations…</div> : providers.length === 0 ? <div className="card" style={{ padding: 24 }}>No integrations are currently available for this workspace.</div> :
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
         {providers.map((provider) => {
           const Icon = PROVIDER_ICONS[provider.key] || PlugZap;
           return <article className="card" key={provider.code} style={{ padding: 20, display: 'grid', gap: 13, alignContent: 'start' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Icon size={22} /><h2 style={{ margin: 0, fontSize: 18 }}>{provider.name}</h2></div>
-            <div style={{ color: provider.connected ? '#087443' : '#64748b', fontSize: 13 }}>{provider.connected ? <><CheckCircle2 size={15} style={{ verticalAlign: '-3px', marginRight: 5 }} />Connected{(provider.accountEmail || provider.zoomEmail) ? ` as ${provider.accountEmail || provider.zoomEmail}` : ''}</> : 'Enabled for this workspace'}</div>
+            <div style={{ color: provider.connectionIssue ? '#9a5b00' : provider.connected ? '#087443' : '#64748b', fontSize: 13 }}>{provider.connectionIssue ? 'Connection needs attention' : provider.connected ? <><CheckCircle2 size={15} style={{ verticalAlign: '-3px', marginRight: 5 }} />Connected{(provider.accountEmail || provider.zoomEmail) ? ` as ${provider.accountEmail || provider.zoomEmail}` : ''}</> : 'Enabled for this workspace'}</div>
+            {provider.connectionIssue && <p role="alert" style={{ margin: 0, color: '#8a4b00', fontSize: 12 }}>{provider.connectionIssue.message}</p>}
             {provider.supported ? <>
-              {!provider.configured && <p className="muted" style={{ margin: 0, fontSize: 13 }}>This provider needs to be configured by your Super Admin before you can connect it.</p>}
+              {!provider.configured && <p className="muted" style={{ margin: 0, fontSize: 13 }}>This integration is currently unavailable.</p>}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="primary" type="button" disabled={!provider.configured || busy === provider.key} onClick={() => connect(provider)}>{busy === provider.key ? 'Opening…' : provider.connected ? 'Reconnect' : `Connect ${provider.name}`} <ExternalLink size={14} /></button>{provider.connected && <button className="ghost" type="button" disabled={busy === provider.key} onClick={() => disconnect(provider)}>Disconnect</button>}</div>
-            </> : <p className="muted" style={{ margin: 0, fontSize: 13 }}>This provider has not been configured yet.</p>}
+            </> : <p className="muted" style={{ margin: 0, fontSize: 13 }}>This integration is currently unavailable.</p>}
           </article>;
         })}
       </div>}

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CalendarDays, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, ExternalLink, Mail, Plus, RefreshCw, Video } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useLocation, useNavigate } from 'react-router-dom';
-import axiosClient from '../../../api/axiosClient';
+import axiosClient, { refreshSession } from '../../../api/axiosClient';
 import './PlatformMeetingsPage.css';
 
 const BASE = '/platform/meetings/zoom';
@@ -29,6 +29,27 @@ const ZOHO_DATA_CENTERS = [
 function responseData(response) { return response.data?.data ?? response.data; }
 function apiError(error) { return error.response?.data?.error?.message || error.message || 'Request failed.'; }
 function localDate(value) { return value ? new Date(value).toLocaleString() : '—'; }
+function fallbackProviderCallbackUrl(provider) {
+  const callback = { google: 'google-meet', zoho: 'zoho-meeting', outlook: 'outlook' }[provider];
+  if (!callback) return '';
+
+  let apiBase = import.meta.env.VITE_PUBLIC_API_URL;
+  if (!apiBase) {
+    const configuredApi = import.meta.env.VITE_API_URL;
+    if (!configuredApi) apiBase = 'http://localhost:5000';
+    else {
+      try {
+        const parsed = new URL(configuredApi, window.location.origin);
+        parsed.pathname = parsed.pathname.replace(/\/api\/?$/, '').replace(/\/$/, '');
+        apiBase = parsed.toString().replace(/\/$/, '');
+      } catch {
+        apiBase = 'http://localhost:5000';
+      }
+    }
+  }
+
+  return `${apiBase.replace(/\/$/, '')}/api/platform/meetings/providers/${callback}/callback`;
+}
 
 export default function PlatformMeetingsPage() {
   const [activeProvider, setActiveProvider] = useState('zoom');
@@ -40,6 +61,7 @@ export default function PlatformMeetingsPage() {
   const [productionClientId, setProductionClientId] = useState('');
   const [productionClientSecret, setProductionClientSecret] = useState('');
   const [providerConfig, setProviderConfig] = useState(null);
+  const [providerCallbackUrl, setProviderCallbackUrl] = useState('');
   const [providerPermissionIssues, setProviderPermissionIssues] = useState([]);
   const [providerClientId, setProviderClientId] = useState('');
   const [providerClientSecret, setProviderClientSecret] = useState('');
@@ -105,8 +127,13 @@ export default function PlatformMeetingsPage() {
   useEffect(() => { loadPage(); }, [loadPage]);
   useEffect(() => {
     if (activeProvider === 'zoom') { setProviderConfig(null); return; }
-    setProviderConfig(null); setProviderClientSecret('');
+    setProviderConfig(null); setProviderCallbackUrl(fallbackProviderCallbackUrl(activeProvider)); setProviderClientSecret('');
     let active = true;
+    axiosClient.get(`/platform/meetings/providers/${activeProvider}/callback-url`)
+      .then((response) => {
+        if (active) setProviderCallbackUrl(responseData(response)?.redirectUri || '');
+      })
+      .catch(() => {});
     Promise.all([
       axiosClient.get(`/platform/meetings/providers/${activeProvider}/status`),
       axiosClient.get(`/platform/meetings/providers/${activeProvider}/permission-issues`).catch(() => ({ data: { data: [] } })),
@@ -157,6 +184,7 @@ export default function PlatformMeetingsPage() {
   const saveProviderConfig = async (event) => {
     event.preventDefault(); setProviderSaving(true);
     try {
+      await refreshSession();
       const data = responseData(await axiosClient.put(`/platform/meetings/providers/${activeProvider}/config`, { clientId: providerClientId, clientSecret: providerClientSecret, ...(activeProvider === 'zoho' ? { accountsServer: providerAccountsServer } : {}) }));
       setProviderConfig(data); setProviderClientSecret(''); toast.success(`${provider.label} credentials saved securely.`);
     } catch (error) { toast.error(apiError(error)); }
@@ -164,7 +192,7 @@ export default function PlatformMeetingsPage() {
   };
 
   const copyProviderCallback = async () => {
-    try { await navigator.clipboard.writeText(providerConfig?.redirectUri || ''); toast.success(`${provider.label} callback URL copied.`); }
+    try { await navigator.clipboard.writeText(providerCallbackUrl || providerConfig?.redirectUri || fallbackProviderCallbackUrl(activeProvider)); toast.success(`${provider.label} callback URL copied.`); }
     catch { toast.error('Could not copy the callback URL. Select and copy it manually.'); }
   };
 
@@ -294,7 +322,7 @@ export default function PlatformMeetingsPage() {
 
             <section className="zoom-callback-card card">
               <div><span className="eyebrow">OAUTH CALLBACK</span><h2>Register redirect URL</h2><p>Copy this exact URL into your {provider.label} OAuth app’s authorized redirect URLs.</p></div>
-              <div className="zoom-callback-value"><code>{providerConfig?.redirectUri || 'Loading callback URL…'}</code><button type="button" aria-label={`Copy ${provider.label} callback URL`} onClick={copyProviderCallback} disabled={!providerConfig?.redirectUri}><Copy size={16} /> Copy</button></div>
+              <div className="zoom-callback-value"><code>{providerCallbackUrl || providerConfig?.redirectUri || fallbackProviderCallbackUrl(activeProvider)}</code><button type="button" aria-label={`Copy ${provider.label} callback URL`} onClick={copyProviderCallback}><Copy size={16} /> Copy</button></div>
             </section>
           </div>
 
@@ -309,6 +337,7 @@ export default function PlatformMeetingsPage() {
               <li><span>Each client admin opens Workspace Settings → Integrations, connects their account, then schedules meetings from Meetings.</span></li>
             </ol>
             {activeProvider === 'google' && <p className="zoom-guide-note">If Google shows <b>403 access_denied</b> while the app is in Testing, add each connecting Google account under Google Auth Platform → Audience → Test users. Testing apps only allow listed accounts.</p>}
+            {activeProvider === 'outlook' && <p className="zoom-guide-note"><b>Microsoft account type:</b> For Outlook.com, Hotmail, or Live accounts, open your Entra App Registration → <b>Authentication</b> and set Supported account types to <b>Accounts in any organizational directory and personal Microsoft accounts</b>. Keep the Client ID from that same registration here. This app uses Microsoft’s <code>/common</code> endpoint. The integration checks each connected calendar for its available online meeting provider. Teams links require a work or school account with Teams enabled; personal calendars must expose an online provider in Microsoft Graph.</p>}
             <p className="zoom-guide-note">Client OAuth tokens and app secrets are stored encrypted. The connected workspace account owns the events and meeting links.</p>
             {activeProvider === 'zoho' && <p className="zoom-guide-note"><b>Zoho connection setup:</b> For a single data center, set <code>ZOHO_ACCOUNTS_URL</code> to the region where this Client ID was created (for example, <code>https://accounts.zoho.in</code> for India), and use that region’s Client ID and Secret. For users in multiple regions, enable Multi-DC in Zoho API Console and use shared OAuth credentials across those regions. The callback uses Zoho’s returned accounts server when exchanging and refreshing tokens.</p>}
           </aside>

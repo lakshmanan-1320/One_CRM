@@ -46,8 +46,18 @@ router.get('/:provider/callback', async (req, res) => {
         if (rows[0]?.domain) target.hostname = rows[0].domain;
       } catch { /* Use the configured frontend host when tenant domain lookup fails. */ }
     }
-    target.searchParams.set(provider || 'meeting_provider', 'error'); target.searchParams.set('message', error.message || 'Unable to connect meeting provider.');
+    target.searchParams.set(provider || 'meeting_provider', 'error'); target.searchParams.set('message', tenantId ? 'This account could not be connected. Please try again later.' : (error.message || 'Unable to connect meeting provider.'));
     return res.redirect(target.toString());
+  }
+});
+
+// The redirect URI is non-secret setup information. Expose it independently
+// from authenticated provider status so the setup page can always display it.
+router.get('/:provider/callback-url', (req, res) => {
+  try {
+    return res.json({ success: true, data: { redirectUri: providers.callbackUri(req.params.provider) } });
+  } catch (error) {
+    return sendError(res, error);
   }
 });
 

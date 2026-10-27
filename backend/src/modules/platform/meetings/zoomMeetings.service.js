@@ -336,17 +336,15 @@ async function getTenantStatus(tenantId) {
   const mode = getOAuthMode();
   const [config, connection] = await Promise.all([
     getConfig(),
-    masterDb.query(`SELECT zoom_email, zoom_user_id, connected_at, scopes FROM tenant_zoom_connections
+    masterDb.query(`SELECT zoom_email, zoom_user_id, connected_at FROM tenant_zoom_connections
       WHERE tenant_id = $1 AND oauth_mode = $2`, [tenantId, mode]),
   ]);
   const credentials = getModeCredentials(config, mode);
   return {
     configured: Boolean(credentials.clientId && (mode === 'public_pkce' || credentials.clientSecretEncrypted)),
-    oauthMode: mode,
     connected: connection.rowCount > 0,
     zoomEmail: connection.rows[0]?.zoom_email || null,
     zoomUserId: connection.rows[0]?.zoom_user_id || null,
-    scopes: connection.rows[0]?.scopes || [],
     connectedAt: connection.rows[0]?.connected_at || null,
   };
 }

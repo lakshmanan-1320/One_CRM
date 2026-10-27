@@ -43,6 +43,8 @@ import ClientTicketsPage from '../pages/support/ClientTicketsPage';
 import CreateTicketPage from '../pages/support/CreateTicketPage';
 import TenantIntegrationsPage from '../pages/TenantIntegrationsPage';
 import TenantMeetingsPage from '../pages/TenantMeetingsPage';
+import MailInboxPage from '../pages/MailInboxPage';
+import WhatsAppPage from '../pages/WhatsAppPage';
 
 function RootRedirect() {
   return <Navigate to="/dashboard" replace />;
@@ -98,6 +100,7 @@ export function AppRoutes() {
           {/* Platform — Communication */}
           <Route path="/platform/meetings" element={<PlatformMeetingsPage />} />
           <Route path="/platform/mail" element={<PlatformMailPage />} />
+          <Route path="/platform/whatsapp" element={<WhatsAppPage panel="platform" />} />
 
           {/* Platform — Organization Hierarchy */}
           {/* Sibling paths so each page is gated by its own permission in ProtectedRoute. */}
@@ -160,6 +163,8 @@ export function AppRoutes() {
           <Route path="/module/profile" element={<MyProfilePage />} />
           <Route path="/module/settings/integrations" element={<TenantIntegrationsPage />} />
           <Route path="/module/meetings" element={<TenantMeetingsPage />} />
+          <Route path="/module/mail-inbox" element={<MailInboxPage />} />
+          <Route path="/module/whatsapp" element={<WhatsAppPage panel="workspace" />} />
           {/* Client Panel ï¿½ User Management */}
           <Route path="/module/users/add" element={<AddTenantUserPage />} />
           <Route path="/module/users/roles" element={<RolesPage />} />

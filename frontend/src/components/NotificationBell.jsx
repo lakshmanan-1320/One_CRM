@@ -90,8 +90,6 @@ export function NotificationBell({ isPlatform = false }) {
   useEffect(() => {
     if (token) {
       connectRealtime(token);
-      fetchUnreadCount();
-      fetchNotifications(activeFilter === 'unread');
     }
     return () => {
       disconnectRealtime();

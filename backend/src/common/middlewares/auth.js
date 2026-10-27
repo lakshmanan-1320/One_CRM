@@ -45,9 +45,13 @@ async function auth(req, res, next) {
     try {
       payload = verifyAccess(token);
     } catch (e) {
+      const expired = e.name === 'TokenExpiredError';
       return res.status(401).json({
         success: false,
-        error: { code: 'INVALID_TOKEN', message: 'Invalid or expired token' },
+        error: {
+          code: expired ? 'TOKEN_EXPIRED' : 'INVALID_TOKEN',
+          message: expired ? 'Access token expired' : 'Access token signature is invalid',
+        },
       });
     }
 
@@ -217,9 +221,9 @@ async function auth(req, res, next) {
     });
   } catch (e) {
     console.error('[auth middleware] Unexpected error:', e.message);
-    return res.status(401).json({
+    return res.status(500).json({
       success: false,
-      error: { code: 'INVALID_TOKEN', message: 'Invalid or expired token' },
+      error: { code: 'AUTH_CHECK_FAILED', message: 'Authentication could not be verified. Check the backend log.' },
     });
   }
 }

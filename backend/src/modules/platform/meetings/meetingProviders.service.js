@@ -11,6 +11,16 @@ const PROVIDER_CODES = { google_meet: 'comm_meeting_google_meet', zoho_meeting: 
 const PROVIDER_BY_CODE = Object.fromEntries(Object.entries(PROVIDER_CODES).map(([key, value]) => [value, key]));
 let permissionIssueSchemaReady;
 
+function isAdminManagedIntegrationIssue(code, message = '') {
+  const normalized = String(code || '').toUpperCase();
+  if (isWorkspaceReconnectIssue(normalized)) return false;
+  return ['ZOHO_OAUTH_CLIENT_ERROR', 'ZOHO_PROVIDER_ERROR', 'ZOHO_TOKEN_RESPONSE_INVALID', 'PROVIDER_PERMISSION_UPDATE_REQUIRED']
+    .includes(normalized) || /invalid_client|invalid_scope|client.?secret|client.?id|redirect.?uri|oauth app|scope.{0,20}(missing|required|denied)/i.test(String(message || ''));
+}
+function isWorkspaceReconnectIssue(code) {
+  return ['ZOHO_INVALID_OAUTH_TOKEN', 'ZOHO_TOKEN_REFRESH_INVALID'].includes(String(code || '').toUpperCase());
+}
+
 async function ensurePermissionIssueSchema() {
   if (!permissionIssueSchemaReady) {
     permissionIssueSchemaReady = (async () => {
@@ -81,8 +91,16 @@ function zohoAccountsServerFromMeetingDomain(meetingDomain) {
 }
 function tokenLifetimeSeconds(provider, token) {
   if (provider === 'zoho_meeting') {
-    const seconds = Number(token.expires_in_sec || (Number(token.expires_in) ? Number(token.expires_in) / 1000 : 3600));
-    return Math.max(60, seconds - 60);
+    const expiresInSeconds = Number(token.expires_in_sec);
+    const expiresIn = Number(token.expires_in);
+    // Zoho products differ: Meeting may return expires_in_sec, while other
+    // Accounts responses return expires_in in either seconds or milliseconds.
+    const seconds = expiresInSeconds > 0
+      ? expiresInSeconds
+      : expiresIn > 0
+        ? (expiresIn >= 100_000 ? expiresIn / 1000 : expiresIn)
+        : 3600;
+    return Math.max(30, Math.floor(seconds - Math.min(60, seconds * 0.1)));
   }
   return Math.max(60, Number(token.expires_in || 3600) - 60);
 }
@@ -103,8 +121,18 @@ function decrypt(value) {
   const decipher = crypto.createDecipheriv('aes-256-gcm', encryptionKey(), Buffer.from(iv, 'base64')); decipher.setAuthTag(Buffer.from(tag, 'base64'));
   return Buffer.concat([decipher.update(Buffer.from(data, 'base64')), decipher.final()]).toString('utf8');
 }
-function callbackUri(provider) {
-  const base = (process.env.PUBLIC_API_URL || `http://localhost:${process.env.PORT || 5000}`).replace(/\/$/, '');
+function callbackUri(value) {
+  const provider = normalizeProvider(value);
+  let base = (process.env.PUBLIC_API_URL || `http://localhost:${process.env.PORT || 5000}`).replace(/\/$/, '');
+  if (provider === 'microsoft_teams') {
+    try {
+      const url = new URL(base);
+      if (url.protocol === 'http:' && ['127.0.0.1', '::1', '[::1]'].includes(url.hostname)) {
+        url.hostname = 'localhost';
+        base = url.origin;
+      }
+    } catch { /* Preserve the configured URL so invalid settings remain visible. */ }
+  }
   return `${base}/api/platform/meetings/providers/${PROVIDERS[provider].callback}/callback`;
 }
 function clientConfig(provider, row) {
@@ -116,7 +144,7 @@ async function readResponse(response, provider) {
   const zohoError = typeof body.error === 'string' ? body.error : body.error?.code || body.code;
   const zohoErrorMessage = typeof body.error === 'object' ? body.error?.message : body.error_description || body.message;
   if (provider === 'zoho_meeting' && (Number(zohoError) === 2000 || /invalid[_\s]+oauth[_\s]+token/i.test(JSON.stringify(body)))) {
-    const error = new Error('Zoho Meeting could not connect. Contact your Super Admin.');
+    const error = new Error('Zoho Meeting authorization is no longer valid. Reconnect Zoho Meeting in Workspace Settings → Integrations.');
     error.adminMessage = 'Zoho Meeting returned code 2000 (invalid OAuth token). Check that the workspace Accounts server, token exchange server, and Meeting API data center match. Then verify Meeting scopes and reconnect.';
     error.status = 401; error.code = 'ZOHO_INVALID_OAUTH_TOKEN';
     throw error;
@@ -248,11 +276,17 @@ async function finishAuthorization({ provider: value, state, code, oauthError, a
   if (!rows.length) { const error = new Error('OAuth state is invalid or expired. Start Connect again.'); error.status = 400; throw error; }
   if (oauthError) return { tenantId: rows[0].tenant_id, returnOrigin: rows[0].return_origin, error: 'Provider authorization was cancelled or denied.' };
   if (!code) { const error = new Error('Provider did not return an authorization code.'); error.status = 400; throw error; }
+  const providerApp = provider === 'zoho_meeting' ? clientConfig(provider, await getApp(provider)) : null;
+  const configuredZohoAccountsServer = provider === 'zoho_meeting'
+    ? zohoAccountsServer(accountsServer || providerApp.accountsServer) : null;
   const token = await exchangeCode(provider, code, accountsServer); const accessToken = token.access_token;
   let profile = {}; let apiDomain = null;
   if (provider === 'google_meet') profile = await readResponse(await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: `Bearer ${accessToken}` } }), provider);
   if (provider === 'zoho_meeting') {
-    const resolvedAccountsServer = accountsServer ? zohoAccountsServer(accountsServer) : null;
+    // Zoho's token api_domain may be a generic Zoho API host. Prefer the
+    // Accounts data center used for authorization so Meeting requests stay in
+    // the same region as the OAuth grant.
+    const resolvedAccountsServer = configuredZohoAccountsServer;
     apiDomain = (resolvedAccountsServer ? zohoMeetingDomainFromAccountsServer(resolvedAccountsServer) : null) || zohoMeetingDomain(token.api_domain);
     let user;
     try {
@@ -271,7 +305,7 @@ async function finishAuthorization({ provider: value, state, code, oauthError, a
   if (!refreshToken) { const error = new Error(`${PROVIDERS[provider].name} did not return a refresh token. Reconnect and approve offline access.`); error.status = 502; throw error; }
   const tenantId = rows[0].tenant_id;
   const resolvedAccountsServer = provider === 'zoho_meeting'
-    ? (accountsServer ? zohoAccountsServer(accountsServer) : zohoAccountsServerFromMeetingDomain(apiDomain)) : null;
+    ? (configuredZohoAccountsServer || zohoAccountsServerFromMeetingDomain(apiDomain)) : null;
   if (provider === 'zoho_meeting') await ensurePermissionIssueSchema();
   await masterDb.query(`INSERT INTO public.meeting_provider_connections(provider,tenant_id,account_id,account_email,api_domain,accounts_server,
     access_token_encrypted,refresh_token_encrypted,token_expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NOW()+($9::text||' seconds')::interval)
@@ -302,7 +336,7 @@ async function getConnection(providerValue, tenantId, forceRefresh = false) {
       throw error;
     }
     if (provider === 'zoho_meeting' && !refresh.access_token) {
-      const error = new Error('Zoho Meeting connection needs to be reconnected. Contact your Super Admin.');
+      const error = new Error('Zoho Meeting authorization has expired. Reconnect Zoho Meeting in Workspace Settings → Integrations.');
       error.adminMessage = 'Zoho token refresh returned no access token. Check whether the refresh token was revoked and whether its saved data center matches the OAuth client.';
       error.status = 401; error.code = 'ZOHO_TOKEN_REFRESH_INVALID';
       throw error;
@@ -346,21 +380,30 @@ async function getTenantStatus(value, tenantId) {
   const provider = normalizeProvider(value); const [app, connection] = await Promise.all([
     status(provider), masterDb.query('SELECT account_id,account_email,connected_at FROM public.meeting_provider_connections WHERE provider=$1 AND tenant_id=$2', [provider, tenantId]),
   ]);
-  return { ...app, connected: connection.rowCount > 0, accountId: connection.rows[0]?.account_id || null,
-    accountEmail: connection.rows[0]?.account_email || null, connectedAt: connection.rows[0]?.connected_at || null };
+  let connectionIssue = null;
+  if (provider === 'zoho_meeting') {
+    const issue = await masterDb.query(`SELECT issue_code, issue_message, updated_at
+      FROM public.meeting_provider_integration_issues WHERE provider=$1 AND tenant_id=$2`, [provider, tenantId]);
+    if (issue.rows[0] && isWorkspaceReconnectIssue(issue.rows[0].issue_code)) {
+      connectionIssue = { code: issue.rows[0].issue_code, message: 'Zoho Meeting needs to be reconnected. Use Reconnect to restore meeting sync.', occurredAt: issue.rows[0].updated_at };
+    }
+  }
+  return { configured: app.configured, connected: connection.rowCount > 0, accountId: connection.rows[0]?.account_id || null,
+    accountEmail: connection.rows[0]?.account_email || null, connectedAt: connection.rows[0]?.connected_at || null,
+    connectionIssue };
 }
 async function getPermissionIssues(value) {
   const provider = normalizeProvider(value);
   await ensurePermissionIssueSchema();
-  const { rows } = await masterDb.query(`SELECT tenant_id,account_email,permission_issue AS message,permission_issue_at AS occurred_at
+  const { rows } = await masterDb.query(`SELECT tenant_id,account_email,'PROVIDER_PERMISSION_UPDATE_REQUIRED' AS issue_code,permission_issue AS message,permission_issue_at AS occurred_at
       FROM public.meeting_provider_connections WHERE provider=$1 AND permission_issue IS NOT NULL
     UNION ALL
-    SELECT i.tenant_id,c.account_email,i.issue_message AS message,i.updated_at AS occurred_at
+    SELECT i.tenant_id,c.account_email,i.issue_code,i.issue_message AS message,i.updated_at AS occurred_at
       FROM public.meeting_provider_integration_issues i
       LEFT JOIN public.meeting_provider_connections c ON c.provider=i.provider AND c.tenant_id=i.tenant_id
       WHERE i.provider=$1
     ORDER BY occurred_at DESC`, [provider]);
-  return rows.map((row) => ({ tenantId: row.tenant_id, accountEmail: row.account_email,
+  return rows.filter((row) => isAdminManagedIntegrationIssue(row.issue_code,row.message)).map((row) => ({ tenantId: row.tenant_id, accountEmail: row.account_email,
     message: row.message, occurredAt: row.occurred_at }));
 }
 async function recordIntegrationIssue(providerValue, tenantId, error) {
@@ -433,7 +476,14 @@ async function createMeeting(value, tenantId, input) {
     const session = { topic: title, agenda: String(input.agenda || ''), presenter, startTime, duration: duration * 60_000, timezone: input.timezone || 'Asia/Kolkata', ...(input.attendeeEmail ? { participants: [{ email: input.attendeeEmail }] } : {}) };
     raw = await zohoMeetingRequest(tenantId, { row, accessToken }, `${row.api_domain || definition.api}/api/v2/${encodeURIComponent(zsoid)}/sessions.json`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session }) }); raw = raw.session || raw;
   } else {
-    raw = await graphRequest(provider, accessToken, `${definition.api}/me/events`, { method: 'POST', headers: { Prefer: 'outlook.timezone="UTC"' }, body: JSON.stringify({ subject: title, body: { contentType: 'text', content: String(input.agenda || '') }, start: { dateTime: start.toISOString().replace('Z', ''), timeZone: 'UTC' }, end: { dateTime: end.toISOString().replace('Z', ''), timeZone: 'UTC' }, isOnlineMeeting: true, onlineMeetingProvider: 'teamsForBusiness', ...(input.attendeeEmail ? { attendees: [{ emailAddress: { address: input.attendeeEmail }, type: 'required' }] } : {}) }) });
+    const calendar = await graphRequest(provider, accessToken, `${definition.api}/me/calendar?$select=allowedOnlineMeetingProviders`);
+    const providers = new Set(calendar.allowedOnlineMeetingProviders || []);
+    const onlineMeetingProvider = ['teamsForBusiness', 'skypeForConsumer'].find((item) => providers.has(item));
+    if (!onlineMeetingProvider) {
+      const error = new Error('This Outlook account can connect, but its calendar has no online meeting provider enabled. Use a Microsoft 365 work or school account with Teams enabled, or connect Zoom, Google Meet, or Zoho Meeting.');
+      error.status = 409; error.code = 'OUTLOOK_ONLINE_MEETINGS_UNAVAILABLE'; throw error;
+    }
+    raw = await graphRequest(provider, accessToken, `${definition.api}/me/events`, { method: 'POST', headers: { Prefer: 'outlook.timezone="UTC"' }, body: JSON.stringify({ subject: title, body: { contentType: 'text', content: String(input.agenda || '') }, start: { dateTime: start.toISOString().replace('Z', ''), timeZone: 'UTC' }, end: { dateTime: end.toISOString().replace('Z', ''), timeZone: 'UTC' }, isOnlineMeeting: true, onlineMeetingProvider, ...(input.attendeeEmail ? { attendees: [{ emailAddress: { address: input.attendeeEmail }, type: 'required' }] } : {}) }) });
   }
   return normalizeMeeting(provider, raw);
 }

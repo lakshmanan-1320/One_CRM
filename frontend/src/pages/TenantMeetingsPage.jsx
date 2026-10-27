@@ -23,10 +23,11 @@ const emptyForm = () => ({ leadId: '', leadEmail: '', assignedTo: '', topic: '',
 const MEETINGS_PER_PAGE = 10;
 const todayKey = new Date().toLocaleDateString('en-CA');
 const emptyFilters = { search: '', assignedTo: '', date: '', status: '' };
+const MEETING_PROVIDER_KEYS = new Set(['zoom', 'google_meet', 'zoho_meeting', 'microsoft_teams']);
 
 export default function TenantMeetingsPage() {
   const [providers, setProviders] = useState([]);
-  const [activeProviderKey, setActiveProviderKey] = useState('zoom');
+  const [activeProviderKey, setActiveProviderKey] = useState('');
   const [meetings, setMeetings] = useState([]);
   const [leads, setLeads] = useState([]);
   const [users, setUsers] = useState([]);
@@ -41,8 +42,7 @@ export default function TenantMeetingsPage() {
   const [filters, setFilters] = useState(emptyFilters);
   const [filterDraft, setFilterDraft] = useState(emptyFilters);
   const [currentPage, setCurrentPage] = useState(1);
-  const zoom = providers.find((provider) => provider.key === 'zoom');
-  const activeProvider = providers.find((provider) => provider.key === activeProviderKey) || zoom;
+  const activeProvider = providers.find((provider) => provider.key === activeProviderKey) || providers[0];
   const selectedLead = leads.find((lead) => (lead.id || lead.lead_id) === form.leadId);
   const visibleLeads = useMemo(() => {
     const term = leadSearch.trim().toLowerCase();
@@ -81,10 +81,11 @@ export default function TenantMeetingsPage() {
     setLoading(true);
     try {
       const { data } = await axiosClient.get('/tenant/integrations');
-      const enabled = data?.data || [];
-      setProviders(enabled);
-      const connected = enabled.find((provider) => provider.key === activeProviderKey && provider.connected) || enabled.find((provider) => provider.connected);
-      if (connected) setActiveProviderKey(connected.key);
+      const connectedMeetingProviders = (data?.data || []).filter((provider) =>
+        MEETING_PROVIDER_KEYS.has(provider.key) && provider.connected === true);
+      setProviders(connectedMeetingProviders);
+      setActiveProviderKey((current) => connectedMeetingProviders.some((provider) => provider.key === current)
+        ? current : connectedMeetingProviders[0]?.key || '');
       const [leadResult, userResult] = await Promise.all([axiosClient.get('/crm/leads'), axiosClient.get('/users')]);
       setLeads(unwrap(leadResult) || []); setUsers(unwrap(userResult) || []);
     } catch (error) { toast.error(error.response?.data?.error?.message || 'Could not load meetings.'); }
@@ -145,7 +146,7 @@ export default function TenantMeetingsPage() {
   };
 
   if (loading) return <div className="card" style={{ padding: 24 }}>Loading meetings…</div>;
-  if (!providers.length) return <div className="card" style={{ padding: 24 }}><h2>No meeting providers enabled</h2><p className="muted">Contact your Super Admin to enable Meetings and a provider for this workspace.</p></div>;
+  if (!providers.length) return <div className="card" style={{ padding: 24 }}><h2>No meeting providers connected</h2><p className="muted">Connect a meeting provider in Workspace Settings → Integrations to see it here.</p><Link to="/module/settings/integrations">Open Integrations</Link></div>;
 
   return <section className="card" style={{ padding: 22, display: 'grid', gap: 18 }}>
     <header style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -153,8 +154,8 @@ export default function TenantMeetingsPage() {
       <div style={{ display: 'flex', gap: 8 }}><button className="ghost" type="button" onClick={load}><RefreshCw size={15} /> Refresh</button>{activeProvider?.connected && <button className="primary" type="button" onClick={openCreate}><Plus size={15} /> Create {activeProvider.name} meeting</button>}</div>
     </header>
     {providers.map((provider) => <div key={provider.code} onClick={() => { setActiveProviderKey(provider.key); setShowForm(false); setEditingId(null); }} style={{ padding: 12, borderRadius: 9, background: activeProviderKey === provider.key ? '#eef5ff' : '#f7f9fc', border: activeProviderKey === provider.key ? '1px solid #8bb5e8' : '1px solid transparent', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', cursor: 'pointer' }}>
-      <span><Video size={16} style={{ verticalAlign: '-3px', marginRight: 7 }} /><strong>{provider.name}</strong><span className="muted"> · {provider.connected ? `Connected${(provider.accountEmail || provider.zoomEmail) ? ` as ${provider.accountEmail || provider.zoomEmail}` : ''}` : 'Not connected'}</span></span>
-      {provider.connected ? <span style={{ color: '#087443' }}>Ready</span> : <Link to="/module/settings/integrations">Connect in Integrations</Link>}
+      <span><Video size={16} style={{ verticalAlign: '-3px', marginRight: 7 }} /><strong>{provider.name}</strong><span className="muted"> · {provider.connected ? `Connected${(provider.accountEmail || provider.zoomEmail) ? ` as ${provider.accountEmail || provider.zoomEmail}` : ''}${provider.connectionIssue ? ' · Needs attention' : ''}` : 'Not connected'}</span></span>
+      {provider.connectionIssue ? <Link to="/module/settings/integrations">Reconnect in Integrations</Link> : provider.connected ? <span style={{ color: '#087443' }}>Ready</span> : <Link to="/module/settings/integrations">Connect in Integrations</Link>}
     </div>)}
     {activeProvider?.connected && activeProvider.key === 'zoom' && <>
       <section className="meeting-metrics" aria-label="Meeting summary">

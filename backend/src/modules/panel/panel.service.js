@@ -169,6 +169,7 @@ const PLATFORM_NAVIGATION = [
     subItems: [
       { label: 'Meeting', path: '/platform/meetings' },
       { label: 'Mail', path: '/platform/mail' },
+      { label: 'WhatsApp', path: '/platform/whatsapp' },
     ],
   },
   {
