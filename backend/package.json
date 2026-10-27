@@ -17,6 +17,7 @@
     "test:sla": "node --test --test-concurrency=1 tests/sla-24x7.test.js",
     "test:shifts": "node --test --test-concurrency=1 tests/shift-distribution.test.js",
     "test:access": "node --test --test-concurrency=1 tests/ticket-access.test.js",
+    "test:company": "node --test --test-concurrency=1 tests/company-profile.test.js",
     "shifts:reset-standard": "node scripts/reset-shifts-standard.js"
   },
   "engines": {

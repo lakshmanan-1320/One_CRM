@@ -4,12 +4,13 @@ const { isSuperAdminActor, validateUserPlacement } = require('./roles/roleRules'
 const { withTransaction } = require('../../../config/db');
 const ApiError = require('../../common/errors/ApiError');
 const masterDb = require('../../infrastructure/masterDb');
+const brandingService = require('../tenant/branding.service');
 
 const { dropDatabase } = require('../tenant/tenantProvisioning.service');
 
-async function listClients(auth) {
-  const r = await platformRepository.findClients(auth);
-  return r.rows;
+async function listClients(auth, query = {}) {
+  const result = await platformRepository.findClients(auth, query);
+  return result;
 }
 
 async function getClient(auth, id) {
@@ -45,6 +46,20 @@ async function updateClient(auth, id, updateData) {
   );
 
   return updatedClient;
+}
+
+/** Super Admin: set or replace a client's company logo. */
+async function uploadClientLogo(auth, id, upload) {
+  const result = await brandingService.saveTenantLogo(id, upload);
+  await audit({ auth }, 'CLIENT_LOGO_UPDATED', 'CLIENT_MANAGEMENT', 'TENANT', id, { file_name: upload.file_name });
+  return result;
+}
+
+/** Super Admin: remove a client's company logo. */
+async function removeClientLogo(auth, id) {
+  const result = await brandingService.removeTenantLogo(id);
+  await audit({ auth }, 'CLIENT_LOGO_REMOVED', 'CLIENT_MANAGEMENT', 'TENANT', id, {});
+  return result;
 }
 
 async function updateClientStatus(auth, id, status) {
@@ -614,8 +629,8 @@ async function listUsers(auth) {
 //   const r = await platformRepository.findAuditLogs(auth);
 //   return r.rows;
 // }
-async function listAuditLogs(auth) {
-  const r = await platformRepository.findAuditLogs(auth);
+async function listAuditLogs(auth, query = {}) {
+  const r = await platformRepository.findAuditLogs(auth, query);
 
   const actionMap = {
     PLATFORM_USER_CREATED: {
@@ -654,7 +669,7 @@ async function listAuditLogs(auth) {
     },
   };
 
-  return r.rows.map((log) => {
+  const logs = (r.rows || []).map((log) => {
     const actionInfo = actionMap[log.action] || {
       message: log.action
         ? log.action
@@ -722,6 +737,16 @@ async function listAuditLogs(auth) {
       createdAt: log.created_at,
     };
   });
+
+  return {
+    logs,
+    pagination: {
+      page: r.page,
+      limit: r.limit,
+      total: r.total,
+      totalPages: r.totalPages,
+    },
+  };
 }
 
 /**
@@ -1072,6 +1097,8 @@ async function removeUserAccess(userId) {
   return { success: true };
 }
 module.exports = {
+  uploadClientLogo,
+  removeClientLogo,
   listClients,
   getClient,
   updateClient,

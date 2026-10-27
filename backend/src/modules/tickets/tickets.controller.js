@@ -366,6 +366,27 @@ async function markPlatformTicketRead(req, res, next) {
   }
 }
 
+/**
+ * [Platform] Get real-time duty roster across departments.
+ * GET /api/platform/tickets/duty-roster
+ */
+async function getLiveDutyRoster(req, res, next) {
+  try {
+    const roster = await ticketsService.getLiveDutyRoster(req.query);
+    const onDutyCount = roster.filter((r) => r.is_on_duty).length;
+    const offDutyCount = roster.filter((r) => !r.is_on_duty).length;
+    return res.json({
+      success: true,
+      data: roster,
+      total: roster.length,
+      onDutyCount,
+      offDutyCount,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   createClientTicket,
   listClientTickets,
@@ -386,5 +407,6 @@ module.exports = {
   markClientTicketRead,
   markPlatformTicketRead,
   triggerAutoCloseMaintenance,
+  getLiveDutyRoster,
 };
 

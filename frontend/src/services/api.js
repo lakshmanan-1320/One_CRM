@@ -52,9 +52,9 @@ axiosClient.createFieldVisit = (data) =>
   return res.data?.data ?? res.data;
 };
 
-axiosClient.getAuditLogs = async () => {
-  const response = await axiosClient.get('/platform/audit-logs');
-  return response.data?.data ?? response.data;
+axiosClient.getAuditLogs = async (params = {}) => {
+  const response = await axiosClient.get('/platform/audit-logs', { params });
+  return response.data;
 };
 axiosClient.getPlatformSettings = async () => {
   const response = await axiosClient.get('/platform/settings');

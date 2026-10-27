@@ -831,6 +831,36 @@ async function getRoleNavigation(auth) {
   }
 }
 
+/**
+ * Every client user (admin, manager, employee) sees Settings -> Company Profile;
+ * editing is decided by the API, not by the menu.
+ */
+const COMPANY_PROFILE_SUBMENU = Object.freeze({ key: 'company-profile', label: 'Company Profile', path: '/module/settings/company' });
+
+function withCompanyProfileMenu(navigation) {
+  const menus = (navigation || []).map((item) => ({ ...item, subItems: [...(item.subItems || [])] }));
+  let settings = menus.find((item) => item.key === 'settings');
+  if (!settings) {
+    settings = {
+      key: 'settings',
+      module: 'settings',
+      label: 'Settings',
+      path: COMPANY_PROFILE_SUBMENU.path,
+      icon: 'settings',
+      isAlwaysAllowed: true,
+      subItems: [],
+    };
+    menus.push(settings);
+  }
+  // Drop the old placeholder (/module/settings?tab=company-profile) and add the real page once.
+  settings.subItems = settings.subItems.filter((sub) => {
+    const label = typeof sub === 'string' ? sub : sub.label;
+    return String(label || '').toLowerCase() !== 'company profile';
+  });
+  settings.subItems.unshift({ ...COMPANY_PROFILE_SUBMENU });
+  return menus;
+}
+
 async function getMe(auth) {
   const navigation = await getRoleNavigation(auth);
 
@@ -977,7 +1007,7 @@ async function getMe(auth) {
       hierarchyLevel: auth.hierarchyLevel,
     },
 
-    navigation: filteredNavigation,
+    navigation: withCompanyProfileMenu(filteredNavigation),
     enabledFeatures: f.rows,
   };
 }

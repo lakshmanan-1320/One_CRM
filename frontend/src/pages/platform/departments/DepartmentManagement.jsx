@@ -26,6 +26,7 @@ import {
 import { toast } from 'react-toastify';
 import { useDepartmentStore } from '../../../features/departments/store/useDepartmentStore';
 import DepartmentMembersModal from './DepartmentMembersModal';
+import Pagination from '../../../components/ui/Pagination';
 
 const INITIAL_FORM = {
   department_name: '',
@@ -37,6 +38,8 @@ const INITIAL_FORM = {
 export default function DepartmentManagement() {
   const {
     departments,
+    pagination,
+    deptStats,
     isLoading,
     isSubmitting,
     togglingId,
@@ -52,15 +55,29 @@ export default function DepartmentManagement() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive'
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingDepartment, setEditingDepartment] = useState(null);
   const [formData, setFormData] = useState(INITIAL_FORM);
   const [formValidation, setFormValidation] = useState({});
   const [isAutoCode, setIsAutoCode] = useState(true);
 
+  // Reset to page 1 when search or status filter changes
   useEffect(() => {
-    fetchDepartments(true);
-  }, [fetchDepartments]);
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter]);
+
+  // Fetch departments with pagination and filters
+  useEffect(() => {
+    fetchDepartments({
+      page: currentPage,
+      limit: pageSize,
+      search: searchQuery,
+      status: statusFilter,
+      includeInactive: true,
+    });
+  }, [currentPage, pageSize, searchQuery, statusFilter, fetchDepartments]);
 
   // Derived filtered departments
   const filteredDepartments = useMemo(() => {
@@ -80,13 +97,16 @@ export default function DepartmentManagement() {
     });
   }, [departments, searchQuery, statusFilter]);
 
-  // Department counts
+  // Department counts from store or fallback
   const stats = useMemo(() => {
+    if (deptStats && (deptStats.total > 0 || deptStats.active > 0 || deptStats.inactive > 0)) {
+      return deptStats;
+    }
     const total = departments.length;
     const active = departments.filter((d) => d.is_active).length;
     const inactive = total - active;
     return { total, active, inactive };
-  }, [departments]);
+  }, [deptStats, departments]);
 
   // Modal open helpers
   const handleOpenCreate = () => {
@@ -485,7 +505,13 @@ export default function DepartmentManagement() {
           {/* Refresh Button */}
           <button
             type="button"
-            onClick={() => fetchDepartments(true)}
+            onClick={() => fetchDepartments({
+              page: currentPage,
+              limit: pageSize,
+              search: searchQuery,
+              status: statusFilter,
+              includeInactive: true,
+            })}
             disabled={isLoading}
             style={{
               display: 'inline-flex',
@@ -531,7 +557,7 @@ export default function DepartmentManagement() {
             <Loader2 size={32} className="animate-spin" style={{ margin: '0 auto 12px', color: '#2563eb' }} />
             <div style={{ fontSize: '15px', fontWeight: '600' }}>Loading platform departments...</div>
           </div>
-        ) : filteredDepartments.length === 0 ? (
+        ) : departments.length === 0 ? (
           <div style={{ padding: '60px 20px', textAlign: 'center', color: '#64748b' }}>
             <Building2 size={44} color="#cbd5e1" style={{ margin: '0 auto 14px' }} />
             <div style={{ fontSize: '16px', fontWeight: '700', color: '#0f172a', marginBottom: '6px' }}>
@@ -592,7 +618,7 @@ export default function DepartmentManagement() {
                 </tr>
               </thead>
               <tbody>
-                {filteredDepartments.map((dept) => {
+                {departments.map((dept) => {
                   const isToggling = togglingId === dept.department_id;
                   return (
                     <tr
@@ -821,6 +847,19 @@ export default function DepartmentManagement() {
                 })}
               </tbody>
             </table>
+
+            {/* Reusable Pagination */}
+            <Pagination
+              page={currentPage}
+              totalPages={pagination?.totalPages || 1}
+              totalItems={pagination?.total ?? departments.length}
+              limit={pageSize}
+              onPageChange={(page) => setCurrentPage(page)}
+              onLimitChange={(newLimit) => {
+                setPageSize(newLimit);
+                setCurrentPage(1);
+              }}
+            />
           </div>
         )}
       </div>

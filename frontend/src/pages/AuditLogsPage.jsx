@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import api from '../services/api';
+import Pagination from '../components/ui/Pagination';
 
 const formatDate = (value) => {
   if (!value) return '—';
@@ -202,9 +203,17 @@ const buildChanges = (log) => {
 export default function AuditLogsPage() {
   const [logs, setLogs] = useState([]);
   const [search, setSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedLog, setSelectedLog] = useState(null);
+
+  // Reset page to 1 when search query changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search]);
 
   useEffect(() => {
     let mounted = true;
@@ -214,10 +223,25 @@ export default function AuditLogsPage() {
         setLoading(true);
         setError('');
 
-        const result = await api.getAuditLogs();
+        const result = await api.getAuditLogs({
+          page: currentPage,
+          limit: pageSize,
+          search: search.trim(),
+        });
 
         if (mounted) {
-          setLogs(Array.isArray(result) ? result : []);
+          const list = Array.isArray(result) ? result : Array.isArray(result?.data) ? result.data : [];
+          setLogs(list);
+          if (result?.pagination) {
+            setPagination(result.pagination);
+          } else {
+            setPagination({
+              page: currentPage,
+              limit: pageSize,
+              total: list.length,
+              totalPages: 1,
+            });
+          }
         }
       } catch (err) {
         if (mounted) {
@@ -239,7 +263,7 @@ export default function AuditLogsPage() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [currentPage, pageSize, search]);
 
   const filteredLogs = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -311,7 +335,7 @@ export default function AuditLogsPage() {
           </div>
 
           <span className="text-sm text-gray-500">
-            {filteredLogs.length} records
+            {pagination.total ?? logs.length} records
           </span>
         </div>
 
@@ -336,7 +360,7 @@ export default function AuditLogsPage() {
         {/* Empty */}
         {!loading &&
           !error &&
-          filteredLogs.length === 0 && (
+          logs.length === 0 && (
             <div className="py-16 text-center">
               <p className="text-sm font-medium text-gray-700">
                 No audit logs found
@@ -351,7 +375,7 @@ export default function AuditLogsPage() {
         {/* Table */}
         {!loading &&
           !error &&
-          filteredLogs.length > 0 && (
+          logs.length > 0 && (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[950px] border-collapse text-left">
                 <thead>
@@ -387,7 +411,7 @@ export default function AuditLogsPage() {
                 </thead>
 
                 <tbody>
-                  {filteredLogs.map((log) => {
+                  {logs.map((log) => {
                     const target = getTarget(log);
 
                     return (
@@ -491,6 +515,19 @@ export default function AuditLogsPage() {
                   })}
                 </tbody>
               </table>
+
+              {/* Reusable Pagination */}
+              <Pagination
+                page={currentPage}
+                totalPages={pagination.totalPages || 1}
+                totalItems={pagination.total}
+                limit={pageSize}
+                onPageChange={(page) => setCurrentPage(page)}
+                onLimitChange={(newLimit) => {
+                  setPageSize(newLimit);
+                  setCurrentPage(1);
+                }}
+              />
             </div>
           )}
       </div>

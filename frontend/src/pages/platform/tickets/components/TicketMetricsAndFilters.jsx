@@ -34,6 +34,7 @@ export default function TicketMetricsAndFilters({
   setPriorityFilter,
   isSuperAdmin = true,
   canTriage = false, // managers classify Needs Review tickets into their own departments
+  onOpenDutyRoster,
 }) {
   return (
     <>
@@ -67,27 +68,56 @@ export default function TicketMetricsAndFilters({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onRefresh}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '10px 18px',
-            borderRadius: '10px',
-            background: '#ffffff',
-            color: '#334155',
-            fontSize: '14px',
-            fontWeight: '600',
-            border: '1px solid #cbd5e1',
-            cursor: 'pointer',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-          }}
-        >
-          <RefreshCw size={16} className={isLoading ? 'spin' : ''} />
-          <span>Refresh Queue</span>
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          {onOpenDutyRoster && (
+            <button
+              id="btn-live-duty-roster"
+              type="button"
+              onClick={onOpenDutyRoster}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '10px 18px',
+                borderRadius: '10px',
+                background: '#eff6ff',
+                color: '#1d4ed8',
+                fontSize: '14px',
+                fontWeight: '600',
+                border: '1px solid #bfdbfe',
+                cursor: 'pointer',
+                boxShadow: '0 1px 3px rgba(37,99,235,0.08)',
+                transition: 'all 0.15s ease',
+              }}
+              title="View live shifts, working hours, and duty roster of all agents"
+            >
+              <Clock size={16} color="#2563eb" />
+              <span>Live Duty Status</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onRefresh}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '10px 18px',
+              borderRadius: '10px',
+              background: '#ffffff',
+              color: '#334155',
+              fontSize: '14px',
+              fontWeight: '600',
+              border: '1px solid #cbd5e1',
+              cursor: 'pointer',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
+            }}
+          >
+            <RefreshCw size={16} className={isLoading ? 'spin' : ''} />
+            <span>Refresh Queue</span>
+          </button>
+        </div>
       </div>
 
       {/* Metric Cards */}

@@ -159,6 +159,37 @@ test('DB scenarios', async (t) => {
       await assert.rejects(assign(asAgent2, agent1), { code: 'ROLE_FORBIDDEN' }, 'agents cannot reassign');
     });
 
+    await t.test('assigning to an off-shift agent needs the admin override; then it is recorded and kept', async () => {
+      // A shift with no working days: agent1 is certainly off shift right now.
+      const neverShift = (await q(
+        `INSERT INTO platform_shifts (shift_name, shift_code, start_time, end_time, timezone, working_days)
+         VALUES ('QA Never', $1, '09:00', '10:00', 'Asia/Kolkata', '[]') RETURNING shift_id`,
+        [`qa-never-${process.pid}`]
+      ))[0].shift_id;
+      await q("INSERT INTO platform_user_shifts (platform_user_id, shift_id, effective_from) VALUES ($1, $2, '2020-01-01')", [agent1, neverShift]);
+      const ticket = await mkTicket({ departmentId: billing, assignedTo: agent2, subject: `QA-ACCESS-${process.pid} override` });
+
+      await assert.rejects(
+        tickets.manualAssignTicket(asMgrB, ticket, { platform_user_id: agent1 }),
+        { code: 'OFF_DUTY_MEMBER' },
+        'off shift without override is refused'
+      );
+      await tickets.manualAssignTicket(asMgrB, ticket, { platform_user_id: agent1, override_shift: true, override_reason: 'Called her, she is on it' });
+      const row = (await q('SELECT assigned_to, assignment_override FROM platform_tickets WHERE ticket_id = $1', [ticket]))[0];
+      assert.equal(row.assigned_to, agent1);
+      assert.equal(row.assignment_override, true, 'shift handover will leave it with her');
+      const act = (await q(
+        "SELECT details FROM platform_ticket_activities WHERE ticket_id = $1 AND activity_type = 'TICKET_REASSIGNED' ORDER BY created_at DESC LIMIT 1",
+        [ticket]
+      ))[0];
+      assert.equal(act.details.assignment_method, 'ADMIN_OVERRIDE');
+      assert.equal(act.details.override_reason, 'Called her, she is on it');
+
+      // Super Admin can override too; reassigning to an on-shift agent clears the mark.
+      await tickets.manualAssignTicket(asSuper, ticket, { platform_user_id: agent2 });
+      assert.equal((await q('SELECT assignment_override FROM platform_tickets WHERE ticket_id = $1', [ticket]))[0].assignment_override, false);
+    });
+
     await t.test('a manager resolves and closes a colleague\'s ticket; other departments cannot', async () => {
       await assert.rejects(
         tickets.updatePlatformTicketStatus(asMgrTech, billingTicket, { status: 'RESOLVED', resolution_notes: 'Fixed by QA access test' }),

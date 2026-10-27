@@ -11,6 +11,17 @@ import { departmentMemberService } from '../services/departmentMemberService';
 export const useDepartmentStore = create((set, get) => ({
   // ── Departments State ──────────────────────────────────────────────────────
   departments: [],
+  pagination: {
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 1,
+  },
+  deptStats: {
+    total: 0,
+    active: 0,
+    inactive: 0,
+  },
   isLoading: false,
   isSubmitting: false,
   togglingId: null,
@@ -34,13 +45,34 @@ export const useDepartmentStore = create((set, get) => ({
   // ── Department Actions ─────────────────────────────────────────────────────
 
   /**
-   * Fetches all departments (optionally including inactive).
+   * Fetches all departments (optionally with pagination, search, status, and including inactive).
    */
-  fetchDepartments: async (includeInactive = true) => {
+  fetchDepartments: async (options = true) => {
     set({ isLoading: true, error: null });
     try {
-      const data = await departmentService.getDepartments({ includeInactive });
-      set({ departments: Array.isArray(data) ? data : [], isLoading: false });
+      const params = typeof options === 'boolean'
+        ? { includeInactive: options }
+        : typeof options === 'object' && options !== null
+          ? options
+          : { includeInactive: true };
+
+      const res = await departmentService.getDepartments(params);
+      const deptList = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+      set({
+        departments: deptList,
+        pagination: res?.pagination || {
+          page: params.page || 1,
+          limit: params.limit || 10,
+          total: deptList.length,
+          totalPages: 1,
+        },
+        deptStats: res?.stats || {
+          total: deptList.length,
+          active: deptList.filter((d) => d.is_active).length,
+          inactive: deptList.filter((d) => !d.is_active).length,
+        },
+        isLoading: false,
+      });
     } catch (err) {
       const message =
         err.response?.data?.error?.message ||

@@ -4,7 +4,7 @@
  * Enterprise sidebar with a fallback navigation menu for Super Admin.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Building2,
   LayoutDashboard,
@@ -33,6 +33,9 @@ import {
   Clock,
   MessageCircle,
 } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
+import { useCompanyProfileStore } from '../features/company/store/useCompanyProfileStore';
+import { assetUrl, companyInitials } from '../utils/branding';
 
 const ICON_MAP = {
   clients: Building2,
@@ -95,6 +98,7 @@ const CLIENT_ADMIN_MENU = [
   {
     key: 'settings', module: 'settings', label: 'Settings', path: '/module/settings/master-data', icon: 'settings', isAlwaysAllowed: true,
     subItems: [
+      { label: 'Company Profile', path: '/module/settings/company' },
       { label: 'Master Data', path: '/module/settings/master-data' },
     ],
   },
@@ -326,6 +330,17 @@ export function Sidebar({
   const safeUser = user || {};
   const [expandedItems, setExpandedItems] = useState({});
 
+  // Client users see their company's logo + name (Company Profile); Super Admin keeps One CRM.
+  const { isTenant } = useAuth();
+  const companyProfile = useCompanyProfileStore((state) => state.profile);
+  const fetchCompanyProfile = useCompanyProfileStore((state) => state.fetchProfile);
+  const signedInKey = safeUser.user_id || safeUser.email || '';
+  useEffect(() => {
+    if (isTenant && signedInKey) fetchCompanyProfile({ force: true });
+  }, [isTenant, signedInKey, fetchCompanyProfile]);
+  const brand = isTenant && companyProfile ? companyProfile : null;
+  const brandLogo = brand ? assetUrl(brand.logo_url) : null;
+
   const userRole = String(
     safeUser.role?.role_code ||
       safeUser.role_code ||
@@ -388,10 +403,11 @@ export function Sidebar({
         const settings = {
           ...suppliedSettings,
           subItems: [
-            ...(suppliedSettings.subItems || []).filter((item) =>
-              item.path !== '/module/settings/master-data' && String(item.label || '').toLowerCase() !== 'master data'
-            ),
-            CLIENT_ADMIN_MENU[3].subItems[0],
+            ...(suppliedSettings.subItems || []).filter((item) => {
+              const label = String((typeof item === 'string' ? item : item.label) || '').toLowerCase();
+              return !CLIENT_ADMIN_MENU[3].subItems.some((required) => required.path === item.path || required.label.toLowerCase() === label);
+            }),
+            ...CLIENT_ADMIN_MENU[3].subItems,
           ],
         };
         return [
@@ -461,14 +477,24 @@ export function Sidebar({
     <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
       {/* Brand Header */}
       <div className="side-brand">
-        <span className="logo">
-          <Sparkles size={20} color="#ffffff" />
-        </span>
+        {brand ? (
+          <span className="logo" style={brandLogo ? { background: '#ffffff', overflow: 'hidden', padding: 0 } : undefined}>
+            {brandLogo
+              ? <img src={brandLogo} alt={`${brand.company_name} logo`} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+              : <b style={{ color: '#ffffff', fontSize: 14 }}>{companyInitials(brand.company_name)}</b>}
+          </span>
+        ) : (
+          <span className="logo">
+            <Sparkles size={20} color="#ffffff" />
+          </span>
+        )}
 
         {!collapsed && (
-          <div>
-            <b>One CRM</b>
-            <small>Enterprise Workspace</small>
+          <div style={{ minWidth: 0 }}>
+            <b style={brand ? { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : undefined} title={brand?.company_name}>
+              {brand ? brand.company_name : 'One CRM'}
+            </b>
+            <small>{brand ? 'Client Workspace' : 'Enterprise Workspace'}</small>
           </div>
         )}
       </div>

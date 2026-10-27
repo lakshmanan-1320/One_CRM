@@ -73,6 +73,8 @@ const manualAssignTicketSchema = z.object({
     .string({ required_error: 'Assignee platform user ID is required.' })
     .uuid('Valid platform user ID is required.'),
   override_capacity: z.boolean().optional().default(false),
+  // Admin override: required to assign a ticket to someone who is off shift
+  override_shift: z.boolean().optional().default(false),
   override_reason: z.string().trim().max(500).optional(),
 });
 

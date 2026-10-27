@@ -14,6 +14,9 @@ import { CompanyInformationForm } from '../components/CompanyInformationForm';
 import { ClientAdminForm } from '../components/ClientAdminForm';
 import { CreateClientSummary } from '../components/CreateClientSummary';
 import { FormError } from '../../../components/form/FormError';
+import { toast } from 'react-toastify';
+import { LogoPicker } from '../components/LogoPicker';
+import { readLogoFile } from '../../../utils/branding';
 
 const INITIAL_FORM = {
   company_name: '',
@@ -43,6 +46,8 @@ export function CreateClientPage() {
   // Local form state — strictly isolated from global state
   const [formData, setFormData] = useState(INITIAL_FORM);
   const [validationErrors, setValidationErrors] = useState({});
+  // Optional logo: uploaded right after the client is created (needs its tenant_id).
+  const [logoFile, setLogoFile] = useState(null);
 
   // Zustand client store (manages API operation & contract response only)
   const isCreating = useClientStore((state) => state.isCreating);
@@ -52,6 +57,7 @@ export function CreateClientPage() {
   const createClientAction = useClientStore((state) => state.createClient);
   const resetCreateState = useClientStore((state) => state.resetCreateState);
   const clearErrors = useClientStore((state) => state.clearErrors);
+  const uploadClientLogo = useClientStore((state) => state.uploadClientLogo);
 
   // Clear any existing creation states when entering the page fresh
   useEffect(() => {
@@ -216,6 +222,11 @@ export function CreateClientPage() {
 
     const result = await createClientAction(payload);
     if (result.success) {
+      if (logoFile && result.data?.tenant_id) {
+        const logo = await uploadClientLogo(result.data.tenant_id, await readLogoFile(logoFile));
+        if (!logo.success) toast.warning(`Client created, but the logo was not saved: ${logo.error} You can add it from All Clients > Edit.`);
+      }
+      setLogoFile(null);
       // Clear sensitive password from memory immediately
       setFormData(INITIAL_FORM);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -233,6 +244,7 @@ export function CreateClientPage() {
     resetCreateState();
     setFormData(INITIAL_FORM);
     setValidationErrors({});
+    setLogoFile(null);
   };
 
   return (
@@ -305,6 +317,29 @@ export function CreateClientPage() {
             onChange={handleFieldChange}
             disabled={isCreating}
           />
+
+          {/* Company logo (optional) */}
+          <section
+            style={{
+              background: '#ffffff',
+              border: '1px solid #e2e8f0',
+              borderRadius: '16px',
+              padding: '24px 28px',
+              marginBottom: '24px',
+            }}
+          >
+            <h2 style={{ margin: '0 0 4px', fontSize: '16px', fontWeight: '800', color: '#0f172a' }}>Company Logo</h2>
+            <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#64748b' }}>
+              Shown in the client's workspace. The Client Admin can change it later.
+            </p>
+            <LogoPicker
+              file={logoFile}
+              companyName={formData.company_name}
+              onPick={setLogoFile}
+              onRemove={() => setLogoFile(null)}
+              disabled={isCreating}
+            />
+          </section>
 
           {/* Section 2: Initial Client Admin */}
           <ClientAdminForm

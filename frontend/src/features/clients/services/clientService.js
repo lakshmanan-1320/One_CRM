@@ -28,9 +28,9 @@ export async function createClient(payload) {
  *
  * @returns {Promise<Array>} List of client tenant records.
  */
-export async function getClients() {
-  const response = await axiosClient.get(ENDPOINTS.PLATFORM.CLIENTS);
-  return response.data?.data || response.data;
+export async function getClients(params = {}) {
+  const response = await axiosClient.get(ENDPOINTS.PLATFORM.CLIENTS, { params });
+  return response.data;
 }
 
 /**
@@ -107,7 +107,24 @@ export async function deleteClient(id) {
   return response.data?.data || response.data;
 }
 
+/**
+ * Sets or replaces a client's company logo (PNG/JPG/WebP/SVG, max 1 MB).
+ * @param {string} id - tenant UUID
+ * @param {{ file_name, file_type, file_content_base64 }} logo
+ */
+export async function uploadClientLogo(id, logo) {
+  const response = await axiosClient.put(ENDPOINTS.PLATFORM.CLIENT_LOGO(id), logo);
+  return response.data?.data || response.data;
+}
+
+export async function removeClientLogo(id) {
+  const response = await axiosClient.delete(ENDPOINTS.PLATFORM.CLIENT_LOGO(id));
+  return response.data?.data || response.data;
+}
+
 export const clientService = {
+  uploadClientLogo,
+  removeClientLogo,
   createClient,
   getClients,
   getClientById,

@@ -13,6 +13,8 @@ import TasksPage from '../pages/TasksPage';
 import CallsPage from '../pages/CallsPage';
 import NotesPage from '../pages/NotesPage';
 import MasterDataPage from '../pages/MasterDataPage';
+import CompanyProfilePage from '../features/company/pages/CompanyProfilePage';
+import MyProfilePage from '../features/account/pages/MyProfilePage';
 import AddTenantUserPage from '../pages/users/AddTenantUserPage';
 import RolesPage from '../pages/users/RolesPage';
 import NotFoundPage from '../pages/NotFoundPage';
@@ -154,6 +156,8 @@ export function AppRoutes() {
           <Route path="/module/calls" element={<CallsPage />} />
           <Route path="/module/notes" element={<NotesPage />} />
           <Route path="/module/settings/master-data" element={<MasterDataPage />} />
+          <Route path="/module/settings/company" element={<CompanyProfilePage />} />
+          <Route path="/module/profile" element={<MyProfilePage />} />
           <Route path="/module/settings/integrations" element={<TenantIntegrationsPage />} />
           <Route path="/module/meetings" element={<TenantMeetingsPage />} />
           {/* Client Panel ï¿½ User Management */}

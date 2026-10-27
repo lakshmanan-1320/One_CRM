@@ -6,8 +6,75 @@
 
 const masterDb = require('../../../infrastructure/masterDb');
 
-async function findAllDepartments(includeInactive = false) {
-  let query = `
+async function findAllDepartments(options = false) {
+  let includeInactive = false;
+  let page = null;
+  let limit = null;
+  let search = null;
+  let status = null;
+
+  if (typeof options === 'boolean') {
+    includeInactive = options;
+  } else if (typeof options === 'object' && options !== null) {
+    includeInactive = options.includeInactive === true || options.includeInactive === 'true';
+    page = options.page !== undefined ? parseInt(options.page, 10) : null;
+    limit = options.limit !== undefined ? parseInt(options.limit, 10) : null;
+    search = options.search ? options.search.trim() : null;
+    status = options.status ? options.status.toLowerCase() : null;
+  }
+
+  const params = [];
+  const conditions = [];
+
+  if (status === 'active') {
+    conditions.push(`d.is_active = true`);
+  } else if (status === 'inactive') {
+    conditions.push(`d.is_active = false`);
+  } else if (!includeInactive) {
+    conditions.push(`d.is_active = true`);
+  }
+
+  if (search) {
+    params.push(`%${search}%`);
+    const idx = params.length;
+    conditions.push(`(
+      d.department_name ILIKE $${idx} OR
+      d.department_code ILIKE $${idx} OR
+      COALESCE(d.description, '') ILIKE $${idx}
+    )`);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  // Overall counts matching filter
+  const countSql = `
+    SELECT
+      COUNT(*)::int AS total_count,
+      COUNT(*) FILTER (WHERE d.is_active = true)::int AS active_count,
+      COUNT(*) FILTER (WHERE d.is_active = false)::int AS inactive_count
+    FROM platform_departments d
+    ${whereClause}
+  `;
+  const countRes = await masterDb.query(countSql, params);
+  const stats = countRes.rows[0] || { total_count: 0, active_count: 0, inactive_count: 0 };
+  const total = stats.total_count;
+
+  // Pagination
+  const isPaginated = page !== null || limit !== null;
+  const safePage = Math.max(1, page || 1);
+  const safeLimit = Math.max(1, limit || 10);
+  const offset = (safePage - 1) * safeLimit;
+
+  let paginationClause = '';
+  const dataParams = [...params];
+  if (isPaginated) {
+    dataParams.push(safeLimit);
+    paginationClause += ` LIMIT $${dataParams.length}`;
+    dataParams.push(offset);
+    paginationClause += ` OFFSET $${dataParams.length}`;
+  }
+
+  const query = `
     SELECT
       d.department_id,
       d.department_name,
@@ -26,18 +93,26 @@ async function findAllDepartments(includeInactive = false) {
     FROM platform_departments d
     LEFT JOIN platform_department_members m ON m.department_id = d.department_id
     LEFT JOIN platform_business_hours bh ON bh.business_hours_id = d.business_hours_id
-  `;
-
-  if (!includeInactive) {
-    query += ` WHERE d.is_active = true `;
-  }
-
-  query += `
+    ${whereClause}
     GROUP BY d.department_id, bh.business_hours_id
     ORDER BY d.department_name ASC
+    ${paginationClause}
   `;
 
-  return masterDb.query(query);
+  const dataRes = await masterDb.query(query, dataParams);
+  return {
+    rows: dataRes.rows,
+    total,
+    page: isPaginated ? safePage : 1,
+    limit: isPaginated ? safeLimit : total,
+    totalPages: isPaginated ? (Math.ceil(total / safeLimit) || 1) : 1,
+    stats: {
+      total: stats.total_count,
+      active: stats.active_count,
+      inactive: stats.inactive_count,
+    },
+    rowCount: dataRes.rowCount,
+  };
 }
 
 async function findDepartmentById(departmentId) {

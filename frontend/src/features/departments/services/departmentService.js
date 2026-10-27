@@ -14,8 +14,9 @@ import { ENDPOINTS } from '../../../api/endpoints';
  * @returns {Promise<Array>} List of department records
  */
 export async function getDepartments(params = { includeInactive: true }) {
-  const response = await axiosClient.get(ENDPOINTS.PLATFORM.DEPARTMENTS, { params });
-  return response.data?.data || response.data;
+  const queryParams = typeof params === 'boolean' ? { includeInactive: params } : params;
+  const response = await axiosClient.get(ENDPOINTS.PLATFORM.DEPARTMENTS, { params: queryParams });
+  return response.data;
 }
 
 /**
