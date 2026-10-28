@@ -3,6 +3,7 @@ import { CheckCircle2, ExternalLink, PlugZap, Video, RefreshCw, Mail } from 'luc
 import { useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
+import SmsIntegrationCard from '../features/sms/components/SmsIntegrationCard';
 
 const PROVIDER_ICONS = { zoom: Video, google_meet: Video, zoho_meeting: Video, microsoft_teams: Video, gmail: Mail, zoho_mail: Mail, outlook_mail: Mail };
 const PROVIDER_NAMES = { zoom: 'Zoom', google_meet: 'Google Meet', zoho_meeting: 'Zoho Meeting', microsoft_teams: 'Outlook / Microsoft Teams', gmail:'Gmail', zoho_mail:'Zoho Mail', outlook_mail:'Outlook Mail' };
@@ -52,10 +53,11 @@ export default function TenantIntegrationsPage() {
   };
 
   return <section style={{ display: 'grid', gap: 20 }}>
-    <header className="card" style={{ padding: 22 }}><span className="eyebrow">WORKSPACE SETTINGS</span><h1 style={{ margin: '5px 0 8px' }}>Integrations</h1><p className="muted" style={{ margin: 0 }}>Connect mail and meeting providers enabled for your workspace. Connections are shared with your workspace administrators.</p></header>
+    <header className="card" style={{ padding: 22 }}><span className="eyebrow">WORKSPACE SETTINGS</span><h1 style={{ margin: '5px 0 8px' }}>Integrations</h1><p className="muted" style={{ margin: 0 }}>Connect the mail, meeting and SMS services enabled for your workspace. Connections are shared with your workspace administrators.</p></header>
     {loading ? <div className="card" style={{ padding: 24 }}>Loading enabled integrations…</div> : providers.length === 0 ? <div className="card" style={{ padding: 24 }}>No integrations are currently available for this workspace.</div> :
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
         {providers.map((provider) => {
+          if (provider.key === 'sms') return <SmsIntegrationCard key="sms" />;
           const Icon = PROVIDER_ICONS[provider.key] || PlugZap;
           return <article className="card" key={provider.code} style={{ padding: 20, display: 'grid', gap: 13, alignContent: 'start' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Icon size={22} /><h2 style={{ margin: 0, fontSize: 18 }}>{provider.name}</h2></div>

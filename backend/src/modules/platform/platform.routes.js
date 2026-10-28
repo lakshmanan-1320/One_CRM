@@ -19,6 +19,7 @@ const slaRoutes = require('./sla/sla.routes');
 const zoomMeetingsRoutes = require('./meetings/zoomMeetings.routes');
 const meetingProviderRoutes = require('./meetings/meetingProviders.routes');
 const mailRoutes = require('./mail/mail.routes');
+const smsModule = require('../sms');
 const { platformTicketsRouter } = require('../tickets');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
 const {
@@ -50,6 +51,9 @@ router.use('/meetings/providers', meetingProviderRoutes);
 router.use('/mail', mailRoutes);
 
 router.use(auth);
+
+// SMS setup per company (Super Admin only; guarded inside the router).
+router.use('/sms', smsModule.setupRouter);
 
 // Client endpoints are permission-based for delegated platform users.
 // Remaining platform-administration endpoints are Super Admin only.

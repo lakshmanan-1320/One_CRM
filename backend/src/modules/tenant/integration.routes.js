@@ -4,9 +4,12 @@ const zoomMeetings = require('../platform/meetings/zoomMeetings.service');
 const meetingProviders = require('../platform/meetings/meetingProviders.service');
 const mailProviders = require('../platform/mail/mail.service');
 const mailbox = require('../platform/mail/mailbox.service');
+const { smsService, workspaceRouter: smsRoutes } = require('../sms');
 const { requirePanel } = require('../../common/middlewares/auth');
 
 const router = express.Router();
+// SMS checks access per action (team members can send), so it is mounted before the admin-only guard.
+router.use('/sms', smsRoutes);
 router.use(requirePanel('client_admin'));
 
 async function ensureProviderEnabled(tenantId, featureCode) {
@@ -68,13 +71,14 @@ router.get('/', async (req, res) => {
       return { code, key, name: mailProviders.PROVIDERS[key].name, enabled: true, supported: true,
         ...(await mailProviders.tenantStatus(key, req.auth.tenantId)) };
     }));
+    const smsIntegration = await smsService.getIntegrationCard(req.auth.tenantId);
     return res.json({ success: true, data: providers
       .filter(([code]) => enabled.has(code) && enabled.has('comm_meetings'))
       .map(([code, key, name]) => ({
         code, key, name, enabled: true,
         supported: true,
         ...(key === 'zoom' ? zoomStatus : { connected: false }),
-      })).map((provider) => provider.key === 'zoom' ? provider : null).filter(Boolean).concat(genericProviders.filter(Boolean), mailIntegrations.filter(Boolean)) });
+      })).map((provider) => provider.key === 'zoom' ? provider : null).filter(Boolean).concat(genericProviders.filter(Boolean), mailIntegrations.filter(Boolean), smsIntegration ? [smsIntegration] : []) });
   } catch (error) { return sendError(res, error); }
 });
 

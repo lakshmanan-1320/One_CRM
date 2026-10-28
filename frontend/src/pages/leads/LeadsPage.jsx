@@ -3,11 +3,15 @@ import {
   Users, UserCheck, Shuffle, ArrowRightLeft, UserPlus, Filter,
   Search, RefreshCw, Upload, AlertCircle, CheckCircle2, XCircle,
   Building2, Briefcase, Mail, Phone, Calendar, Clock, ChevronDown,
-  Edit2, Trash2, Check, X, ShieldAlert, Sparkles, Layers, Sliders, ChevronLeft, ChevronRight
+  Edit2, Trash2, Check, X, ShieldAlert, Sparkles, Layers, Sliders, ChevronLeft, ChevronRight,
+  MessageSquareText
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../hooks/useAuth';
 import leadService from '../../services/leadService';
+import SendSmsDialog from '../../features/sms/components/SendSmsDialog';
+import { useSmsStore } from '../../features/sms/store/useSmsStore';
 
 const DEFAULT_STATUS_OPTIONS = [
   { value: 'new', label: 'New', color: 'bg-blue-100 text-blue-800 border-blue-200' },
@@ -36,6 +40,12 @@ const emptyLead = {
 
 export default function LeadsPage() {
     const { user, panel, me, permissions: ctxPermissions } = useAuth();
+
+  // SMS: the row action shows only when SMS is on and this user may send.
+  const smsStatus = useSmsStore((state) => state.status);
+  const fetchSmsStatus = useSmsStore((state) => state.fetchStatus);
+  const [smsLead, setSmsLead] = useState(null);
+  useEffect(() => { fetchSmsStatus({ force: true }); }, [fetchSmsStatus]);
 
   // Role permissions: dynamic, governed by tenant role permissions
   const permissionsList = ctxPermissions || me?.permissions || user?.permissions || [];
@@ -789,7 +799,13 @@ export default function LeadsPage() {
                         <tr key={lead.lead_id || lead.id} className="hover:bg-gray-50/70 transition">
                           {/* Name / Company */}
                           <td className="py-3.5 px-4">
-                            <div className="font-medium text-gray-900">{lead.name}</div>
+                            <Link
+                              to={`/module/leads/${lead.lead_id || lead.id}/timeline`}
+                              className="font-medium text-gray-900 hover:text-blue-600 hover:underline"
+                              title="Open lead details"
+                            >
+                              {lead.name}
+                            </Link>
                             {isB2B ? (
                               <div className="flex items-center gap-1.5 text-xs text-gray-500 mt-0.5">
                                 <Building2 size={13} className="text-gray-400" />
@@ -899,6 +915,17 @@ export default function LeadsPage() {
                                   title={lead.status === 'converted' ? 'Already converted' : 'Convert to Contact'}
                                 >
                                   <ArrowRightLeft size={16} />
+                                </button>
+                              )}
+
+                              {smsStatus?.canSend && (
+                                <button
+                                  disabled={!lead.phone}
+                                  onClick={() => setSmsLead(lead)}
+                                  className={`p-1.5 rounded-lg transition ${lead.phone ? 'text-gray-500 hover:text-orange-600 hover:bg-orange-50' : 'text-gray-300 cursor-not-allowed'}`}
+                                  title={lead.phone ? 'Send SMS' : 'No phone number saved for this lead'}
+                                >
+                                  <MessageSquareText size={16} />
                                 </button>
                               )}
 
@@ -1543,6 +1570,13 @@ export default function LeadsPage() {
           </div>
         </div>
       )}
+
+      <SendSmsDialog
+        open={Boolean(smsLead)}
+        onClose={() => setSmsLead(null)}
+        leadId={smsLead?.lead_id || smsLead?.id}
+        lead={smsLead}
+      />
     </div>
   );
 }
