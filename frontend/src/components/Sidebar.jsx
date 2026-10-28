@@ -208,6 +208,7 @@ const PLATFORM_MENU = [
     subItems: [
       { label: 'Meeting', path: '/platform/meetings' },
       { label: 'Mail', path: '/platform/mail' },
+      { label: 'SMS', path: '/platform/sms' },
       { label: 'WhatsApp', path: '/platform/whatsapp' },
     ],
   },
@@ -412,6 +413,17 @@ export function Sidebar({
         const suppliedActivities =
           supplied.find((item) => item.key === 'activities');
         const suppliedSettings = supplied.find((item) => item.key === 'settings') || CLIENT_ADMIN_MENU[3];
+        // Server adds entitlement-gated entries (e.g. SMS) to Communication.
+        const suppliedCommunication = supplied.find((item) => item.key === 'communication');
+        const communication = {
+          ...CLIENT_ADMIN_MENU[5],
+          subItems: [
+            ...CLIENT_ADMIN_MENU[5].subItems,
+            ...(suppliedCommunication?.subItems || []).filter((item) =>
+              !CLIENT_ADMIN_MENU[5].subItems.some((required) => required.path === item.path)
+            ),
+          ],
+        };
         const userManagement = {
           ...suppliedUsers,
           subItems: [
@@ -437,7 +449,7 @@ export function Sidebar({
           dashboard,
           userManagement,
           suppliedActivities || CLIENT_ADMIN_MENU[2],
-          CLIENT_ADMIN_MENU[5],
+          communication,
           settings,
           ...supplied.filter(
             (item) =>

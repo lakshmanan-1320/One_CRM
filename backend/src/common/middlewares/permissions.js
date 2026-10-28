@@ -35,7 +35,12 @@ function requirePermission(permissionCode) {
         [req.auth.roleId, permissionCode]
       );
       const fallbackScope = req.auth.panel === 'manager' ? 'team' : 'own';
-      req.permission = { code: permissionCode, scope: rolePermission.rows[0]?.scope || fallbackScope };
+      // When Tenant Admin explicitly gives navigation view access to a module,
+      // allow the employee to view module records across the workspace (scope: 'all').
+      const scope = (action === 'view' && access.rowCount > 0)
+        ? 'all'
+        : (rolePermission.rows[0]?.scope || fallbackScope);
+      req.permission = { code: permissionCode, scope };
       next();
     } catch (e) {
       next(e);
@@ -77,6 +82,7 @@ function requireLeadsPermission(permissionCode) {
         'SELECT 1 FROM client_user_navigation_permissions WHERE user_id = $1 LIMIT 1',
         [req.auth.userId]
       );
+      let hasNavView = false;
       if (userNavCountRes.rowCount > 0) {
         const action = permissionCode.split('.')[1];
         const menuActionMap = {
@@ -99,6 +105,9 @@ function requireLeadsPermission(permissionCode) {
             error: { code: 'MENU_ACCESS_DENIED', message: `Missing ${action} access for leads` }
           });
         }
+        if (navAction === 'view') {
+          hasNavView = true;
+        }
       }
 
       // 2. Enforce dynamic role_permissions check: deny when role lacks permission code
@@ -114,7 +123,8 @@ function requireLeadsPermission(permissionCode) {
           error: { code: 'PERMISSION_DENIED', message: `Role does not have permission '${permissionCode}'` }
         });
       }
-      req.permission = { code: permissionCode, scope: rolePermission.rows[0].scope || 'own' };
+      const scope = hasNavView ? 'all' : (rolePermission.rows[0].scope || 'own');
+      req.permission = { code: permissionCode, scope };
       next();
     } catch (e) {
       next(e);

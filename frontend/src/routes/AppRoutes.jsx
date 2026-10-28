@@ -39,6 +39,8 @@ import SlaPoliciesPage from '../pages/platform/sla/SlaPoliciesPage';
 import SupportHoursPage from '../pages/platform/sla/SupportHoursPage';
 import PlatformMeetingsPage from '../pages/platform/meetings/PlatformMeetingsPage';
 import PlatformMailPage from '../pages/platform/mail/PlatformMailPage';
+import PlatformSmsPage from '../features/sms/pages/PlatformSmsPage';
+import SmsMessagesPage from '../features/sms/pages/SmsMessagesPage';
 import SuperAdminTicketsPage from '../pages/platform/tickets/SuperAdminTicketsPage';
 import ClientTicketsPage from '../pages/support/ClientTicketsPage';
 import CreateTicketPage from '../pages/support/CreateTicketPage';
@@ -101,6 +103,7 @@ export function AppRoutes() {
           {/* Platform — Communication */}
           <Route path="/platform/meetings" element={<PlatformMeetingsPage />} />
           <Route path="/platform/mail" element={<PlatformMailPage />} />
+          <Route path="/platform/sms" element={<PlatformSmsPage />} />
           <Route path="/platform/whatsapp" element={<WhatsAppPage panel="platform" />} />
 
           {/* Platform — Organization Hierarchy */}
@@ -169,6 +172,7 @@ export function AppRoutes() {
           <Route path="/module/settings/integrations" element={<TenantIntegrationsPage />} />
           <Route path="/module/meetings" element={<TenantMeetingsPage />} />
           <Route path="/module/mail-inbox" element={<MailInboxPage />} />
+          <Route path="/module/sms" element={<SmsMessagesPage />} />
           <Route path="/module/whatsapp" element={<WhatsAppPage panel="workspace" />} />
           {/* Client Panel ï¿½ User Management */}
           <Route path="/module/users/add" element={<AddTenantUserPage />} />

@@ -170,6 +170,7 @@ const PLATFORM_NAVIGATION = [
     subItems: [
       { label: 'Meeting', path: '/platform/meetings' },
       { label: 'Mail', path: '/platform/mail' },
+      { label: 'SMS', path: '/platform/sms' },
       { label: 'WhatsApp', path: '/platform/whatsapp' },
     ],
   },
@@ -399,10 +400,21 @@ const MODULE_META = {
     path: '/module/settings',
     isAlwaysAllowedForClientAdmin: true,
     getSubItems: () => [
-      'Company Profile',
-      'Users & Roles',
-      'Integrations',
-      'Notifications',
+      { label: 'Company Profile', path: '/module/settings/company' },
+      { label: 'Master Data', path: '/module/settings/master-data' },
+      { label: 'Integrations', path: '/module/settings/integrations' },
+    ],
+  },
+
+  // Client Admin communication pages; SMS is merged in from the access catalog.
+  communication: {
+    label: 'Communication',
+    icon: 'communication',
+    path: '/module/mail-inbox',
+    isAlwaysAllowedForClientAdmin: true,
+    getSubItems: () => [
+      { label: 'Mail Inbox', path: '/module/mail-inbox' },
+      { label: 'WhatsApp', path: '/module/whatsapp' },
     ],
   },
 
@@ -685,6 +697,7 @@ async function getRoleNavigation(auth) {
     'meetings',
     'reports',
     'team',
+    'communication',
     'settings',
     'clients',
     'billing',
@@ -704,7 +717,8 @@ async function getRoleNavigation(auth) {
     // so they still appear for tenants whose navigation catalog is missing.
     if (
       !allowedModuleScopes.has(modKey) &&
-      !MODULE_META[modKey]?.isAlwaysAllowed
+      !MODULE_META[modKey]?.isAlwaysAllowed &&
+      !(isClientAdmin && MODULE_META[modKey]?.isAlwaysAllowedForClientAdmin)
     ) {
       continue;
     }
@@ -734,7 +748,8 @@ async function getRoleNavigation(auth) {
 
     if (
       !allowedModuleScopes.has(modKey) &&
-      !meta.isAlwaysAllowed
+      !meta.isAlwaysAllowed &&
+      !(isClientAdmin && meta.isAlwaysAllowedForClientAdmin)
     ) {
       continue;
     }
@@ -862,6 +877,23 @@ function withCompanyProfileMenu(navigation) {
   });
   settings.subItems.unshift({ ...COMPANY_PROFILE_SUBMENU });
   return menus;
+}
+
+/**
+ * Communication -> SMS comes from the tenant navigation catalog (Client Admin
+ * gets it always, other users when granted in User Management). Hide it when
+ * the company does not have the SMS module.
+ */
+const SMS_PATH = '/module/sms';
+
+function withoutDisabledSms(navigation, enabledFeatureCodes) {
+  if (enabledFeatureCodes.has('comm_sms')) return navigation;
+  return navigation
+    .map((item) => (item.key !== 'communication' ? item : {
+      ...item,
+      subItems: (item.subItems || []).filter((sub) => sub.path !== SMS_PATH),
+    }))
+    .filter((item) => item.key !== 'communication' || item.subItems.length > 0 || item.path !== SMS_PATH);
 }
 
 async function getMe(auth) {
@@ -1014,7 +1046,7 @@ async function getMe(auth) {
       hierarchyLevel: auth.hierarchyLevel,
     },
 
-    navigation: withCompanyProfileMenu(filteredNavigation),
+    navigation: withoutDisabledSms(withCompanyProfileMenu(filteredNavigation), enabledFeatureCodes),
     enabledFeatures: f.rows,
   };
 }

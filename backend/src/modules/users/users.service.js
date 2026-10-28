@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const usersRepository = require('./users.repository');
 const { audit } = require('../../common/services/audit.service');
 const ApiError = require('../../common/errors/ApiError');
+const { isSmsAccessItem, isSmsEnabled } = require('../sms');
 
 async function listUsers(auth) {
   const result = await usersRepository.findUsers(auth);
@@ -15,8 +16,11 @@ async function listRoles(auth) {
 
 async function getNavigationCatalog(auth) {
   const result = await usersRepository.findNavigationCatalog(auth);
+  // SMS access can only be granted when the company has the SMS module.
+  const smsEnabled = await isSmsEnabled(auth.tenantId);
+  const rows = result.rows.filter((row) => smsEnabled || !isSmsAccessItem(row.menu_key, row.submenu_key));
   const menus = new Map();
-  for (const row of result.rows) {
+  for (const row of rows) {
     if (!menus.has(row.menu_key)) menus.set(row.menu_key, {
       key: row.menu_key, label: row.menu_label, path: row.menu_path,
       icon: row.icon, sortOrder: row.menu_sort_order, subItems: [],

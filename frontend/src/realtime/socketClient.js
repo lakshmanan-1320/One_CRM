@@ -120,6 +120,13 @@ export function initSocketClient(token, callbacks = {}) {
     });
   });
 
+  // SMS delivery updates for messages the current user sent.
+  socketInstance.on('sms:status', (data) => {
+    listeners.sms.forEach((fn) => {
+      try { fn(data); } catch (e) { console.error(e); }
+    });
+  });
+
   return socketInstance;
 }
 
@@ -127,7 +134,13 @@ const listeners = {
   message: new Set(),
   read: new Set(),
   typing: new Set(),
+  sms: new Set(),
 };
+
+export function subscribeSmsStatus(fn) {
+  listeners.sms.add(fn);
+  return () => listeners.sms.delete(fn);
+}
 
 export function subscribeTicketMessages(fn) {
   listeners.message.add(fn);

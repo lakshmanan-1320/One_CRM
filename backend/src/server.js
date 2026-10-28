@@ -10,6 +10,7 @@ const { startShiftHandoverCron, stopShiftHandoverCron } = require('./modules/tic
 const { startShiftRotationCron, stopShiftRotationCron } = require('./modules/platform/shifts/shiftRotation.cron');
 const { startEmailWorker, stopEmailWorker } = require('./modules/email/email.worker');
 const { loadEmailSettings, startEmailSettingsRefresh, stopEmailSettingsRefresh } = require('./modules/email/emailSettings.store');
+const { startSmsWorker, stopSmsWorker } = require('./modules/sms');
 
 const server = http.createServer(app);
 initSocketServer(server);
@@ -25,6 +26,8 @@ loadEmailSettings().finally(() => {
   startEmailWorker();
   startEmailSettingsRefresh(30000);
 });
+// SMS outbox delivery + delivery-status sync.
+startSmsWorker();
 
 server.listen(port, () => {
   console.log(`[server] Unified-CRM backend running on http://localhost:${port}`);
@@ -40,6 +43,7 @@ async function shutdown(signal) {
   stopShiftRotationCron();
   stopEmailWorker();
   stopEmailSettingsRefresh();
+  stopSmsWorker();
   closeSocketServer();
   server.close(async () => {
     try {
