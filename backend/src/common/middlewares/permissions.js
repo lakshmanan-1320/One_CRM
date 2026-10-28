@@ -43,10 +43,90 @@ function requirePermission(permissionCode) {
   };
 }
 
+function requireLeadsPermission(permissionCode) {
+  return async (req, res, next) => {
+    if (req.auth?.type === 'platform') {
+      req.permission = { code: permissionCode, scope: 'all' };
+      return next();
+    }
+    const pool = req.tenantPool || req.auth?.tenantPool;
+    if (!pool) {
+      return res.status(500).json({
+        success: false,
+        error: { code: 'TENANT_POOL_ERROR', message: 'Tenant database pool not available' }
+      });
+    }
+    try {
+      // Determine client admin dynamically from auth.user or roles table
+      let isClientAdmin = Boolean(req.auth?.user?.is_client_admin);
+      if (!isClientAdmin && req.auth?.roleId) {
+        const roleRes = await pool.query('SELECT is_client_admin FROM roles WHERE role_id = $1', [req.auth.roleId]);
+        if (roleRes.rows[0]?.is_client_admin) {
+          isClientAdmin = true;
+          if (req.auth.user) req.auth.user.is_client_admin = true;
+        }
+      }
+
+      if (isClientAdmin) {
+        req.permission = { code: permissionCode, scope: 'all' };
+        return next();
+      }
+
+      // 1. If user has explicit client_user_navigation_permissions rows, verify menu access
+      const userNavCountRes = await pool.query(
+        'SELECT 1 FROM client_user_navigation_permissions WHERE user_id = $1 LIMIT 1',
+        [req.auth.userId]
+      );
+      if (userNavCountRes.rowCount > 0) {
+        const action = permissionCode.split('.')[1];
+        const menuActionMap = {
+          assign: 'edit',
+          convert: 'edit',
+          import: 'create',
+          manage_sources: 'edit',
+          manage_rules: 'edit',
+          update: 'edit'
+        };
+        const navAction = menuActionMap[action] || action;
+        const access = await pool.query(
+          `SELECT 1 FROM client_user_navigation_permissions
+           WHERE user_id = $1 AND menu_key = 'leads' AND action_code = $2 LIMIT 1`,
+          [req.auth.userId, navAction]
+        );
+        if (!access.rowCount) {
+          return res.status(403).json({
+            success: false,
+            error: { code: 'MENU_ACCESS_DENIED', message: `Missing ${action} access for leads` }
+          });
+        }
+      }
+
+      // 2. Enforce dynamic role_permissions check: deny when role lacks permission code
+      const rolePermission = await pool.query(
+        `SELECT rp.scope FROM role_permissions rp
+         JOIN permissions p ON p.permission_id = rp.permission_id
+         WHERE rp.role_id = $1 AND p.permission_code = $2 LIMIT 1`,
+        [req.auth.roleId, permissionCode]
+      );
+      if (!rolePermission.rowCount) {
+        return res.status(403).json({
+          success: false,
+          error: { code: 'PERMISSION_DENIED', message: `Role does not have permission '${permissionCode}'` }
+        });
+      }
+      req.permission = { code: permissionCode, scope: rolePermission.rows[0].scope || 'own' };
+      next();
+    } catch (e) {
+      next(e);
+    }
+  };
+}
+
 function visibleOwnerSql(req, column = 'owner_user_id', params = [], startIndex = params.length + 1) {
-  const scope = req.auth?.type === 'platform'
+  const isClientAdmin = Boolean(req.auth?.user?.is_client_admin);
+  const scope = (req.auth?.type === 'platform' || isClientAdmin)
     ? 'all'
-    : (req.permission?.scope || (req.auth?.panel === 'client_admin' ? 'all' : req.auth?.panel === 'manager' ? 'team' : 'own'));
+    : (req.permission?.scope || req.auth?.permissionScope || 'own');
 
   if (scope === 'all' || req.auth?.type === 'platform') {
     return { clause: 'TRUE', params };
@@ -78,27 +158,6 @@ function requirePlatformRoutePermission() {
       if (result.rowCount) return next();
       return res.status(403).json({ success: false, error: { code: 'PERMISSION_DENIED', message: `Missing ${action} access for ${resource}` } });
     } catch (error) { next(error); }
-  };
-}
-function visibleOwnerSql(req, column = 'owner_user_id', params = [], startIndex = params.length + 1) {
-  const scope = req.auth?.type === 'platform'
-    ? 'all'
-    : (req.permission?.scope || (req.auth?.panel === 'client_admin' ? 'all' : req.auth?.panel === 'manager' ? 'team' : 'own'));
-
-  if (scope === 'all' || req.auth?.type === 'platform') {
-    return { clause: 'TRUE', params };
-  }
-
-  if (scope === 'team' || scope === 'branch') {
-    return {
-      clause: `${column} IN (WITH RECURSIVE team AS (SELECT user_id FROM users WHERE user_id=$${startIndex} UNION ALL SELECT u.user_id FROM users u JOIN team t ON u.reports_to_user_id=t.user_id) SELECT user_id FROM team)`,
-      params: [...params, req.auth.userId]
-    };
-  }
-
-  return {
-    clause: `${column}=$${startIndex}`,
-    params: [...params, req.auth.userId]
   };
 }
 
@@ -158,6 +217,7 @@ function requirePlatformNavigationPermission(menuKeyOrArray, submenuKey, action)
     }
   };
 }
+
 function requireTenantNavigationPermission(menuKey, submenuKey, action) {
   const allowedActions = Array.isArray(action) ? action : [action];
   const allowedSubmenus = Array.isArray(submenuKey) ? submenuKey : [submenuKey];
@@ -175,5 +235,12 @@ function requireTenantNavigationPermission(menuKey, submenuKey, action) {
     } catch (error) { next(error); }
   };
 }
-module.exports = { requirePermission, requirePlatformRoutePermission, requirePlatformNavigationPermission, requireTenantNavigationPermission, visibleOwnerSql };
 
+module.exports = {
+  requirePermission,
+  requireLeadsPermission,
+  requirePlatformRoutePermission,
+  requirePlatformNavigationPermission,
+  requireTenantNavigationPermission,
+  visibleOwnerSql,
+};

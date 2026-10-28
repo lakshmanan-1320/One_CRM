@@ -1,27 +1,95 @@
 const { z } = require('zod');
 
 const createLeadSchema = z.object({
-  name: z.string().min(1),
-  email: z.string().email().optional(),
-  phone: z.string().optional(),
-  source: z.string().optional(),
+  name: z.string().min(1, 'Lead name is required'),
+  email: z.string().email().nullable().optional().or(z.literal('')),
+  phone: z.string().nullable().optional(),
+  businessType: z.enum(['B2B', 'B2C']).optional().default('B2C'),
+  companyName: z.string().nullable().optional(),
+  jobTitle: z.string().nullable().optional(),
+  sourceId: z.string().uuid().nullable().optional(),
+  source: z.string().nullable().optional(),
   status: z.string().optional(),
   ownerUserId: z.string().uuid().nullable().optional(),
   leadTypeId: z.string().uuid().nullable().optional(),
   contactId: z.string().uuid().nullable().optional(),
   accountId: z.string().uuid().nullable().optional(),
+  captureMethod: z.string().optional(),
+  sourceDetails: z.record(z.any()).optional(),
+  nextFollowUpAt: z.string().datetime().nullable().optional().or(z.literal('')),
+  notes: z.string().nullable().optional(),
   customFields: z.record(z.any()).optional()
 });
 
 const updateLeadSchema = z.object({
   name: z.string().min(1).optional(),
-  email: z.string().email().nullable().optional(),
+  email: z.string().email().nullable().optional().or(z.literal('')),
   phone: z.string().nullable().optional(),
+  businessType: z.enum(['B2B', 'B2C']).optional(),
+  companyName: z.string().nullable().optional(),
+  jobTitle: z.string().nullable().optional(),
+  sourceId: z.string().uuid().nullable().optional(),
   source: z.string().nullable().optional(),
   status: z.string().optional(),
   ownerUserId: z.string().uuid().nullable().optional(),
   leadTypeId: z.string().uuid().nullable().optional(),
+  nextFollowUpAt: z.string().datetime().nullable().optional().or(z.literal('')),
+  notes: z.string().nullable().optional(),
+  lostReason: z.string().nullable().optional(),
+  disqualificationReason: z.string().nullable().optional(),
   customFields: z.record(z.any()).optional()
+});
+
+const assignLeadSchema = z.object({
+  ownerUserId: z.string().uuid().nullable().optional(),
+  assignmentMethod: z.enum(['manual', 'round_robin']).optional().default('manual'),
+  reason: z.string().nullable().optional()
+});
+
+const convertLeadSchema = z.object({
+  accountId: z.string().uuid().nullable().optional(),
+  companyName: z.string().nullable().optional(),
+  dealName: z.string().nullable().optional(),
+  dealAmount: z.number().nonnegative().nullable().optional(),
+  notes: z.string().nullable().optional()
+});
+
+const sourceToggleSchema = z.object({
+  active: z.boolean()
+});
+
+const assignmentRuleSchema = z.object({
+  ruleName: z.string().min(1).optional(),
+  isActive: z.boolean().optional(),
+  eligibleRoleCodes: z.array(z.string()).optional(),
+  eligibleUserIds: z.array(z.string().uuid()).optional()
+});
+
+const batchImportSchema = z.object({
+  leads: z.array(z.object({
+    name: z.string().min(1, 'Lead name is required'),
+    email: z.string().email().nullable().optional().or(z.literal('')),
+    phone: z.string().nullable().optional(),
+    businessType: z.enum(['B2B', 'B2C']).optional().default('B2C'),
+    companyName: z.string().nullable().optional(),
+    jobTitle: z.string().nullable().optional(),
+    source: z.string().nullable().optional(),
+    status: z.string().optional(),
+    notes: z.string().nullable().optional()
+  }))
+});
+
+const intakeLeadSchema = z.object({
+  name: z.string().min(1, 'Lead name is required'),
+  email: z.string().email().nullable().optional().or(z.literal('')),
+  phone: z.string().nullable().optional(),
+  businessType: z.enum(['B2B', 'B2C']).optional().default('B2C'),
+  companyName: z.string().nullable().optional(),
+  jobTitle: z.string().nullable().optional(),
+  source: z.string().optional().default('website'),
+  notes: z.string().nullable().optional(),
+  autoAssign: z.boolean().optional().default(false),
+  sourceDetails: z.record(z.any()).optional()
 });
 
 const createContactSchema = z.object({
@@ -98,30 +166,40 @@ const callStatusSchema = z.object({
 
 const taskCategorySchema = z.object({
   name: z.string().trim().min(1).max(120),
-  description: z.string().trim().max(1000).nullable().optional(),
-  isActive: z.boolean().optional(),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
+  description: z.string().max(500).nullable().optional(),
+  displayOrder: z.coerce.number().int().min(0).max(9999).optional(),
 });
 
 const createActivitySchema = z.object({
-  activityType: z.string(),
-  entityType: z.string(),
-  entityId: z.string().uuid(),
-  subject: z.string().optional(),
+  type: z.enum(['call', 'meeting', 'task', 'email']),
+  title: z.string().min(1),
   description: z.string().optional(),
-  activityAt: z.string().datetime().optional(),
-  metadata: z.record(z.any()).optional()
+  status: z.enum(['planned', 'completed', 'cancelled']).optional(),
+  dueAt: z.string().datetime().optional(),
+  ownerUserId: z.string().uuid().optional(),
+  contactId: z.string().uuid().optional(),
+  accountId: z.string().uuid().optional(),
+  dealId: z.string().uuid().optional(),
+  leadId: z.string().uuid().optional(),
+  customFields: z.record(z.any()).optional()
 });
 
 const followUpSchema = z.object({
-  leadId: z.string().uuid(),
-  assignedTo: z.string().uuid(),
+  title: z.string().min(1),
   scheduledAt: z.string().datetime(),
-  channel: z.enum(['meeting', 'mail', 'call']),
-  priority: z.enum(['high', 'medium', 'low']),
-  status: z.enum(['pending', 'scheduled', 'rescheduled', 'in_progress', 'completed', 'cancelled']),
+  status: z.enum(['pending', 'completed', 'cancelled']).optional(),
+  priority: z.enum(['low', 'medium', 'high']).optional(),
+  contactId: z.string().uuid().nullable().optional(),
+  leadId: z.string().uuid().nullable().optional(),
+  notes: z.string().max(2000).nullable().optional(),
+  assignedTo: z.string().uuid().optional(),
+  customFields: z.record(z.any()).optional()
 });
 
-const followUpStatusSchema = z.object({ isActive: z.coerce.boolean() });
+const followUpStatusSchema = z.object({
+  isActive: z.coerce.boolean(),
+});
 
 const noteSchema = z.object({
   body: z.string().trim().min(1).max(10000),
@@ -144,6 +222,12 @@ function validate(schema) {
 module.exports = {
   createLeadSchema,
   updateLeadSchema,
+  assignLeadSchema,
+  convertLeadSchema,
+  sourceToggleSchema,
+  assignmentRuleSchema,
+  batchImportSchema,
+  intakeLeadSchema,
   createContactSchema,
   createAccountSchema,
   createDealSchema,

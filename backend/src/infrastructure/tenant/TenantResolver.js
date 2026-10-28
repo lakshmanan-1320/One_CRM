@@ -56,26 +56,65 @@ async function resolveByDomain(domain) {
     // domain entry present but metadata evicted — fall through to DB
   }
 
+
   // 2. Cache miss — query Master DB
-  const { rows } = await masterDb.query(
-    `SELECT
-       t.tenant_id,
-       t.tenant_slug,
-       t.tenant_status,
-       td_dom.domain,
-       td_db.database_name,
-       td_db.database_host,
-       td_db.database_port,
-       td_db.database_secret_reference,
-       td_db.database_status
-     FROM tenant_domains td_dom
-     JOIN tenants t ON t.tenant_id = td_dom.tenant_id
-     LEFT JOIN tenant_databases td_db ON td_db.tenant_id = t.tenant_id
-     WHERE td_dom.domain = $1
-       AND td_dom.domain_status = 'active'
-     LIMIT 1`,
-    [domain]
-  );
+  let rows;
+
+  if (domain.toLowerCase().endsWith('.localhost')) {
+    // Local development: resolve azo101.localhost using tenant_slug = 'azo101'
+    const tenantSlug = domain.slice(0, -'.localhost'.length).toLowerCase();
+
+    // Only accept a single slug before .localhost
+    if (!tenantSlug || tenantSlug.includes('.')) {
+      const err = new Error('Invalid tenant domain.');
+      err.code = 'INVALID_TENANT_DOMAIN';
+      throw err;
+    }
+
+    const result = await masterDb.query(
+      `SELECT
+         t.tenant_id,
+         t.tenant_slug,
+         t.tenant_status,
+         NULL AS domain,
+         td_db.database_name,
+         td_db.database_host,
+         td_db.database_port,
+         td_db.database_secret_reference,
+         td_db.database_status
+       FROM tenants t
+       LEFT JOIN tenant_databases td_db ON td_db.tenant_id = t.tenant_id
+       WHERE LOWER(t.tenant_slug) = $1
+       LIMIT 1`,
+      [tenantSlug]
+    );
+
+    rows = result.rows;
+  } else {
+    // Production: resolve the exact registered domain
+    const result = await masterDb.query(
+      `SELECT
+         t.tenant_id,
+         t.tenant_slug,
+         t.tenant_status,
+         td_dom.domain,
+         td_db.database_name,
+         td_db.database_host,
+         td_db.database_port,
+         td_db.database_secret_reference,
+         td_db.database_status
+       FROM tenant_domains td_dom
+       JOIN tenants t ON t.tenant_id = td_dom.tenant_id
+       LEFT JOIN tenant_databases td_db ON td_db.tenant_id = t.tenant_id
+       WHERE LOWER(td_dom.domain) = LOWER($1)
+         AND td_dom.domain_status = 'active'
+       LIMIT 1`,
+      [domain]
+    );
+
+    rows = result.rows;
+  }
+
 
   if (rows.length === 0) {
     const err = new Error('Invalid tenant domain.');

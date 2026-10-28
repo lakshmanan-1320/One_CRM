@@ -72,6 +72,7 @@ export function AuthProvider({ children }) {
   const panel = me?.panel || auth?.panel || (isSuperAdmin ? 'super_admin' : 'employee');
   const navigation = me?.navigation || [];
   const enabledFeatures = me?.enabledFeatures || [];
+  const permissions = me?.permissions || auth?.permissions || [];
 
   const panelTitle =
     isSuperAdmin
@@ -92,6 +93,7 @@ export function AuthProvider({ children }) {
     isSuperAdmin,
     navigation,
     enabledFeatures,
+    permissions,
     isAuthenticated,
     isCheckingAuth,
     login,

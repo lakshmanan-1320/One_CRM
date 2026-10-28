@@ -397,12 +397,14 @@ export default function CreateUser() {
     setSaving(true);
     let savedUserId = form.userId;
     try {
-      if (!isSuperAdmin && permissionConfigTouched) {
-        await axiosClient.put('/platform/access', {
-          userId: form.userId || '00000000-0000-0000-0000-000000000000',
-          grants,
-        });
-      }
+      // Only Super Admin can assign platform-level menu permissions.
+// Non-Super Admin users must not call the Super Admin-only access endpoint.
+      // if (!isSuperAdmin && permissionConfigTouched) {
+      //   await axiosClient.put('/platform/access', {
+      //     userId: form.userId || '00000000-0000-0000-0000-000000000000',
+      //     grants,
+      //   });
+      // }
 
       if (editing) {
         await axiosClient.put(`/platform/users/${form.userId}`, payload);

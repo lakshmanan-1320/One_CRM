@@ -1,10 +1,34 @@
+const { LEAD_STATUSES, isValidStatusTransition } = require('../../config/leads.lifecycle');
 const crmRepository = require('./repositories');
 const { audit } = require('../../common/services/audit.service');
 const ApiError = require('../../common/errors/ApiError');
 
+const ALLOWED_TRANSITIONS = {
+  new: ['assigned', 'contacted', 'qualified', 'nurturing', 'lost', 'disqualified'],
+  assigned: ['contacted', 'qualified', 'nurturing', 'converted', 'lost', 'disqualified'],
+  contacted: ['qualified', 'nurturing', 'converted', 'lost', 'disqualified'],
+  qualified: ['nurturing', 'converted', 'lost', 'disqualified'],
+  nurturing: ['contacted', 'qualified', 'converted', 'lost', 'disqualified'],
+  converted: [], // terminal
+  lost: ['new', 'contacted', 'qualified'], // allowed reopening
+  disqualified: ['new', 'contacted', 'qualified'] // allowed reopening
+};
+
 async function listEntities(auth, table, visibleClause, visibleParams = []) {
   const r = await crmRepository.listEntities(auth, table, visibleClause, visibleParams);
   return r.rows;
+}
+
+async function listLeads(auth, filters, visibleClause, visibleParams = []) {
+  return crmRepository.listLeads(auth, filters, visibleClause, visibleParams);
+}
+
+async function getLeadById(auth, id, visibleClause, visibleParams = []) {
+  const lead = await crmRepository.getLeadById(auth, id, visibleClause, visibleParams);
+  if (!lead) {
+    throw ApiError.notFound('Lead not found or outside your visibility scope', 'LEAD_NOT_FOUND');
+  }
+  return lead;
 }
 
 async function listLeadTypes(auth) {
@@ -23,13 +47,54 @@ async function listCallOptions(auth, contactVisibility, leadVisibility) {
 }
 
 async function createLead(auth, data) {
+  const hasSchema = await crmRepository.checkLeadsSchema(auth.tenantPool);
+  if (hasSchema && data.businessType === 'B2B' && (!data.companyName || !data.companyName.trim())) {
+    throw ApiError.badRequest('Company name is required for B2B leads', 'COMPANY_NAME_REQUIRED');
+  }
+
   const r = await crmRepository.createLead(auth, data);
   const created = r.rows[0];
   await audit(auth, 'create', 'leads', 'lead', created.id);
   return created;
 }
 
-async function updateLead(auth, id, data, visibleClause, visibleParams = []) {
+async function updateLead(auth, id, data, visibleClause = 'TRUE', visibleParams = []) {
+  const existing = await crmRepository.getLeadById(auth, id, visibleClause, visibleParams);
+  if (!existing) {
+    throw ApiError.notFound('Lead not found or outside your visibility scope', 'LEAD_NOT_FOUND');
+  }
+
+  const hasSchema = await crmRepository.checkLeadsSchema(auth.tenantPool);
+
+  // Lifecycle state transition validation
+  if (data.status && data.status !== existing.status) {
+    if (existing.status === 'converted') {
+      throw ApiError.badRequest('Converted leads cannot change status.', 'LEAD_ALREADY_CONVERTED');
+    }
+
+    const allowed = ALLOWED_TRANSITIONS[existing.status] || [];
+    if (!allowed.includes(data.status)) {
+      throw ApiError.badRequest(
+        `Cannot transition lead status from '${existing.status}' to '${data.status}'.`,
+        'INVALID_STATUS_TRANSITION'
+      );
+    }
+
+    if (hasSchema) {
+      if (data.status === 'lost' && (!data.lostReason || !data.lostReason.trim())) {
+        throw ApiError.badRequest('A reason is required when marking a lead as Lost.', 'LOST_REASON_REQUIRED');
+      }
+
+      if (data.status === 'disqualified' && (!data.disqualificationReason || !data.disqualificationReason.trim())) {
+        throw ApiError.badRequest('A reason is required when marking a lead as Disqualified.', 'DISQUALIFICATION_REASON_REQUIRED');
+      }
+    }
+  }
+
+  if (hasSchema && data.businessType === 'B2B' && data.companyName !== undefined && (!data.companyName || !data.companyName.trim())) {
+    throw ApiError.badRequest('Company name is required for B2B leads', 'COMPANY_NAME_REQUIRED');
+  }
+
   const r = await crmRepository.updateLead(auth, id, data, visibleClause, visibleParams);
   if (!r.rowCount) {
     throw ApiError.notFound('Lead not found or outside your visibility scope', 'LEAD_NOT_FOUND');
@@ -39,7 +104,170 @@ async function updateLead(auth, id, data, visibleClause, visibleParams = []) {
   return updated;
 }
 
-async function deleteLead(auth, id, visibleClause, visibleParams = []) {
+async function assignLead(auth, id, data, visibleClause = 'TRUE', visibleParams = []) {
+  const existing = await crmRepository.getLeadById(auth, id, visibleClause, visibleParams);
+  if (!existing) {
+    throw ApiError.notFound('Lead not found or outside your visibility scope', 'LEAD_NOT_FOUND');
+  }
+
+  const isClientAdmin = Boolean(auth.user?.is_client_admin);
+  const assignmentScope = auth.permissionScope || auth.permission?.scope || (auth.type === 'platform' || isClientAdmin ? 'all' : 'own');
+  if (assignmentScope === 'team' && data.ownerUserId && auth.tenantPool) {
+    const teamCheck = await auth.tenantPool.query(
+      `WITH RECURSIVE team AS (
+        SELECT user_id FROM users WHERE user_id = $1
+        UNION ALL
+        SELECT u.user_id FROM users u JOIN team t ON u.reports_to_user_id = t.user_id
+      )
+      SELECT 1 FROM team WHERE user_id = $2 LIMIT 1`,
+      [auth.userId, data.ownerUserId]
+    );
+    if (!teamCheck.rowCount) {
+      throw ApiError.forbidden(
+        'Managers can only assign leads to users within their own team hierarchy',
+        'ASSIGNEE_OUTSIDE_HIERARCHY'
+      );
+    }
+  }
+
+  let result;
+  if (data.assignmentMethod === 'round_robin') {
+    result = await crmRepository.assignLeadRoundRobin(auth, id);
+  } else {
+    result = await crmRepository.assignLeadManual(auth, id, data.ownerUserId, data.reason);
+  }
+  await audit(auth, 'assign', 'leads', 'lead', id, { method: data.assignmentMethod, target: data.ownerUserId });
+  return result;
+}
+
+async function convertLead(auth, id, options = {}, visibleClause = 'TRUE', visibleParams = []) {
+  const existing = await crmRepository.getLeadById(auth, id, visibleClause, visibleParams);
+  if (!existing) {
+    throw ApiError.notFound('Lead not found or outside your visibility scope', 'LEAD_NOT_FOUND');
+  }
+
+  const result = await crmRepository.convertLead(auth, id, options);
+  await audit(auth, 'convert', 'leads', 'lead', id, { contactId: result.contact?.contact_id || result.contactId });
+  return result;
+}
+
+async function getLeadMeta(auth) {
+  return crmRepository.getLeadMeta(auth);
+}
+
+async function getLeadMetrics(auth, visibleClause, visibleParams = []) {
+  return crmRepository.getLeadMetrics(auth, visibleClause, visibleParams);
+}
+
+async function getLeadSources(auth) {
+  return crmRepository.getLeadSources(auth);
+}
+
+async function toggleLeadSource(auth, sourceId, active) {
+  const result = await crmRepository.toggleLeadSource(auth, sourceId, active);
+  await audit(auth, 'update', 'lead_sources', 'lead_source', sourceId, { active });
+  return result;
+}
+
+async function getEligibleAssignees(auth) {
+  return crmRepository.getEligibleAssignees(auth);
+}
+
+async function getAssignmentRules(auth) {
+  return crmRepository.getAssignmentRules(auth);
+}
+
+async function updateAssignmentRule(auth, ruleId, data) {
+  const result = await crmRepository.updateAssignmentRule(auth, ruleId, data);
+  await audit(auth, 'update', 'lead_assignment_rules', 'rule', ruleId);
+  return result;
+}
+
+async function checkDuplicates(auth, query) {
+  return crmRepository.checkDuplicateLeads(auth, query);
+}
+
+async function batchImportLeads(auth, leadsList = []) {
+  if (!Array.isArray(leadsList) || leadsList.length === 0) {
+    throw ApiError.badRequest('An array of leads is required for import.', 'INVALID_IMPORT_PAYLOAD');
+  }
+
+  let imported = 0;
+  let skipped = 0;
+  const errors = [];
+
+  for (let i = 0; i < leadsList.length; i++) {
+    const item = leadsList[i];
+    try {
+      if (!item.name || !item.name.trim()) {
+        skipped++;
+        errors.push({ row: i + 1, error: 'Name is required' });
+        continue;
+      }
+
+      const dup = await crmRepository.checkDuplicateLeads(auth, { email: item.email, phone: item.phone });
+      const sourceDetails = {
+        importRow: i + 1,
+        duplicateWarning: dup.hasDuplicates
+      };
+
+      await crmRepository.createLead(auth, {
+        ...item,
+        captureMethod: 'import',
+        sourceDetails
+      });
+      imported++;
+    } catch (err) {
+      skipped++;
+      errors.push({ row: i + 1, error: err.message });
+    }
+  }
+
+  await audit(auth, 'import', 'leads', 'lead', null, { imported, skipped });
+  return { imported, skipped, total: leadsList.length, errors };
+}
+
+async function intakeLead(auth, data) {
+  if (!data.name || !data.name.trim()) {
+    throw ApiError.badRequest('Lead name is required.', 'NAME_REQUIRED');
+  }
+
+  if (data.businessType === 'B2B' && (!data.companyName || !data.companyName.trim())) {
+    throw ApiError.badRequest('Company name is required for B2B leads.', 'COMPANY_NAME_REQUIRED');
+  }
+
+  const dupCheck = await crmRepository.checkDuplicateLeads(auth, { email: data.email, phone: data.phone });
+
+  const leadPayload = {
+    ...data,
+    captureMethod: data.captureMethod || 'digital_intake',
+    sourceDetails: {
+      ...(data.sourceDetails || {}),
+      duplicateWarning: dupCheck.hasDuplicates,
+      duplicateCount: dupCheck.matches.length
+    }
+  };
+
+  const r = await crmRepository.createLead(auth, leadPayload);
+  const lead = r.rows[0];
+
+  if (data.autoAssign) {
+    try {
+      await crmRepository.assignLeadRoundRobin(auth, lead.id);
+    } catch (err) {
+      console.warn('[intakeLead] Auto-assignment skipped:', err.message);
+    }
+  }
+
+  await audit(auth, 'intake', 'leads', 'lead', lead.id);
+  return {
+    lead,
+    duplicateWarning: dupCheck.hasDuplicates,
+    duplicateMatches: dupCheck.matches
+  };
+}
+
+async function deleteLead(auth, id, visibleClause = 'TRUE', visibleParams = []) {
   const r = await crmRepository.deleteLead(auth, id, visibleClause, visibleParams);
   if (!r.rowCount) {
     throw ApiError.notFound('Lead not found or outside your visibility scope', 'LEAD_NOT_FOUND');
@@ -260,13 +488,28 @@ async function getTeam(auth) {
 }
 
 module.exports = {
+  checkLeadsSchema: (pool) => crmRepository.checkLeadsSchema(pool),
   listEntities,
+  listLeads,
+  getLeadById,
   listLeadTypes,
   getLeadTimeline,
   listCallOptions,
   createLead,
   updateLead,
   deleteLead,
+  assignLead,
+  convertLead,
+  getLeadMeta,
+  getLeadMetrics,
+  getLeadSources,
+  toggleLeadSource,
+  getEligibleAssignees,
+  getAssignmentRules,
+  updateAssignmentRule,
+  checkDuplicates,
+  batchImportLeads,
+  intakeLead,
   createContact,
   createAccount,
   createDeal,
