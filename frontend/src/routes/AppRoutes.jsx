@@ -9,6 +9,7 @@ import LoginPage from '../features/auth/pages/LoginPage';
 import DashboardPage from '../pages/DashboardPage';
 import DataPage from '../pages/DataPage';
 import LeadTimelinePage from '../pages/LeadTimelinePage';
+import LeadsPage from '../pages/leads/LeadsPage';
 import TasksPage from '../pages/TasksPage';
 import CallsPage from '../pages/CallsPage';
 import NotesPage from '../pages/NotesPage';
@@ -149,6 +150,10 @@ export function AppRoutes() {
             path="/platform/reports"
             element={<ReportsPage />}
           />
+
+          {/* Dedicated Leads Management Workspace */}
+          <Route path="/module/leads" element={<LeadsPage />} />
+          <Route path="/module/leads/:id" element={<LeadsPage />} />
 
           {/* CRM Core Modules */}
           <Route path="/crm/calls" element={<CallsPage />} />

@@ -3,6 +3,7 @@ const crmController = require('./crm.controller');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
 const {
   requirePermission,
+  requireLeadsPermission,
   requireTenantNavigationPermission
 } = require('../../common/middlewares/permissions');
 const { requireFeature } = require('../../common/middlewares/feature.middleware');
@@ -10,6 +11,12 @@ const { requireFeature } = require('../../common/middlewares/feature.middleware'
 const {
   createLeadSchema,
   updateLeadSchema,
+  assignLeadSchema,
+  convertLeadSchema,
+  sourceToggleSchema,
+  assignmentRuleSchema,
+  batchImportSchema,
+  intakeLeadSchema,
   createContactSchema,
   createAccountSchema,
   createDealSchema,
@@ -29,7 +36,16 @@ const router = express.Router();
 
 router.use(auth);
 
-// Generic entity listings scoped by visibility & feature entitlement
+// --- Leads Management Routes ---
+// Lead Metadata (Single source of truth for statuses, transitions, business types, sources)
+router.get(
+  '/leads/meta',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.view'),
+  crmController.getLeadMeta
+);
+
+// Lead Types (metadata)
 router.get(
   '/leads/types',
   requireFeature('lead_management'),
@@ -37,13 +53,140 @@ router.get(
   crmController.listLeadTypes
 );
 
+// Lead Metrics / KPIs
+router.get(
+  '/leads/metrics',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.view'),
+  crmController.getLeadMetrics
+);
+
+// Configurable Lead Sources
+router.get(
+  '/leads/sources',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_sources'),
+  crmController.getLeadSources
+);
+
+router.patch(
+  '/leads/sources/:id',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_sources'),
+  validate(sourceToggleSchema),
+  crmController.toggleLeadSource
+);
+
+// Round Robin Assignment Rules
+router.get(
+  '/leads/assignment-rules',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_rules'),
+  crmController.getAssignmentRules
+);
+
+router.put(
+  '/leads/assignment-rules/:id',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_rules'),
+  validate(assignmentRuleSchema),
+  crmController.updateAssignmentRule
+);
+
+// Eligible Assignees
+router.get(
+  '/leads/eligible-assignees',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.assign'),
+  crmController.getEligibleAssignees
+);
+
+// Duplicate check
+router.get(
+  '/leads/duplicates',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.view'),
+  crmController.checkDuplicates
+);
+
+// Batch CSV Import
+router.post(
+  '/leads/import',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.import'),
+  validate(batchImportSchema),
+  crmController.batchImportLeads
+);
+
+// Generic Digital Intake Endpoint
+router.post(
+  '/leads/intake',
+  requireFeature('lead_management'),
+  validate(intakeLeadSchema),
+  crmController.intakeLead
+);
+
+// Leads List (Supports search, filter, pagination, backwards compatible)
 router.get(
   '/leads',
   requireFeature('lead_management'),
   requirePermission('leads.view'),
-  crmController.listEntities('leads', 'owner_user_id')
+  crmController.listLeads
 );
 
+// Lead Single Details
+router.get(
+  '/leads/:id',
+  requireFeature('lead_management'),
+  requirePermission('leads.view'),
+  crmController.getLeadById
+);
+
+// Create Lead
+router.post(
+  '/leads',
+  requireFeature('lead_management'),
+  requirePermission('leads.create'),
+  validate(createLeadSchema),
+  crmController.createLead
+);
+
+// Update Lead
+router.patch(
+  '/leads/:id',
+  requireFeature('lead_management'),
+  requirePermission('leads.edit'),
+  validate(updateLeadSchema),
+  crmController.updateLead
+);
+
+// Assign Lead (manual or round-robin, restricted via leads.assign permission)
+router.post(
+  '/leads/:id/assign',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.assign'),
+  validate(assignLeadSchema),
+  crmController.assignLead
+);
+
+// Convert Lead to Contact (restricted via leads.convert permission)
+router.post(
+  '/leads/:id/convert',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.convert'),
+  validate(convertLeadSchema),
+  crmController.convertLead
+);
+
+// Delete Lead
+router.delete(
+  '/leads/:id',
+  requireFeature('lead_management'),
+  requirePermission('leads.delete'),
+  crmController.deleteLead
+);
+
+// --- Generic entity listings scoped by visibility & feature entitlement ---
 router.get(
   '/leads/:id/timeline',
   requireFeature('lead_management'),

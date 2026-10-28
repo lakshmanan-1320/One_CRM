@@ -410,17 +410,7 @@ export function Sidebar({
           supplied.find((item) => item.key === 'users') ||
           CLIENT_ADMIN_MENU[1];
         const suppliedActivities =
-          supplied.find((item) => item.key === 'activities') ||
-          CLIENT_ADMIN_MENU[2];
-        const activities = {
-          ...suppliedActivities,
-          subItems: [
-            ...(suppliedActivities.subItems || []),
-            ...CLIENT_ADMIN_MENU[2].subItems.filter((required) =>
-              !suppliedActivities.subItems?.some((item) => item.path === required.path),
-            ),
-          ],
-        };
+          supplied.find((item) => item.key === 'activities');
         const suppliedSettings = supplied.find((item) => item.key === 'settings') || CLIENT_ADMIN_MENU[3];
         const userManagement = {
           ...suppliedUsers,
@@ -446,14 +436,23 @@ export function Sidebar({
         return [
           dashboard,
           userManagement,
-          activities,
+          suppliedActivities || CLIENT_ADMIN_MENU[2],
           CLIENT_ADMIN_MENU[5],
           settings,
           ...supplied.filter(
-            (item) => !['dashboard', 'users', 'activities', 'settings', 'communication'].includes(item.key)
+            (item) =>
+              ![
+                'dashboard',
+                'users',
+                'activities',
+                'settings',
+                'communication',
+              ].includes(item.key)
           ),
-          ...(supplied.some((item) => item.key === 'support') ? [] : [CLIENT_ADMIN_MENU[4]]),
-        ];
+          ...(supplied.some((item) => item.key === 'support')
+            ? []
+            : [CLIENT_ADMIN_MENU[4]]),
+        ].filter(Boolean);
       })()
     : Array.isArray(navigation) && navigation.length > 0
       ? navigation

@@ -1,6 +1,7 @@
 const panelRepository = require('./panel.repository');
 
 const masterDb = require('../../infrastructure/masterDb');
+const coreModulesService = require('../../common/services/coreModules.service');
 
 function submenuKeyFor(item) {
   return String(typeof item === 'string' ? item : item.label || '')
@@ -396,6 +397,7 @@ const MODULE_META = {
     label: 'Settings',
     icon: 'settings',
     path: '/module/settings',
+    isAlwaysAllowedForClientAdmin: true,
     getSubItems: () => [
       'Company Profile',
       'Users & Roles',
@@ -430,6 +432,7 @@ const MODULE_META = {
     label: 'User Management',
     icon: 'users',
     path: '/module/users/add',
+    isAlwaysAllowedForClientAdmin: true,
     getSubItems: () => [
       { label: 'Add Users', path: '/module/users/add' },
       { label: 'Create hierarchy', path: '/module/users/roles' },
@@ -599,9 +602,8 @@ async function getRoleNavigation(auth) {
   }
 
   // Intersect user permissions with tenant's enabled feature entitlements from Master DB
-  const enabledFeatureSet = new Set([
-    'lead_management',
-  ]);
+  const coreModuleCodes = await coreModulesService.getCoreModuleCodes();
+  const enabledFeatureSet = new Set(coreModuleCodes);
 
   if (auth.tenantId) {
     try {
@@ -748,7 +750,7 @@ async function getRoleNavigation(auth) {
       label: meta.label,
       path: meta.path,
       icon: meta.icon,
-      isAlwaysAllowed: Boolean(meta.isAlwaysAllowed),
+      isAlwaysAllowed: Boolean(meta.isAlwaysAllowed || (isClientAdmin && meta.isAlwaysAllowedForClientAdmin)),
       subItems: meta.getSubItems(finalScope),
     });
   }
@@ -951,15 +953,19 @@ async function getMe(auth) {
     ],
   };
 
-  const enabledFeatureCodes = new Set(
-    f.rows.map(
-      (feature) => feature.feature_code
-    )
-  );
-
   const isClientAdmin =
     auth.panel === 'client_admin' ||
     auth.user?.is_client_admin;
+
+  const coreModuleCodes = await coreModulesService.getCoreModuleCodes();
+  const enabledFeatureCodes = new Set(
+    f.rows.map((feature) => feature.feature_code)
+  );
+  if (isClientAdmin) {
+    for (const code of coreModuleCodes) {
+      enabledFeatureCodes.add(code);
+    }
+  }
 
   const filteredNavigation = navigation.filter(
     (item) => {

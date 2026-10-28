@@ -53,10 +53,27 @@ export function ProtectedRoute({ allowedPanel }) {
     }
   }
 
-  if (panel !== 'client_admin' && panel !== 'super_admin' && location.pathname.startsWith('/module/')) {
+  if (panel !== 'super_admin' && location.pathname.startsWith('/module/')) {
+    const isAlwaysAllowed = (navigation || []).some((item) => {
+      if (!(item.alwaysAllowed || item.isAlwaysAllowed)) return false;
+      const paths = [
+        item.path,
+        ...(item.subItems || []).map((subItem) =>
+          typeof subItem === 'string' ? null : subItem.path
+        ),
+      ].filter(Boolean);
+      return paths.some((path) => {
+        const [pathName] = path.split('?');
+        return location.pathname === pathName || location.pathname.startsWith(`${pathName}/`);
+      });
+    });
+
+    if (isAlwaysAllowed) {
+      return <Outlet />;
+    }
     const current = `${location.pathname}${location.search}`;
     const allowedPaths = (navigation || []).flatMap((item) =>
-      (item.subItems || []).map((subItem) => typeof subItem === 'string' ? null : subItem.path),
+      [item.path, ...(item.subItems || []).map((subItem) => typeof subItem === 'string' ? null : subItem.path)],
     ).filter(Boolean);
     const allowed = current === '/dashboard' || allowedPaths.some((path) => {
       const [pathName, query] = path.split('?');
