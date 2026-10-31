@@ -18,7 +18,30 @@ const masterDb = require('../../infrastructure/masterDb');
 async function listTenants() {
   const { rows } = await masterDb.query(
     `SELECT t.tenant_id, t.tenant_name, t.company_code, t.tenant_status,
-            c.provider_key, c.sender_id, c.status, c.last_error, c.last_validated_at, c.updated_at,
+            COALESCE(
+              (SELECT CASE WHEN md.code = 'comm_sms_bulksms' THEN 'bulksms'
+                           WHEN md.code = 'comm_sms_msg91' THEN 'msg91'
+                           ELSE c.provider_key END
+                 FROM public.tenant_features tf
+                 JOIN public.module_definitions md ON (tf.module_id = md.id OR tf.feature_code = md.code)
+                WHERE tf.tenant_id = t.tenant_id AND tf.enabled = true AND md.active = true AND md.code LIKE 'comm_sms_%'
+                ORDER BY md.sort_order ASC LIMIT 1),
+              c.provider_key,
+              'bulksms'
+            ) AS provider_key,
+            c.sender_id,
+            CASE 
+              WHEN c.provider_key IS NOT NULL AND c.provider_key <> COALESCE(
+                (SELECT CASE WHEN md.code = 'comm_sms_bulksms' THEN 'bulksms'
+                             WHEN md.code = 'comm_sms_msg91' THEN 'msg91'
+                             ELSE c.provider_key END
+                   FROM public.tenant_features tf
+                   JOIN public.module_definitions md ON (tf.module_id = md.id OR tf.feature_code = md.code)
+                  WHERE tf.tenant_id = t.tenant_id AND tf.enabled = true AND md.active = true AND md.code LIKE 'comm_sms_%'
+                  ORDER BY md.sort_order ASC LIMIT 1), c.provider_key) THEN 'draft'
+              ELSE c.status
+            END AS status,
+            c.last_error, c.last_validated_at, c.updated_at,
             EXISTS (
               SELECT 1 FROM public.tenant_features tf
               JOIN public.module_definitions md ON (tf.module_id = md.id OR tf.feature_code = md.code)
@@ -42,6 +65,38 @@ async function findTenant(tenantId) {
 }
 
 /** Which of `codes` are enabled (and active in the catalogue) for the tenant. */
+/** Finds which comm_sms_* provider feature code is enabled for the tenant. */
+async function findEntitledProviderCode(tenantId) {
+  const { rows } = await masterDb.query(
+    `SELECT md.code
+       FROM public.module_definitions md
+       JOIN public.tenant_features tf ON (tf.module_id = md.id OR tf.feature_code = md.code)
+      WHERE tf.tenant_id = $1 AND tf.enabled = true AND md.active = true AND md.code LIKE 'comm_sms_%'
+      ORDER BY md.sort_order ASC, md.code ASC
+      LIMIT 1`,
+    [tenantId]
+  );
+  return rows[0]?.code || null;
+}
+
+async function syncTenantConfigProvider(tenantId, providerKey, { status = 'draft', lastError = null } = {}) {
+  const { rows } = await masterDb.query(
+    `INSERT INTO public.tenant_sms_configs AS c
+       (tenant_id, provider_key, credentials_encrypted, sender_id, default_country_code, status, last_error)
+     VALUES ($1, $2, '', 'CRM', '91', $3, $4)
+     ON CONFLICT (tenant_id) DO UPDATE SET
+       provider_key = EXCLUDED.provider_key,
+       status = EXCLUDED.status,
+       last_validated_at = NULL,
+       activated_at = NULL,
+       last_error = EXCLUDED.last_error,
+       updated_at = NOW()
+     RETURNING ${CONFIG_COLUMNS}`,
+    [tenantId, providerKey, status, lastError]
+  );
+  return rows[0] || null;
+}
+
 async function findEnabledFeatureCodes(tenantId, codes) {
   const { rows } = await masterDb.query(
     `SELECT DISTINCT md.code
@@ -300,6 +355,8 @@ async function findTenantsWithRecentSends(hours) {
 module.exports = {
   listTenants,
   findTenant,
+  findEntitledProviderCode,
+  syncTenantConfigProvider,
   findEnabledFeatureCodes,
   findConfig,
   upsertConfig,

@@ -12,9 +12,9 @@ import { toast } from 'react-toastify';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import { useSmsSetupStore } from '../store/useSmsSetupStore';
 
-const emptyForm = (config, providers) => ({
-  providerKey: config?.providerKey || providers[0]?.key || '',
-  credentials: {},
+const emptyForm = (config, providers, entitledKey) => ({
+  providerKey: entitledKey || config?.providerKey || providers[0]?.key || '',
+  credentials: { ...(config?.publicCredentials || {}) },
   senderId: config?.senderId || '',
   dltEntityId: config?.dltEntityId || '',
   defaultCountryCode: config?.defaultCountryCode || '91',
@@ -23,10 +23,11 @@ const emptyForm = (config, providers) => ({
 export default function SmsAccountForm() {
   const { options, setup, isSaving, saveConfig, recheck, removeConfig } = useSmsSetupStore();
   const config = setup?.config;
-  const [form, setForm] = useState(() => emptyForm(config, options.providers));
+  const entitledKey = setup?.entitledProviderKey || config?.providerKey;
+  const [form, setForm] = useState(() => emptyForm(config, options.providers, entitledKey));
   const [confirmRemove, setConfirmRemove] = useState(false);
 
-  useEffect(() => { setForm(emptyForm(config, options.providers)); }, [setup?.tenant?.tenantId, config?.updatedAt, options.providers]);
+  useEffect(() => { setForm(emptyForm(config, options.providers, entitledKey)); }, [setup?.tenant?.tenantId, config?.updatedAt, entitledKey, options.providers]);
 
   const provider = useMemo(() => options.providers.find((p) => p.key === form.providerKey), [options.providers, form.providerKey]);
   // Saved secrets are never sent back; a blank field keeps the saved value.
@@ -47,7 +48,7 @@ export default function SmsAccountForm() {
     if (!result.success) return toast.error(result.error);
     if (result.check.ok) toast.success('Saved. The account details work.');
     else toast.warn(`Saved, but the check failed: ${result.check.message}`);
-    setForm((current) => ({ ...current, credentials: {} }));
+    setForm((current) => ({ ...current, credentials: { ...(config?.publicCredentials || current.credentials) } }));
     return undefined;
   };
 
@@ -70,9 +71,24 @@ export default function SmsAccountForm() {
       <div className="sms-form-grid">
         <label className="sms-field full">
           SMS service
-          <select className="sms-select" value={form.providerKey} onChange={(e) => update('providerKey', e.target.value)} required>
-            {options.providers.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+          <select
+            className="sms-select"
+            value={form.providerKey}
+            onChange={(e) => update('providerKey', e.target.value)}
+            disabled={Boolean(setup?.entitledProviderKey)}
+            required
+          >
+            {options.providers.map((p) => (
+              <option key={p.key} value={p.key}>
+                {p.name} {setup?.entitledProviderKey === p.key ? '(Assigned in Module Assignment)' : ''}
+              </option>
+            ))}
           </select>
+          {setup?.entitledProviderKey && (
+            <small style={{ color: '#0284c7', marginTop: 4, display: 'block', fontWeight: 500 }}>
+              Active module assigned to this company: <b>{setup?.entitledProviderName || form.providerKey}</b>
+            </small>
+          )}
         </label>
 
         {(provider?.fields || []).map((field) => (

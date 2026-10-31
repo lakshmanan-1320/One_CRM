@@ -133,7 +133,16 @@ export default function PlatformSmsPage() {
                   </div>
                   <div className="sms-actions">
                     <SetupStatusPill status={config?.status || 'not_set_up'} />
-                    {config && ['active', 'validated', 'suspended'].includes(config.status) && (
+                    {config && config.status === 'validated' && (
+                      <button type="button" className="sms-btn sms-btn-primary sms-btn-sm" disabled={isSaving} onClick={async () => {
+                        const res = await setPaused(false);
+                        if (res.success) toast.success('SMS is now active for this company.');
+                        else toast.error(res.error);
+                      }}>
+                        <PlayCircle size={14} /> Turn on SMS
+                      </button>
+                    )}
+                    {config && ['active', 'suspended'].includes(config.status) && (
                       <button type="button" className="sms-btn sms-btn-light sms-btn-sm" disabled={isSaving} onClick={togglePause}>
                         {config.status === 'suspended' ? <><PlayCircle size={14} /> Resume</> : <><PauseCircle size={14} /> Pause</>}
                       </button>

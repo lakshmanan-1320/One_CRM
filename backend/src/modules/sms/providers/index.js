@@ -9,12 +9,13 @@
 
 const ApiError = require('../../../common/errors/ApiError');
 const msg91 = require('./msg91/msg91.provider');
+const bulksms = require('./bulksms/bulksms.provider');
 const mock = require('./mock/mock.provider');
 
 const isProduction = () => process.env.NODE_ENV === 'production';
 
 function registry() {
-  const providers = { msg91 };
+  const providers = { msg91, bulksms };
   if (!isProduction()) providers.mock = mock;
   return providers;
 }

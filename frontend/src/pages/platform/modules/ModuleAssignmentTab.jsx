@@ -165,6 +165,74 @@ export default function ModuleAssignmentTab({ initialTenantId }) {
   const applyToggleChange = (code, enabled, module) => {
     setAssignmentState((prev) => {
       const next = { ...prev };
+
+      // Case 1: SMS Provider Child (e.g. comm_sms_msg91 or comm_sms_bulksms)
+      // Only ONE active SMS provider is allowed per client workspace at a time.
+      if (code.startsWith('comm_sms_')) {
+        if (enabled) {
+          // Enable this provider and mutually exclude all other SMS providers
+          Object.keys(next).forEach((k) => {
+            if (k.startsWith('comm_sms_')) {
+              next[k] = { ...next[k], enabled: k === code };
+            }
+          });
+          // Ensure parent comm_sms is enabled
+          if (next['comm_sms']) {
+            next['comm_sms'] = { ...next['comm_sms'], enabled: true };
+          }
+          // Ensure grandparent communication is enabled
+          if (next['communication']) {
+            next['communication'] = { ...next['communication'], enabled: true };
+          }
+        } else {
+          // Turn off this provider
+          next[code] = { ...next[code], enabled: false };
+          // If no other SMS provider remains enabled, turn off parent comm_sms
+          const hasOtherSms = Object.keys(next).some((k) => k.startsWith('comm_sms_') && k !== code && next[k]?.enabled);
+          if (!hasOtherSms && next['comm_sms']) {
+            next['comm_sms'] = { ...next['comm_sms'], enabled: false };
+          }
+        }
+        return next;
+      }
+
+      // Case 2: Parent comm_sms toggled
+      if (code === 'comm_sms') {
+        next[code] = { ...next[code], enabled };
+        if (enabled) {
+          // For SMS, at most ONE provider child can be active at a time!
+          const existingActive = module?.children?.find((c) => next[c.code]?.enabled);
+          const targetCode = existingActive ? existingActive.code : (module?.children?.[0]?.code || 'comm_sms_msg91');
+          if (module?.children) {
+            module.children.forEach((child) => {
+              if (next[child.code]) {
+                next[child.code] = {
+                  ...next[child.code],
+                  enabled: child.code === targetCode,
+                };
+              }
+            });
+          }
+          if (next['communication']) {
+            next['communication'] = { ...next['communication'], enabled: true };
+          }
+        } else {
+          // Disabling comm_sms disables all SMS provider children
+          if (module?.children) {
+            module.children.forEach((child) => {
+              if (next[child.code]) {
+                next[child.code] = {
+                  ...next[child.code],
+                  enabled: false,
+                };
+              }
+            });
+          }
+        }
+        return next;
+      }
+
+      // Default toggle logic for all other modules
       next[code] = {
         ...next[code],
         enabled,
@@ -190,10 +258,22 @@ export default function ModuleAssignmentTab({ initialTenantId }) {
         if (!anyChildOn) {
           module.children.forEach((child) => {
             if (next[child.code]) {
-              next[child.code] = {
-                ...next[child.code],
-                enabled: true,
-              };
+              // For comm_sms, enable only ONE provider child
+              if (child.code === 'comm_sms') {
+                next[child.code] = { ...next[child.code], enabled: true };
+                const smsChildren = child.children || [];
+                const defaultSmsCode = smsChildren[0]?.code || 'comm_sms_msg91';
+                smsChildren.forEach((sc) => {
+                  if (next[sc.code]) {
+                    next[sc.code] = { ...next[sc.code], enabled: sc.code === defaultSmsCode };
+                  }
+                });
+              } else {
+                next[child.code] = {
+                  ...next[child.code],
+                  enabled: true,
+                };
+              }
             }
           });
         }
@@ -567,6 +647,11 @@ export default function ModuleAssignmentTab({ initialTenantId }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                 <strong style={{ fontSize: '15px', color: '#0f172a' }}>{mod.name}</strong>
                 <code className="module-code">{mod.code}</code>
+                {mod.code.startsWith('comm_sms_') && (
+                  <span style={{ fontSize: '11px', color: '#0369a1', background: '#e0f2fe', padding: '1px 7px', borderRadius: '4px', fontWeight: 600 }}>
+                    1 Active Provider
+                  </span>
+                )}
 
                 {isCore ? (
                   <span className="badge-required">

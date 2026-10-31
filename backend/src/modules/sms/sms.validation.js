@@ -26,10 +26,13 @@ const pauseSchema = z.object({
 });
 
 const addTemplateSchema = z.object({
-  providerTemplateId: z.string().trim().min(1, 'Template ID is required').max(80),
+  providerTemplateId: z.string().trim().max(80).optional().nullable(),
   name: optionalText(120),
   body: z.string().trim().max(1000).optional().nullable(),
   dltTemplateId: optionalText(40),
+}).refine((data) => Boolean(data.providerTemplateId || data.body), {
+  message: 'Please provide either a Template ID or the message text to create a template.',
+  path: ['body'],
 });
 
 const variableSchema = z.object({
@@ -51,6 +54,12 @@ const sendSchema = z.object({
   templateId: z.string().uuid('Please choose a message template'),
   mobile: z.string().trim().max(25).optional(),
   variables: z.record(z.string().max(500)).optional().default({}),
+});
+
+const sendBulkSchema = z.object({
+  leadIds: z.array(z.string().uuid('Invalid lead ID')).min(1, 'Please select at least one lead'),
+  templateId: z.string().uuid('Please choose a message template'),
+  customVariables: z.record(z.string().max(500)).optional().default({}),
 });
 
 const sendTestSchema = z.object({
@@ -76,6 +85,7 @@ module.exports = {
   addTemplateSchema,
   updateTemplateSchema,
   sendSchema,
+  sendBulkSchema,
   sendTestSchema,
   validate,
 };

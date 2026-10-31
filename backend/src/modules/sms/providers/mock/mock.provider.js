@@ -34,9 +34,30 @@ module.exports = {
     return { body, variables: ['name', 'company'], name: `Test template ${templateId}`, senderId: null, dltTemplateId: null };
   },
 
+  async createTemplate(_credentials, { name, body, senderId, dltTemplateId }) {
+    const providerTemplateId = `mock-tpl-${crypto.randomBytes(4).toString('hex')}`;
+    const variables = ['name', 'company'];
+    return {
+      providerTemplateId,
+      body: body || 'Hello ##name##, thank you for your interest in ##company##.',
+      variables,
+      name: name || `Test template ${providerTemplateId}`,
+      senderId: senderId || null,
+      dltTemplateId: dltTemplateId || null,
+    };
+  },
+
   async send(_credentials, { mobile }) {
     const requestId = `mock-${crypto.randomUUID()}`;
     sent.set(requestId, { mobile, at: Date.now() });
+    return { requestId };
+  },
+
+  async sendBulk(_credentials, { recipients }) {
+    const requestId = `mock-bulk-${crypto.randomUUID()}`;
+    for (const r of recipients || []) {
+      sent.set(`${requestId}-${r.mobile}`, { mobile: r.mobile, at: Date.now() });
+    }
     return { requestId };
   },
 

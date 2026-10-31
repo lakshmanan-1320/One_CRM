@@ -29,6 +29,15 @@ async function findLead(pool, leadId) {
   return rows[0] || null;
 }
 
+async function findLeadsByIds(pool, leadIds) {
+  if (!Array.isArray(leadIds) || leadIds.length === 0) return [];
+  const { rows } = await pool.query(
+    'SELECT lead_id, name, email, phone, source, status FROM leads WHERE lead_id = ANY($1)',
+    [leadIds]
+  );
+  return rows;
+}
+
 async function findUserName(pool, userId) {
   const { rows } = await pool.query('SELECT user_name FROM users WHERE user_id = $1', [userId]);
   return rows[0]?.user_name || null;
@@ -146,6 +155,7 @@ async function findUserSmsActions(pool, userId) {
 module.exports = {
   findUserSmsActions,
   findLead,
+  findLeadsByIds,
   findUserName,
   insertQueued,
   findById,

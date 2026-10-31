@@ -143,6 +143,14 @@ async function send(req, res, next) {
   }
 }
 
+async function sendBulk(req, res, next) {
+  try {
+    return ok(res, await smsService.sendBulk(req.auth.tenantId, req.tenantPool, req.auth.userId, req.body));
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function sendTest(req, res, next) {
   try {
     return created(res, await smsService.sendTest(req.auth.tenantId, req.tenantPool, req.auth.userId, req.body));
@@ -176,6 +184,7 @@ module.exports = {
   deactivate,
   listSendableTemplates,
   send,
+  sendBulk,
   sendTest,
   listMessages,
   getTenantSetupForWorkspace,

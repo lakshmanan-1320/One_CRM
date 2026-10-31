@@ -11,6 +11,7 @@ import { toast } from 'react-toastify';
 import { useAuth } from '../../hooks/useAuth';
 import leadService from '../../services/leadService';
 import SendSmsDialog from '../../features/sms/components/SendSmsDialog';
+import SendBulkSmsDialog from '../../features/sms/components/SendBulkSmsDialog';
 import { useSmsStore } from '../../features/sms/store/useSmsStore';
 
 const DEFAULT_STATUS_OPTIONS = [
@@ -45,6 +46,25 @@ export default function LeadsPage() {
   const smsStatus = useSmsStore((state) => state.status);
   const fetchSmsStatus = useSmsStore((state) => state.fetchStatus);
   const [smsLead, setSmsLead] = useState(null);
+  const [selectedLeadIds, setSelectedLeadIds] = useState(new Set());
+  const [bulkSmsOpen, setBulkSmsOpen] = useState(false);
+
+  const toggleSelectLead = (leadId) => {
+    setSelectedLeadIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(leadId)) next.delete(leadId);
+      else next.add(leadId);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedLeadIds.size === leads.length && leads.length > 0) {
+      setSelectedLeadIds(new Set());
+    } else {
+      setSelectedLeadIds(new Set(leads.map((l) => l.lead_id || l.id)));
+    }
+  };
   useEffect(() => { fetchSmsStatus({ force: true }); }, [fetchSmsStatus]);
 
   // Role permissions: dynamic, governed by tenant role permissions
@@ -565,6 +585,23 @@ export default function LeadsPage() {
         </div>
 
         <div className="flex items-center gap-3">
+          {(smsStatus?.canSend || isClientAdmin) && (
+            <button
+              type="button"
+              onClick={() => {
+                if (selectedLeadIds.size === 0 && leads.length > 0) {
+                  setSelectedLeadIds(new Set(leads.map((l) => l.lead_id || l.id)));
+                }
+                setBulkSmsOpen(true);
+              }}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 shadow-sm transition cursor-pointer"
+              title="Send a bulk SMS campaign to leads"
+            >
+              <MessageSquareText size={16} />
+              Bulk SMS Campaign
+            </button>
+          )}
+
           {canAssign && (
             <button
               onClick={() => { setImportModalOpen(true); setImportPreview([]); setImportFile(null); }}
@@ -756,12 +793,51 @@ export default function LeadsPage() {
             </div>
           </div>
 
+          {/* Bulk Actions Banner */}
+          {selectedLeadIds.size > 0 && (
+            <div className="flex items-center justify-between bg-blue-50 border border-blue-200 px-4 py-2.5 rounded-xl mb-3 shadow-sm">
+              <div className="flex items-center gap-3">
+                <span className="text-sm font-semibold text-blue-900">
+                  {selectedLeadIds.size} lead{selectedLeadIds.size === 1 ? '' : 's'} selected
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedLeadIds(new Set())}
+                  className="text-xs text-blue-600 hover:text-blue-800 underline font-medium"
+                >
+                  Clear selection
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                {(smsStatus?.canSend || isClientAdmin) && (
+                  <button
+                    type="button"
+                    onClick={() => setBulkSmsOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm transition cursor-pointer"
+                  >
+                    <MessageSquareText size={14} />
+                    Send Bulk SMS
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Table Container */}
           <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="bg-gray-50 border-b border-gray-200 text-gray-600 font-medium">
+                    <th className="py-3.5 px-4 w-10 text-center">
+                      <input
+                        type="checkbox"
+                        className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                        checked={leads.length > 0 && selectedLeadIds.size === leads.length}
+                        onChange={toggleSelectAll}
+                        aria-label="Select all leads"
+                      />
+                    </th>
                     <th className="py-3.5 px-4">Lead / Company</th>
                     <th className="py-3.5 px-4">Contact</th>
                     <th className="py-3.5 px-4">Source</th>
@@ -775,7 +851,7 @@ export default function LeadsPage() {
                 <tbody className="divide-y divide-gray-200">
                   {loading ? (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center text-gray-400">
+                      <td colSpan={9} className="py-12 text-center text-gray-400">
                         <div className="flex justify-center items-center gap-2">
                           <RefreshCw className="animate-spin text-blue-500" size={20} />
                           <span>Loading leads...</span>
@@ -784,7 +860,7 @@ export default function LeadsPage() {
                     </tr>
                   ) : leads.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center text-gray-400">
+                      <td colSpan={9} className="py-12 text-center text-gray-400">
                         <Users size={32} className="mx-auto mb-2 text-gray-300" />
                         <p className="font-medium text-gray-600">No leads found</p>
                         <p className="text-xs text-gray-400 mt-1">Try adjusting your filters or create a new lead.</p>
@@ -794,9 +870,24 @@ export default function LeadsPage() {
                     leads.map((lead) => {
                       const isB2B = lead.business_type === 'B2B';
                       const statusStyle = STATUS_OPTIONS.find((s) => s.value === lead.status)?.color || 'bg-gray-100 text-gray-700';
+                      const isSelected = selectedLeadIds.has(lead.lead_id || lead.id);
 
                       return (
-                        <tr key={lead.lead_id || lead.id} className="hover:bg-gray-50/70 transition">
+                        <tr
+                          key={lead.lead_id || lead.id}
+                          className={`hover:bg-gray-50/70 transition ${isSelected ? 'bg-blue-50/40' : ''}`}
+                        >
+                          {/* Checkbox */}
+                          <td className="py-3.5 px-4 text-center">
+                            <input
+                              type="checkbox"
+                              className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                              checked={isSelected}
+                              onChange={() => toggleSelectLead(lead.lead_id || lead.id)}
+                              aria-label={`Select ${lead.name}`}
+                            />
+                          </td>
+
                           {/* Name / Company */}
                           <td className="py-3.5 px-4">
                             <Link
@@ -1576,6 +1667,16 @@ export default function LeadsPage() {
         onClose={() => setSmsLead(null)}
         leadId={smsLead?.lead_id || smsLead?.id}
         lead={smsLead}
+      />
+
+      <SendBulkSmsDialog
+        open={bulkSmsOpen}
+        onClose={() => setBulkSmsOpen(false)}
+        selectedLeads={leads.filter((l) => selectedLeadIds.has(l.lead_id || l.id))}
+        onSent={() => {
+          setSelectedLeadIds(new Set());
+          loadLeads();
+        }}
       />
     </div>
   );

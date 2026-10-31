@@ -18,6 +18,7 @@ const { requireTenantNavigationPermission } = require('../../common/middlewares/
 const { SMS_MENU_KEY, SMS_SUBMENU_KEY } = require('./sms.utils');
 const {
   sendSchema,
+  sendBulkSchema,
   sendTestSchema,
   addTemplateSchema,
   updateTemplateSchema,
@@ -48,5 +49,7 @@ router.delete('/templates/:templateId', requirePanel('client_admin'), controller
 
 router.get('/messages', canView, controller.listMessages);
 router.post('/messages', canSend, validate(sendSchema), controller.send);
+router.post('/messages/bulk', canSend, validate(sendBulkSchema), controller.sendBulk);
+router.post('/send-bulk', canSend, validate(sendBulkSchema), controller.sendBulk);
 
 module.exports = router;

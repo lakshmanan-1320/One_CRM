@@ -522,6 +522,23 @@ async function saveTenantModuleEntitlements(auth, tenantId, modulesToUpdate, con
     }
   }
 
+  // Validation 4: SMS provider exclusivity (only ONE active SMS provider allowed per client)
+  const smsModule = existingModules.find((m) => m.code === 'comm_sms');
+  const smsProviderCodes = existingModules
+    .filter((m) => m.code.startsWith('comm_sms_') || (smsModule && m.parent_id === smsModule.id))
+    .map((m) => m.code);
+
+  const enabledSmsProviders = smsProviderCodes.filter((code) => {
+    return updateMap.has(code) ? updateMap.get(code) : Boolean(existingMap.get(code)?.enabled);
+  });
+
+  if (enabledSmsProviders.length > 1) {
+    throw ApiError.badRequest(
+      'A client can have only one active SMS provider (MSG91 or BulkSMS) at a time.',
+      'MULTIPLE_SMS_PROVIDERS_NOT_ALLOWED'
+    );
+  }
+
   // Execute database updates inside a transaction
   const auditEvents = [];
   await masterDb.withTransaction(async (client) => {
