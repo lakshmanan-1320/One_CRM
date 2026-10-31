@@ -97,6 +97,7 @@ export const ENDPOINTS = {
     SMS_TEMPLATES_MANAGE: '/tenant/integrations/sms/templates/manage',
     SMS_TEMPLATE: (templateId) => `/tenant/integrations/sms/templates/${templateId}`,
     SMS_MESSAGES: '/tenant/integrations/sms/messages',
+    SMS_SEND_BULK: '/tenant/integrations/sms/messages/bulk',
   },
   NOTIFICATIONS: {
     LIST: '/notifications',

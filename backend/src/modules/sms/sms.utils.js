@@ -52,6 +52,9 @@ function humanizeKey(key) {
 
 function guessSource(key) {
   const k = String(key).toLowerCase();
+  if (k === 'fn' || k === 'f0') return 'lead.name';
+  if (k === 'sn') return '';
+  if (k === 'f1') return 'company.name';
   if (/company|org|brand|business/.test(k)) return 'company.name';
   if (/agent|sender|executive|staff|user/.test(k)) return 'user.name';
   if (/phone|mobile/.test(k)) return 'lead.phone';
@@ -79,16 +82,26 @@ function resolveVariables(variables, context) {
   return Object.fromEntries((variables || []).map((v) => [v.key, v.mapTo ? String(lookup[v.mapTo] ?? '') : '']));
 }
 
-/** Template text with ##key## placeholders replaced. */
+/** Template text with ##key## and {key} placeholders replaced. */
 function renderTemplate(body, values) {
-  return String(body || '').replace(/##\s*([A-Za-z0-9_]+)\s*##/g, (_, key) => String(values?.[key] ?? ''));
+  let str = String(body || '');
+  // Standard CRM ##key## format
+  str = str.replace(/##\s*([A-Za-z0-9_]+)\s*##/g, (_, key) => String(values?.[key] ?? ''));
+  // Bracket formats: {#var#}, {var}, and BulkSMS positional {F0######}, {fn######}
+  str = str.replace(/\{(?:#?\s*([A-Za-z0-9_]+)\s*#?|(F\d+|fn|sn)#*)\}/gi, (match, k1, k2) => {
+    const key = k1 || k2;
+    return values?.[key] !== undefined ? String(values[key]) : match;
+  });
+  return str;
 }
 
-/** Variables appear as ##name##, {#var#}, or {var} in template text. */
+/** Variables appear as ##name##, {#var#}, {var}, or BulkSMS {F0###}, {fn###}. */
 function extractVariables(body) {
   const keys = new Set();
-  for (const match of String(body || '').matchAll(/##\s*([A-Za-z0-9_]+)\s*##/g)) keys.add(match[1]);
-  for (const match of String(body || '').matchAll(/\{#?\s*([A-Za-z0-9_]+)\s*#?\}/g)) keys.add(match[1]);
+  const text = String(body || '');
+  for (const match of text.matchAll(/##\s*([A-Za-z0-9_]+)\s*##/g)) keys.add(match[1]);
+  for (const match of text.matchAll(/\{#?\s*([A-Za-z0-9_]+)\s*#?\}/g)) keys.add(match[1]);
+  for (const match of text.matchAll(/\{(F\d+|fn|sn)#*\}/gi)) keys.add(match[1]);
   return [...keys];
 }
 

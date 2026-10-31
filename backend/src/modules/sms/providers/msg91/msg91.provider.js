@@ -85,6 +85,40 @@ module.exports = {
     };
   },
 
+  /**
+   * Registers a new template directly with MSG91 via POST /api/v5/sms/addTemplate.
+   * Returns the generated template_id from MSG91.
+   */
+  async createTemplate({ authKey }, { name, body, senderId, dltTemplateId }) {
+    if (!body || !String(body).trim()) {
+      throw new SmsProviderError('Template body cannot be empty.', { code: 'EMPTY_BODY' });
+    }
+    const templateName = name || `template_${Date.now()}`;
+    const res = await client.addTemplate(authKey, {
+      template: body,
+      templateName,
+      senderId: senderId || undefined,
+      dltTemplateId: dltTemplateId || undefined,
+      smsType: 'NORMAL',
+    });
+
+    const templateId = res?.data?.template_id || res?.template_id;
+    if (!templateId) {
+      throw new SmsProviderError('MSG91 created the template but returned no template ID.', {
+        code: 'PROVIDER_NO_REFERENCE',
+      });
+    }
+
+    return {
+      providerTemplateId: String(templateId),
+      body: String(body),
+      variables: extractVariables(body),
+      name: templateName,
+      senderId: senderId || null,
+      dltTemplateId: dltTemplateId || null,
+    };
+  },
+
   /** @returns {Promise<{ requestId: string }>} */
   async send({ authKey }, { templateId, mobile, variables }) {
     const body = await client.sendFlow(authKey, {
@@ -94,6 +128,36 @@ module.exports = {
     const requestId = body?.message || body?.request_id || body?.requestId;
     if (!requestId) {
       throw new SmsProviderError('MSG91 accepted the request but returned no reference.', { code: 'PROVIDER_NO_REFERENCE' });
+    }
+    return { requestId: String(requestId) };
+  },
+
+  /**
+   * Dispatches bulk SMS to multiple recipients in a single MSG91 Flow API call.
+   * @param {{ authKey: string }} credentials
+   * @param {{ templateId: string, recipients: Array<{ mobile: string, variables: Record<string, string> }> }} param1
+   * @returns {Promise<{ requestId: string }>}
+   */
+  async sendBulk({ authKey }, { templateId, recipients }) {
+    if (!Array.isArray(recipients) || recipients.length === 0) {
+      throw new SmsProviderError('Recipients list cannot be empty.', { code: 'EMPTY_RECIPIENTS' });
+    }
+
+    const formattedRecipients = recipients.map((r) => ({
+      mobiles: r.mobile,
+      ...(r.variables || {}),
+    }));
+
+    const body = await client.sendFlow(authKey, {
+      templateId,
+      recipients: formattedRecipients,
+    });
+
+    const requestId = body?.message || body?.request_id || body?.requestId;
+    if (!requestId) {
+      throw new SmsProviderError('MSG91 accepted the bulk request but returned no reference.', {
+        code: 'PROVIDER_NO_REFERENCE',
+      });
     }
     return { requestId: String(requestId) };
   },

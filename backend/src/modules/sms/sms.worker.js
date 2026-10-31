@@ -60,6 +60,8 @@ async function deliverRow(row, workerId) {
       templateId: row.payload.providerTemplateId,
       mobile: row.payload.mobile,
       variables: row.payload.variables,
+      body: row.payload.body,
+      sender: row.payload.sender || config.sender_id,
     });
     await smsRepository.markOutboxSent(row.sms_id, workerId, requestId);
     await messageRepository.markSent(pool, row.message_id, requestId);

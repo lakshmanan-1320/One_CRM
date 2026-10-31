@@ -8,7 +8,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { MessageSquareText, AlertCircle, RefreshCw, Search, FileText } from 'lucide-react';
+import { MessageSquareText, AlertCircle, RefreshCw, Search, FileText, Users } from 'lucide-react';
 import { useSmsStore } from '../store/useSmsStore';
 import { subscribeSmsStatus } from '../../../realtime/socketClient';
 import { useAuth } from '../../../hooks/useAuth';
@@ -92,9 +92,16 @@ export default function SmsMessagesPage() {
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           {activeTab === 'messages' && (
-            <button type="button" className="sms-btn sms-btn-light" onClick={() => fetchMessages(query)}>
-              <RefreshCw size={14} /> Refresh
-            </button>
+            <>
+              {status?.canSend && (
+                <Link to="/module/leads" className="sms-btn sms-btn-primary" style={{ textDecoration: 'none' }}>
+                  <Users size={14} /> Send Bulk SMS to Leads
+                </Link>
+              )}
+              <button type="button" className="sms-btn sms-btn-light" onClick={() => fetchMessages(query)}>
+                <RefreshCw size={14} /> Refresh
+              </button>
+            </>
           )}
           {activeTab === 'templates' && (
             <button type="button" className="sms-btn sms-btn-light" onClick={() => fetchManagedTemplates()}>

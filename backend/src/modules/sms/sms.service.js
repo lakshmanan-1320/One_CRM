@@ -64,6 +64,38 @@ async function isEntitled(tenantId, providerKey = null) {
   return codes.every((code) => enabled.has(code));
 }
 
+/** Active SMS provider from Module Assignment catalogue. */
+async function getEntitledProvider(tenantId) {
+  const code = await smsRepository.findEntitledProviderCode(tenantId);
+  if (code === 'comm_sms_bulksms') return getProvider('bulksms');
+  if (code === 'comm_sms_msg91') return getProvider('msg91');
+  const hasSms = await smsRepository.findEnabledFeatureCodes(tenantId, [SMS_FEATURE]);
+  if (hasSms.has(SMS_FEATURE)) {
+    return getProvider('bulksms') || getProvider('msg91');
+  }
+  return null;
+}
+
+/** Self-healing sync between Module Assignment and tenant_sms_configs. */
+async function ensureTenantConfig(tenantId) {
+  const entitledProvider = await getEntitledProvider(tenantId);
+  if (!entitledProvider) return { entitledProvider: null, config: null };
+
+  let config = await smsRepository.findConfig(tenantId);
+  if (!config) {
+    config = await smsRepository.syncTenantConfigProvider(tenantId, entitledProvider.key, {
+      status: 'draft',
+      lastError: null,
+    });
+  } else if (config.provider_key !== entitledProvider.key) {
+    config = await smsRepository.syncTenantConfigProvider(tenantId, entitledProvider.key, {
+      status: 'draft',
+      lastError: `SMS provider changed to ${entitledProvider.name}. Please configure API credentials.`,
+    });
+  }
+  return { entitledProvider, config };
+}
+
 /** Config row + provider + decrypted credentials, or a 409 when not set up. */
 async function loadAccount(tenantId) {
   const config = await smsRepository.findConfig(tenantId);
@@ -108,14 +140,32 @@ async function checkCredentials(provider, credentials) {
 function toConfigView(config) {
   if (!config) return null;
   const provider = getProvider(config.provider_key);
+  let decryptedCreds = {};
+  let hasValidCreds = false;
+  try {
+    if (config.credentials_encrypted) {
+      decryptedCreds = decryptCredentials(config.credentials_encrypted) || {};
+      hasValidCreds = provider.fields.every((f) => !f.required || Boolean(decryptedCreds[f.name]));
+    }
+  } catch (_) {
+    decryptedCreds = {};
+    hasValidCreds = false;
+  }
+  const publicCredentials = {};
+  for (const field of (provider?.fields || [])) {
+    if (field.type !== 'secret' && decryptedCreds[field.name]) {
+      publicCredentials[field.name] = decryptedCreds[field.name];
+    }
+  }
   return {
     providerKey: config.provider_key,
-    providerName: provider.name,
+    providerName: provider?.name || config.provider_key,
+    publicCredentials,
     senderId: config.sender_id,
     dltEntityId: config.dlt_entity_id,
     defaultCountryCode: config.default_country_code,
-    status: config.status,
-    hasCredentials: Boolean(config.credentials_encrypted),
+    status: config.status === 'draft' || !hasValidCreds ? 'not_set_up' : config.status,
+    hasCredentials: hasValidCreds,
     lastError: config.last_error,
     lastValidatedAt: config.last_validated_at,
     activatedAt: config.activated_at,
@@ -146,8 +196,8 @@ async function requireTenant(tenantId) {
 
 function nextStatus(previous, ok) {
   if (!ok) return 'error';
-  if (previous === 'active' || previous === 'suspended') return previous;
-  return 'validated';
+  if (previous === 'suspended') return previous;
+  return 'active';
 }
 
 /**
@@ -190,14 +240,13 @@ async function listTenants() {
 
 async function getTenantSetup(tenantId) {
   const tenant = await requireTenant(tenantId);
-  const [config, templates, entitled] = await Promise.all([
-    smsRepository.findConfig(tenantId),
-    smsRepository.listTemplates(tenantId),
-    isEntitled(tenantId),
-  ]);
+  const { entitledProvider, config } = await ensureTenantConfig(tenantId);
+  const templates = await smsRepository.listTemplates(tenantId);
   return {
     tenant: { tenantId: tenant.tenant_id, tenantName: tenant.tenant_name, companyCode: tenant.company_code },
-    smsEnabled: entitled,
+    smsEnabled: Boolean(entitledProvider),
+    entitledProviderKey: entitledProvider?.key || null,
+    entitledProviderName: entitledProvider?.name || null,
     config: toConfigView(config),
     templates: templates.map(toTemplateView),
     variableSources: VARIABLE_SOURCES,
@@ -260,14 +309,38 @@ async function removeConfig(tenantId) {
 }
 
 async function addTemplate(tenantId, input) {
-  const duplicate = await smsRepository.findTemplateByProviderId(tenantId, input.providerTemplateId);
+  const { config, provider, credentials } = await loadAccount(tenantId);
+  let providerTemplateId = input.providerTemplateId?.trim() || null;
+  let fetched = null;
+
+  // Auto-register directly on provider (MSG91 addTemplate API) if no templateId provided
+  if (!providerTemplateId) {
+    if (!input.body || !input.body.trim()) {
+      throw ApiError.badRequest('Please enter the message text for this template.', 'SMS_BODY_REQUIRED');
+    }
+    if (typeof provider.createTemplate === 'function') {
+      try {
+        fetched = await provider.createTemplate(credentials, {
+          name: input.name,
+          body: input.body,
+          senderId: input.senderId || config.sender_id,
+          dltTemplateId: input.dltTemplateId,
+        });
+        providerTemplateId = fetched.providerTemplateId;
+      } catch (err) {
+        throw toApiError(err);
+      }
+    } else {
+      providerTemplateId = `tpl_${Date.now().toString(36)}`;
+    }
+  }
+
+  const duplicate = await smsRepository.findTemplateByProviderId(tenantId, providerTemplateId);
   if (duplicate) throw ApiError.conflict('This template has already been added.', 'SMS_TEMPLATE_EXISTS');
 
-  const { provider, credentials } = await loadAccount(tenantId);
-  let fetched = null;
-  if (!input.body) {
+  if (!input.body && !fetched) {
     try {
-      fetched = await provider.getTemplate(credentials, input.providerTemplateId);
+      fetched = await provider.getTemplate(credentials, providerTemplateId);
     } catch (err) {
       throw toApiError(err);
     }
@@ -279,9 +352,9 @@ async function addTemplate(tenantId, input) {
     : defaultVariables(fetched?.variables || []);
 
   const created = await smsRepository.createTemplate(tenantId, {
-    providerTemplateId: input.providerTemplateId,
-    dltTemplateId: input.dltTemplateId || fetched?.dltTemplateId,
-    name: input.name || fetched?.name || `Template ${input.providerTemplateId}`,
+    providerTemplateId,
+    dltTemplateId: input.dltTemplateId || fetched?.dltTemplateId || null,
+    name: input.name || fetched?.name || `Template ${providerTemplateId}`,
     body: finalBody,
     variables: finalVariables,
   });
@@ -329,22 +402,42 @@ async function getUserAccess(pool, auth) {
  * user's access, and `canSend` requires both SMS on and send access.
  */
 async function getStatus(tenantId, user = null) {
-  if (!(await isEntitled(tenantId))) {
-    return { enabled: false, status: 'not_enabled', canSend: false, access: { view: false, send: false } };
+  const entitledProvider = await getEntitledProvider(tenantId);
+  if (!entitledProvider) {
+    return { enabled: false, status: 'not_enabled', canSend: false, access: { view: false, send: false }, message: 'SMS is not included for your company.' };
   }
   const [config, templates, access] = await Promise.all([
     smsRepository.findConfig(tenantId),
     smsRepository.listTemplates(tenantId, { activeOnly: true }),
     user ? getUserAccess(user.pool, user.auth) : { view: true, send: true },
   ]);
-  const status = config?.status || 'not_set_up';
+
+  if (!config || config.provider_key !== entitledProvider.key || !config.last_validated_at || config.status === 'draft') {
+    return {
+      enabled: true,
+      status: 'not_set_up',
+      providerKey: entitledProvider.key,
+      providerName: entitledProvider.name,
+      senderId: config?.sender_id || null,
+      templateCount: templates.length,
+      access,
+      canSend: false,
+      canActivate: false,
+      message: `SMS provider ${entitledProvider.name} has not been configured yet. Please contact your service provider.`,
+    };
+  }
+
+  const status = config.status || 'not_set_up';
   const message = status !== 'active'
     ? STATUS_MESSAGES[status] || null
     : !access.send ? 'You do not have access to send SMS. Please ask your admin.' : null;
+
   return {
     enabled: true,
     status,
-    senderId: config?.sender_id || null,
+    providerKey: config.provider_key,
+    providerName: getProvider(config.provider_key)?.name,
+    senderId: config.sender_id || null,
     templateCount: templates.length,
     access,
     canSend: status === 'active' && access.send,
@@ -371,13 +464,17 @@ async function getIntegrationCard(tenantId) {
 }
 
 async function requireStatus(tenantId, allowed) {
+  const entitledProvider = await getEntitledProvider(tenantId);
+  if (!entitledProvider) {
+    throw ApiError.forbidden('SMS is not included for your company. Please contact your service provider.', 'SMS_NOT_ENABLED');
+  }
   const config = await smsRepository.findConfig(tenantId);
-  const status = config?.status || 'not_set_up';
+  if (!config || config.provider_key !== entitledProvider.key || !config.last_validated_at || config.status === 'draft') {
+    throw ApiError.conflict(`SMS provider ${entitledProvider.name} is not set up yet. Please contact your service provider.`, 'SMS_NOT_SET_UP');
+  }
+  const status = config.status || 'not_set_up';
   if (!allowed.includes(status)) {
     throw ApiError.conflict(STATUS_MESSAGES[status] || 'SMS is not available right now.', 'SMS_NOT_AVAILABLE');
-  }
-  if (!(await isEntitled(tenantId, config.provider_key))) {
-    throw ApiError.forbidden('SMS is not included for your company. Please contact your service provider.', 'SMS_NOT_ENABLED');
   }
   return config;
 }
@@ -471,7 +568,14 @@ async function queueMessage(tenantId, pool, userId, input, allowedStatuses) {
     await smsRepository.insertOutbox({
       tenantId,
       messageId: message.message_id,
-      payload: { providerTemplateId: template.provider_template_id, mobile, variables: values, userId },
+      payload: {
+        providerTemplateId: template.provider_template_id,
+        mobile,
+        variables: values,
+        body: message.body,
+        sender: config.sender_id,
+        userId,
+      },
     });
   } catch (err) {
     await messageRepository.markFailed(pool, message.message_id, 'The message could not be queued.');
@@ -484,6 +588,100 @@ async function queueMessage(tenantId, pool, userId, input, allowedStatuses) {
 
 function send(tenantId, pool, userId, input) {
   return queueMessage(tenantId, pool, userId, input, ['active']);
+}
+
+/**
+ * Bulk SMS dispatch to multiple leads using a chosen template.
+ * @param {string} tenantId
+ * @param {object} pool
+ * @param {string} userId
+ * @param {{ leadIds: string[], templateId: string, customVariables?: object }} input
+ */
+async function sendBulk(tenantId, pool, userId, { leadIds, templateId, customVariables }) {
+  const config = await requireStatus(tenantId, ['active', 'validated']);
+  const template = await smsRepository.findTemplate(tenantId, templateId);
+  if (!template || !template.is_active) {
+    throw ApiError.badRequest('Please choose an active message template.', 'SMS_TEMPLATE_REQUIRED');
+  }
+
+  if (!Array.isArray(leadIds) || leadIds.length === 0) {
+    throw ApiError.badRequest('Please select at least one lead.', 'SMS_LEADS_REQUIRED');
+  }
+
+  const leads = await messageRepository.findLeadsByIds(pool, leadIds);
+  const leadsMap = new Map(leads.map((l) => [l.lead_id, l]));
+
+  const baseContext = await senderContext(tenantId, pool, userId);
+  const results = {
+    total: leadIds.length,
+    queued: 0,
+    failed: 0,
+    skipped: 0,
+    messages: [],
+    errors: [],
+  };
+
+  for (const leadId of leadIds) {
+    const lead = leadsMap.get(leadId);
+    if (!lead) {
+      results.failed++;
+      results.errors.push({ leadId, error: 'Lead not found.' });
+      continue;
+    }
+
+    const mobile = normalizeMobile(lead.phone, config.default_country_code);
+    if (!mobile) {
+      results.skipped++;
+      results.errors.push({ leadId, name: lead.name, error: 'Lead has no valid phone number.' });
+      continue;
+    }
+
+    const context = { ...baseContext, lead };
+    const values = { ...resolveVariables(template.variables, context), ...(customVariables || {}) };
+
+    try {
+      const message = await messageRepository.insertQueued(pool, {
+        userId,
+        leadId: lead.lead_id,
+        sender: config.sender_id,
+        recipient: mobile,
+        body: renderTemplate(template.body, values),
+        providerKey: config.provider_key,
+        templateId: template.template_id,
+        metadata: { templateName: template.name, variables: values, isBulk: true },
+      });
+
+      await smsRepository.insertOutbox({
+        tenantId,
+        messageId: message.message_id,
+        payload: {
+          providerTemplateId: template.provider_template_id,
+          mobile,
+          variables: values,
+          body: message.body,
+          sender: config.sender_id,
+          userId,
+        },
+      });
+
+      results.queued++;
+      results.messages.push({
+        messageId: message.message_id,
+        leadId: lead.lead_id,
+        leadName: lead.name,
+        mobile,
+      });
+    } catch (err) {
+      results.failed++;
+      results.errors.push({ leadId, name: lead.name, error: err.message });
+    }
+  }
+
+  if (results.queued > 0) {
+    require('./sms.worker').kick();
+  }
+
+  return results;
 }
 
 /** Client Admin test message; also allowed before SMS is turned on. */
@@ -522,12 +720,15 @@ module.exports = {
   updateTemplate,
   removeTemplate,
   // workspace
+  getEntitledProvider,
+  ensureTenantConfig,
   getStatus,
   getIntegrationCard,
   activate,
   deactivate,
   listSendableTemplates,
   send,
+  sendBulk,
   sendTest,
   listMessages,
 };

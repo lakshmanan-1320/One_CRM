@@ -76,6 +76,20 @@ async function request(method, path, { authKey, query, json } = {}) {
   return body;
 }
 
+/** POST /api/v5/sms/addTemplate — create a new flow template in MSG91. */
+function addTemplate(authKey, { template, templateName, senderId, dltTemplateId, smsType = 'NORMAL' }) {
+  return request('POST', '/api/v5/sms/addTemplate', {
+    authKey,
+    json: {
+      template,
+      template_name: templateName,
+      sender_id: senderId,
+      dlt_template_id: dltTemplateId || undefined,
+      smsType,
+    },
+  });
+}
+
 /** POST /api/v5/flow — send a template SMS to one or more recipients. */
 function sendFlow(authKey, { templateId, recipients, shortUrl = false }) {
   return request('POST', '/api/v5/flow', {
@@ -104,4 +118,4 @@ function getLogs(authKey, { startDate, endDate }) {
   return request('POST', '/api/v5/report/logs/p/sms', { authKey, query: { startDate, endDate } });
 }
 
-module.exports = { sendFlow, getTemplateVersions, getAnalytics, getLogs, bodyError };
+module.exports = { addTemplate, sendFlow, getTemplateVersions, getAnalytics, getLogs, bodyError };

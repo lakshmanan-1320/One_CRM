@@ -18,7 +18,7 @@
     "test:shifts": "node --test --test-concurrency=1 tests/shift-distribution.test.js",
     "test:access": "node --test --test-concurrency=1 tests/ticket-access.test.js",
     "test:company": "node --test --test-concurrency=1 tests/company-profile.test.js",
-    "test:sms": "node --test tests/sms.test.js",
+    "test:sms": "node --env-file=.env --test tests/sms.test.js tests/bulksms.test.js tests/msg91_endpoints_mock.test.js tests/sms_bulk_and_template_api.test.js",
     "shifts:reset-standard": "node scripts/reset-shifts-standard.js"
   },
   "engines": {

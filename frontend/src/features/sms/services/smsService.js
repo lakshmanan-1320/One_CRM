@@ -34,6 +34,11 @@ export async function sendMessage(message) {
   return unwrap(await axiosClient.post(T.SMS_MESSAGES, message));
 }
 
+/** @param {{ leadIds: string[], templateId: string, customVariables?: object }} payload */
+export async function sendBulkMessage(payload) {
+  return unwrap(await axiosClient.post(T.SMS_SEND_BULK, payload));
+}
+
 /** @param {{ mobile, templateId, variables }} message */
 export async function sendTest(message) {
   return unwrap(await axiosClient.post(T.SMS_TEST, message));
@@ -70,6 +75,7 @@ export const smsService = {
   deactivate,
   getTemplates,
   sendMessage,
+  sendBulkMessage,
   sendTest,
   getMessages,
   getManagedTemplates,

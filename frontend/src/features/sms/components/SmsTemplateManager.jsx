@@ -22,8 +22,10 @@ import { TemplateText } from './SmsStatus';
 
 function extractVariableKeys(text) {
   const keys = new Set();
-  for (const match of String(text || '').matchAll(/##\s*([A-Za-z0-9_]+)\s*##/g)) keys.add(match[1]);
-  for (const match of String(text || '').matchAll(/\{#?\s*([A-Za-z0-9_]+)\s*#?\}/g)) keys.add(match[1]);
+  const raw = String(text || '');
+  for (const match of raw.matchAll(/##\s*([A-Za-z0-9_]+)\s*##/g)) keys.add(match[1]);
+  for (const match of raw.matchAll(/\{#?\s*([A-Za-z0-9_]+)\s*#?\}/g)) keys.add(match[1]);
+  for (const match of raw.matchAll(/\{(F\d+|fn|sn)#*\}/gi)) keys.add(match[1]);
   return [...keys];
 }
 
@@ -35,6 +37,9 @@ function humanizeKey(key) {
 
 function guessSource(key) {
   const k = String(key).toLowerCase();
+  if (k === 'fn' || k === 'f0') return 'lead.name';
+  if (k === 'sn') return '';
+  if (k === 'f1') return 'company.name';
   if (/company|org|brand|business/.test(k)) return 'company.name';
   if (/agent|sender|executive|staff|user/.test(k)) return 'user.name';
   if (/phone|mobile/.test(k)) return 'lead.phone';
@@ -281,14 +286,18 @@ export default function SmsTemplateManager({
 
   const submit = async (event) => {
     event.preventDefault();
+    if (!providerTemplateId.trim() && !body.trim()) {
+      toast.error('Please enter the message text or a Template ID.');
+      return;
+    }
     const result = await addFn({
-      providerTemplateId: providerTemplateId.trim(),
+      providerTemplateId: providerTemplateId.trim() || undefined,
       name: name.trim() || null,
       body: body.trim() || null,
       dltTemplateId: dltTemplateId.trim() || null,
     });
     if (result.success) {
-      toast.success('Template added. Review variable mappings, then click Save changes.');
+      toast.success('Template added successfully.');
       setProviderTemplateId('');
       setName('');
       setBody('');
@@ -312,13 +321,12 @@ export default function SmsTemplateManager({
 
         <div className="sms-form-grid">
           <label className="sms-field">
-            Template ID / Code
+            Template ID / Code <span style={{ fontWeight: 500, color: '#94a3b8' }}>(optional)</span>
             <input
               className="sms-input"
               value={providerTemplateId}
               onChange={(e) => setProviderTemplateId(e.target.value)}
-              placeholder="e.g. welcome_lead or 669a29fb..."
-              required
+              placeholder="Auto-generated if blank"
             />
           </label>
           <label className="sms-field">
@@ -362,7 +370,7 @@ export default function SmsTemplateManager({
           <button
             type="submit"
             className="sms-btn sms-btn-primary"
-            disabled={busyId === 'new' || !providerTemplateId.trim()}
+            disabled={busyId === 'new' || (!providerTemplateId.trim() && !body.trim())}
           >
             {busyId === 'new' ? <Loader2 size={15} className="sms-spin" /> : <Plus size={15} />} Add template
           </button>
