@@ -25,6 +25,7 @@ import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
 import MailInboxPage from './MailInboxPage';
 import LeadSmsPanel from '../features/sms/components/LeadSmsPanel';
+import CallLeadButton from '../features/calling/components/CallLeadButton';
 import { useSmsStore } from '../features/sms/store/useSmsStore';
 import '../styles/LeadTimelinePage.css';
 
@@ -210,6 +211,7 @@ export default function LeadTimelinePage() {
                 <div className="lead-detail-avatar">{initials(lead.name)}</div>
                 <div className="lead-detail-profile-name"><span className="lead-detail-eyebrow">LEAD PROFILE</span><h1>{lead.name}</h1><a href={lead.email ? `mailto:${lead.email}` : undefined}>{lead.email || 'No email address'}</a></div>
                 <span className={`lead-detail-status status-${String(lead.status || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}><i />{pretty(lead.status) || 'Unknown status'}</span>
+                <CallLeadButton lead={{ ...lead, lead_id: lead.lead_id || id }} className="lead-detail-edit-button" label="Call" />
                 <button type="button" className="lead-detail-edit-button" onClick={() => setEditOpen(true)}><Edit3 size={14} /> Edit lead</button>
               </div>
               <div className="lead-detail-profile-facts">

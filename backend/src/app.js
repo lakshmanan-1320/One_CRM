@@ -139,6 +139,8 @@ app.use('/api/platform', platformModule.router);
 app.use('/api/industry', industryModule.router);
 app.use('/api/reports', reportsModule.router);
 app.use('/api/notifications', notificationsModule.router);
+// TCN sign-in callback for "Connect my phone line" (public, state-checked).
+app.use('/api/integrations/calling', require('./modules/calling').publicRouter);
 
 // ── Global Error Handling ─────────────────────────────────────────────────────
 app.use(notFound);

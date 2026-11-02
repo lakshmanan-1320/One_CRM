@@ -171,6 +171,7 @@ const PLATFORM_NAVIGATION = [
       { label: 'Meeting', path: '/platform/meetings' },
       { label: 'Mail', path: '/platform/mail' },
       { label: 'SMS', path: '/platform/sms' },
+      { label: 'Calling', path: '/platform/calling' },
       { label: 'WhatsApp', path: '/platform/whatsapp' },
     ],
   },
@@ -850,10 +851,12 @@ async function getRoleNavigation(auth) {
 }
 
 /**
- * Every client user (admin, manager, employee) sees Settings -> Company Profile;
- * editing is decided by the API, not by the menu.
+ * Every client user (admin, manager, employee) sees Settings -> Company Profile
+ * and My Profile; editing is decided by the API, not by the menu. The page guard
+ * (ProtectedRoute) only opens /module/* pages listed in this navigation.
  */
 const COMPANY_PROFILE_SUBMENU = Object.freeze({ key: 'company-profile', label: 'Company Profile', path: '/module/settings/company' });
+const MY_PROFILE_SUBMENU = Object.freeze({ key: 'my-profile', label: 'My Profile', path: '/module/profile' });
 
 function withCompanyProfileMenu(navigation) {
   const menus = (navigation || []).map((item) => ({ ...item, subItems: [...(item.subItems || [])] }));
@@ -876,6 +879,10 @@ function withCompanyProfileMenu(navigation) {
     return String(label || '').toLowerCase() !== 'company profile';
   });
   settings.subItems.unshift({ ...COMPANY_PROFILE_SUBMENU });
+  if (!settings.subItems.some((sub) => sub.path === MY_PROFILE_SUBMENU.path)) {
+    settings.subItems.splice(1, 0, { ...MY_PROFILE_SUBMENU });
+  }
+  settings.isAlwaysAllowed = true;
   return menus;
 }
 

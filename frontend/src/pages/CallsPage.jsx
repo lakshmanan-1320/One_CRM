@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, Filter, Phone, Pencil, Plus, RotateCcw, Search, ToggleLeft, ToggleRight, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
+import RecordingPlayer from '../features/calling/components/RecordingPlayer';
 import { useAuth } from '../hooks/useAuth';
 import './CallsPage.css';
 
@@ -217,7 +218,7 @@ export default function CallsPage() {
         <td><span className={`calls-outcome ${call.outcome?.toLowerCase().replaceAll(' ', '-')}`}>{call.outcome || '—'}</span></td>
         <td>{call.duration_seconds == null ? '—' : `${Math.floor(call.duration_seconds / 60)} min`}</td>
         <td>{call.logged_by_name || '—'}</td>
-        <td><div className="calls-actions"><button type="button" title="Edit call" aria-label="Edit call" onClick={() => populateForm(call, false)}><Pencil size={16} /></button><button type="button" className={call.is_active ? 'calls-status-active' : 'calls-status-inactive'} title={call.is_active ? 'Mark inactive' : 'Mark active'} aria-label={call.is_active ? 'Mark inactive' : 'Mark active'} onClick={() => toggleCallActive(call)}>{call.is_active ? <ToggleRight size={19} /> : <ToggleLeft size={19} />}</button></div></td>
+        <td><div className="calls-actions"><RecordingPlayer call={call} /><button type="button" title="Edit call" aria-label="Edit call" onClick={() => populateForm(call, false)}><Pencil size={16} /></button><button type="button" className={call.is_active ? 'calls-status-active' : 'calls-status-inactive'} title={call.is_active ? 'Mark inactive' : 'Mark active'} aria-label={call.is_active ? 'Mark inactive' : 'Mark active'} onClick={() => toggleCallActive(call)}>{call.is_active ? <ToggleRight size={19} /> : <ToggleLeft size={19} />}</button></div></td>
       </tr>)}</tbody>
     </table>
     {!loading && <div className="calls-pagination"><span>Page {activePage} of {pageCount}</span><button type="button" disabled={activePage <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>Previous</button>{Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => <button key={number} className={activePage === number ? 'active' : ''} aria-current={activePage === number ? 'page' : undefined} type="button" onClick={() => setPage(number)}>{number}</button>)}<button type="button" disabled={activePage >= pageCount} onClick={() => setPage((current) => Math.min(pageCount, current + 1))}>Next</button></div>}
