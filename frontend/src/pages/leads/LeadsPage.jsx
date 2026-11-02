@@ -11,6 +11,9 @@ import { toast } from 'react-toastify';
 import { useAuth } from '../../hooks/useAuth';
 import leadService from '../../services/leadService';
 import SendSmsDialog from '../../features/sms/components/SendSmsDialog';
+import CallLeadButton from '../../features/calling/components/CallLeadButton';
+import AutoDialerDialog from '../../features/calling/components/AutoDialerDialog';
+import { useCallingStore } from '../../features/calling/store/useCallingStore';
 import SendBulkSmsDialog from '../../features/sms/components/SendBulkSmsDialog';
 import { useSmsStore } from '../../features/sms/store/useSmsStore';
 
@@ -48,6 +51,8 @@ export default function LeadsPage() {
   const [smsLead, setSmsLead] = useState(null);
   const [selectedLeadIds, setSelectedLeadIds] = useState(new Set());
   const [bulkSmsOpen, setBulkSmsOpen] = useState(false);
+  const [autoDialerOpen, setAutoDialerOpen] = useState(false);
+  const canCall = useCallingStore((state) => state.status?.canCall);
 
   const toggleSelectLead = (leadId) => {
     setSelectedLeadIds((prev) => {
@@ -602,6 +607,22 @@ export default function LeadsPage() {
             </button>
           )}
 
+          {canCall && (
+            <button
+              onClick={() => {
+                if (selectedLeadIds.size === 0 && leads.length > 0) {
+                  setSelectedLeadIds(new Set(leads.map((l) => l.lead_id || l.id)));
+                }
+                setAutoDialerOpen(true);
+              }}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-white bg-gray-900 border border-gray-900 rounded-lg hover:bg-gray-800 shadow-sm transition cursor-pointer"
+              title="Let the phone service call the selected leads for you"
+            >
+              <Phone size={16} />
+              Auto Dialer
+            </button>
+          )}
+
           {canAssign && (
             <button
               onClick={() => { setImportModalOpen(true); setImportPreview([]); setImportFile(null); }}
@@ -1032,6 +1053,8 @@ export default function LeadsPage() {
                                   <MessageSquareText size={16} />
                                 </button>
                               )}
+
+                              <CallLeadButton lead={lead} />
 
                               <button
                                 onClick={() => openEditModal(lead)}
@@ -1680,6 +1703,13 @@ export default function LeadsPage() {
         onClose={() => setSmsLead(null)}
         leadId={smsLead?.lead_id || smsLead?.id}
         lead={smsLead}
+      />
+
+      <AutoDialerDialog
+        open={autoDialerOpen}
+        onClose={() => setAutoDialerOpen(false)}
+        selectedLeads={leads.filter((l) => selectedLeadIds.has(l.lead_id || l.id))}
+        onSent={() => setSelectedLeadIds(new Set())}
       />
 
       <SendBulkSmsDialog

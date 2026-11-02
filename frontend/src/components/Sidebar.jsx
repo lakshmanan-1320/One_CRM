@@ -209,6 +209,7 @@ const PLATFORM_MENU = [
       { label: 'Meeting', path: '/platform/meetings' },
       { label: 'Mail', path: '/platform/mail' },
       { label: 'SMS', path: '/platform/sms' },
+      { label: 'Calling', path: '/platform/calling' },
       { label: 'WhatsApp', path: '/platform/whatsapp' },
     ],
   },

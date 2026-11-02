@@ -11,6 +11,7 @@ import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../hooks/useAuth';
 import NotificationBell from './NotificationBell';
+import PhoneBar from '../features/calling/components/PhoneBar';
 
 export function Navbar({
   user = {},
@@ -72,6 +73,7 @@ export function Navbar({
         <button className="icon-btn" title="Search" aria-label="Search">
           <Search size={19} />
         </button>
+        {!safeUser.platform_user_id && <PhoneBar />}
         <NotificationBell isPlatform={Boolean(safeUser.platform_user_id)} />
         <div style={{ position: 'relative' }}>
           <button type="button" className="profile" onClick={() => setProfileOpen((open) => !open)} aria-expanded={profileOpen} aria-haspopup="menu" style={{ border: 0, background: 'transparent', cursor: 'pointer', textAlign: 'left' }}>

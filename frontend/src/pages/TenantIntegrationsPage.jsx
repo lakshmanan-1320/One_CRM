@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
 import SmsIntegrationCard from '../features/sms/components/SmsIntegrationCard';
+import CallingIntegrationCard from '../features/calling/components/CallingIntegrationCard';
 
 const PROVIDER_ICONS = { zoom: Video, google_meet: Video, zoho_meeting: Video, microsoft_teams: Video, gmail: Mail, zoho_mail: Mail, outlook_mail: Mail, whatsapp: MessageCircle };
 const PROVIDER_NAMES = { zoom: 'Zoom', google_meet: 'Google Meet', zoho_meeting: 'Zoho Meeting', microsoft_teams: 'Outlook / Microsoft Teams', gmail:'Gmail', zoho_mail:'Zoho Mail', outlook_mail:'Outlook Mail' };
@@ -95,6 +96,7 @@ export default function TenantIntegrationsPage() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
         {providers.map((provider) => {
           if (provider.key === 'sms') return <SmsIntegrationCard key="sms" />;
+          if (provider.key === 'calling') return <CallingIntegrationCard key="calling" />;
           const Icon = PROVIDER_ICONS[provider.key] || PlugZap;
           return <article className="card" key={provider.code} style={{ padding: 20, display: 'grid', gap: 13, alignContent: 'start' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Icon size={22} /><h2 style={{ margin: 0, fontSize: 18 }}>{provider.name}</h2></div>

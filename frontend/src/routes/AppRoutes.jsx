@@ -40,6 +40,7 @@ import SupportHoursPage from '../pages/platform/sla/SupportHoursPage';
 import PlatformMeetingsPage from '../pages/platform/meetings/PlatformMeetingsPage';
 import PlatformMailPage from '../pages/platform/mail/PlatformMailPage';
 import PlatformSmsPage from '../features/sms/pages/PlatformSmsPage';
+import PlatformCallingPage from '../features/calling/pages/PlatformCallingPage';
 import SmsMessagesPage from '../features/sms/pages/SmsMessagesPage';
 import SuperAdminTicketsPage from '../pages/platform/tickets/SuperAdminTicketsPage';
 import ClientTicketsPage from '../pages/support/ClientTicketsPage';
@@ -104,6 +105,7 @@ export function AppRoutes() {
           <Route path="/platform/meetings" element={<PlatformMeetingsPage />} />
           <Route path="/platform/mail" element={<PlatformMailPage />} />
           <Route path="/platform/sms" element={<PlatformSmsPage />} />
+          <Route path="/platform/calling" element={<PlatformCallingPage />} />
           <Route path="/platform/whatsapp" element={<WhatsAppPage panel="platform" />} />
 
           {/* Platform — Organization Hierarchy */}

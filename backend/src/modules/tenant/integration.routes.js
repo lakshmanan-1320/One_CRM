@@ -6,9 +6,14 @@ const mailProviders = require('../platform/mail/mail.service');
 const mailbox = require('../platform/mail/mailbox.service');
 const { smsService, workspaceRouter: smsRoutes } = require('../sms');
 const whatsapp = require('../platform/whatsapp/whatsapp.service');
+const { callingService, workspaceRouter: callingRoutes } = require('../calling');
 const { requirePanel } = require('../../common/middlewares/auth');
 
 const router = express.Router();
+// SMS checks access per action (team members can send), so it is mounted before the admin-only guard.
+router.use('/sms', smsRoutes);
+router.use('/calling', callingRoutes);
+router.use(requirePanel('client_admin'));
 
 async function ensureProviderEnabled(tenantId, featureCode) {
   const { rows } = await masterDb.query(
@@ -125,13 +130,14 @@ router.get('/', async (req, res) => {
     const smsIntegration = await smsService.getIntegrationCard(req.auth.tenantId);
     const whatsappEnabled = enabled.has('comm_whatsapp');
     const whatsappIntegration = whatsappEnabled ? [{ code: 'comm_whatsapp', key: 'whatsapp', name: 'WhatsApp', enabled: true, supported: true, ...(await whatsapp.connection(req.auth.tenantId)) }] : [];
+    const callingIntegration = await callingService.getIntegrationCard(req.auth.tenantId);
     return res.json({ success: true, data: providers
       .filter(([code]) => enabled.has(code) && enabled.has('comm_meetings'))
       .map(([code, key, name]) => ({
         code, key, name, enabled: true,
         supported: true,
         ...(key === 'zoom' ? zoomStatus : { connected: false }),
-      })).map((provider) => provider.key === 'zoom' ? provider : null).filter(Boolean).concat(genericProviders.filter(Boolean), mailIntegrations.filter(Boolean), smsIntegration ? [smsIntegration] : [], whatsappIntegration) });
+      })).map((provider) => provider.key === 'zoom' ? provider : null).filter(Boolean).concat(genericProviders.filter(Boolean), mailIntegrations.filter(Boolean), smsIntegration ? [smsIntegration] : [], whatsappIntegration, callingIntegration ? [callingIntegration] : []) });
   } catch (error) { return sendError(res, error); }
 });
 
@@ -171,9 +177,7 @@ router.get('/whatsapp/inbox', async (req,res) => { try { return res.json({succes
 router.post('/whatsapp/send', async (req,res) => { try { return res.status(202).json({success:true,data:await whatsapp.send(req.auth.tenantId,req.body,req.auth.tenantPool)}); } catch(error) { return sendError(res,error); } });
 router.post('/whatsapp/send-template', async (req,res) => { try { return res.status(202).json({success:true,data:await whatsapp.sendTemplate(req.auth.tenantId,req.body,req.auth.tenantPool,req.auth.userId)}); } catch(error) { return sendError(res,error); } });
 
-// SMS checks access per action (team members can send), so mount it before the admin-only guard.
-router.use('/sms', smsRoutes);
-router.use(requirePanel('client_admin'));
+
 
 router.post('/mail/:provider/connect', async (req,res) => {
   try { const provider=mailProviders.providerOf(req.params.provider); return res.json({success:true,data:{authorizationUrl:await mailProviders.connect(provider,req.auth.tenantId,req.get('origin'))}}); }

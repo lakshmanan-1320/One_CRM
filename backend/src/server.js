@@ -11,6 +11,7 @@ const { startShiftRotationCron, stopShiftRotationCron } = require('./modules/pla
 const { startEmailWorker, stopEmailWorker } = require('./modules/email/email.worker');
 const { loadEmailSettings, startEmailSettingsRefresh, stopEmailSettingsRefresh } = require('./modules/email/emailSettings.store');
 const { startSmsWorker, stopSmsWorker } = require('./modules/sms');
+const { startCallingWorker, stopCallingWorker } = require('./modules/calling');
 
 const server = http.createServer(app);
 initSocketServer(server);
@@ -28,6 +29,8 @@ loadEmailSettings().finally(() => {
 });
 // SMS outbox delivery + delivery-status sync.
 startSmsWorker();
+// Call recording downloads (TCN).
+startCallingWorker();
 
 server.listen(port, () => {
   console.log(`[server] Unified-CRM backend running on http://localhost:${port}`);
@@ -44,6 +47,7 @@ async function shutdown(signal) {
   stopEmailWorker();
   stopEmailSettingsRefresh();
   stopSmsWorker();
+  stopCallingWorker();
   closeSocketServer();
   server.close(async () => {
     try {
