@@ -24,9 +24,12 @@ const MEETINGS_PER_PAGE = 10;
 const todayKey = new Date().toLocaleDateString('en-CA');
 const emptyFilters = { search: '', assignedTo: '', date: '', status: '' };
 const MEETING_PROVIDER_KEYS = new Set(['zoom', 'google_meet', 'zoho_meeting', 'microsoft_teams']);
+const MAIL_PROVIDER_KEYS = new Set(['gmail', 'zoho_mail', 'outlook_mail']);
 
 export default function TenantMeetingsPage() {
   const [providers, setProviders] = useState([]);
+  const [mailProviders, setMailProviders] = useState([]);
+  const [reminderMailProvider, setReminderMailProvider] = useState('');
   const [activeProviderKey, setActiveProviderKey] = useState('');
   const [meetings, setMeetings] = useState([]);
   const [leads, setLeads] = useState([]);
@@ -81,9 +84,15 @@ export default function TenantMeetingsPage() {
     setLoading(true);
     try {
       const { data } = await axiosClient.get('/tenant/integrations');
-      const connectedMeetingProviders = (data?.data || []).filter((provider) =>
+      const integrations = data?.data || [];
+      const connectedMeetingProviders = integrations.filter((provider) =>
         MEETING_PROVIDER_KEYS.has(provider.key) && provider.connected === true);
+      const connectedMailProviders = integrations.filter((provider) =>
+        MAIL_PROVIDER_KEYS.has(provider.key) && provider.connected === true);
       setProviders(connectedMeetingProviders);
+      setMailProviders(connectedMailProviders);
+      setReminderMailProvider((current) => connectedMailProviders.some((provider) => provider.key === current)
+        ? current : connectedMailProviders[0]?.key || '');
       setActiveProviderKey((current) => connectedMeetingProviders.some((provider) => provider.key === current)
         ? current : connectedMeetingProviders[0]?.key || '');
       const [leadResult, userResult] = await Promise.all([axiosClient.get('/crm/leads'), axiosClient.get('/users')]);
@@ -105,7 +114,7 @@ export default function TenantMeetingsPage() {
     return () => document.removeEventListener('mousedown', closeOutside);
   }, [dropdownOpen]);
 
-  const openCreate = () => { setEditingId(null); setForm(emptyForm()); setLeadSearch(''); setShowForm(true); };
+  const openCreate = () => { setEditingId(null); setForm(emptyForm()); setReminderMailProvider(mailProviders[0]?.key || ''); setLeadSearch(''); setShowForm(true); };
   const openEdit = (meeting) => {
     setEditingId(meeting.id);
     setForm({
@@ -124,11 +133,18 @@ export default function TenantMeetingsPage() {
     try {
       const payload = {
         ...form, duration: Number(form.duration), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata',
+        reminderMailProvider: reminderMailProvider || undefined,
       };
       const basePath = activeProvider?.key === 'zoom' ? '/tenant/integrations/zoom/meetings' : `/tenant/integrations/${activeProvider?.key}/meetings`;
       if (editingId) await axiosClient.patch(`${basePath}/${editingId}`, { ...payload, attendeeEmail: form.leadEmail || undefined });
-      else await axiosClient.post(basePath, { ...payload, attendeeEmail: form.leadEmail || undefined });
-      toast.success(editingId ? 'Meeting updated.' : `Meeting created with ${activeProvider?.name || 'provider'}.`);
+      else {
+        const response = await axiosClient.post(basePath, { ...payload, attendeeEmail: form.leadEmail || undefined });
+        const result = unwrap(response);
+        if (result?.reminderEmail?.sent) toast.success(`Meeting created and reminder sent to ${result.reminderEmail.to}.`);
+        else if (result?.reminderEmail) toast.warning(`Meeting created, but reminder email was not sent: ${result.reminderEmail.message}`);
+        else toast.success(`Meeting created with ${activeProvider?.name || 'provider'}.`);
+      }
+      if (editingId) toast.success('Meeting updated.');
       setShowForm(false);
       setEditingId(null);
       await load();
@@ -150,7 +166,7 @@ export default function TenantMeetingsPage() {
 
   return <section className="card" style={{ padding: 22, display: 'grid', gap: 18 }}>
     <header style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-      <div><span className="eyebrow">COMMUNICATION</span><h1 style={{ margin: '5px 0' }}>Meetings</h1><p className="muted" style={{ margin: 0 }}>Schedule a lead meeting and share its direct join link.</p></div>
+      <div><span className="eyebrow">COMMUNICATION</span><h1 style={{ margin: '5px 0' }}>Meetings</h1><p className="muted" style={{ margin: 0 }}>Schedule a meeting with a lead and share its calendar or join link.</p></div>
       <div style={{ display: 'flex', gap: 8 }}><button className="ghost" type="button" onClick={load}><RefreshCw size={15} /> Refresh</button>{activeProvider?.connected && <button className="primary" type="button" onClick={openCreate}><Plus size={15} /> Create {activeProvider.name} meeting</button>}</div>
     </header>
     {providers.map((provider) => <div key={provider.code} onClick={() => { setActiveProviderKey(provider.key); setShowForm(false); setEditingId(null); }} style={{ padding: 12, borderRadius: 9, background: activeProviderKey === provider.key ? '#eef5ff' : '#f7f9fc', border: activeProviderKey === provider.key ? '1px solid #8bb5e8' : '1px solid transparent', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', cursor: 'pointer' }}>
@@ -189,17 +205,20 @@ export default function TenantMeetingsPage() {
           </label>
           <label className="meeting-field">Lead email<input readOnly value={form.leadEmail} placeholder="Auto-filled from lead" /></label>
           <label className="meeting-field">Assign to<select required value={form.assignedTo} onChange={(event) => setForm((current) => ({ ...current, assignedTo: event.target.value }))}><option value="">Select team member</option>{users.filter((person) => person.is_active !== false).map((person) => <option key={person.id || person.user_id} value={person.id || person.user_id}>{person.name || person.user_name}</option>)}</select></label>
+          {!editingId && (mailProviders.length > 0
+            ? <label className="meeting-field meeting-field-full">Send reminder from<select value={reminderMailProvider} onChange={(event) => setReminderMailProvider(event.target.value)}>{mailProviders.map((provider) => <option key={provider.key} value={provider.key}>{provider.name}{provider.accountEmail ? ` · ${provider.accountEmail}` : ''}</option>)}</select></label>
+            : <p className="meeting-field-full meeting-optional">Connect Gmail, Zoho Mail, or Outlook Mail in Integrations to send the lead a meeting reminder automatically.</p>)}
           </>
           <div className="meeting-form-section-title meeting-field-full">Schedule with {activeProvider.name}</div>
           <label className="meeting-field meeting-field-full">Meeting title<input required maxLength="200" value={form.topic} onChange={(event) => setForm((current) => ({ ...current, topic: event.target.value }))} placeholder="e.g. Product demo" /></label>
           <label className="meeting-field">Date and time<input required type="datetime-local" value={form.startTime} onChange={(event) => setForm((current) => ({ ...current, startTime: event.target.value }))} /></label>
           <label className="meeting-field">Duration<select required value={form.duration} onChange={(event) => setForm((current) => ({ ...current, duration: event.target.value }))}><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1 hour 30 minutes</option><option value="120">2 hours</option></select></label>
           <label className="meeting-field meeting-field-full">Agenda <span className="meeting-optional">Optional</span><textarea maxLength="2000" value={form.agenda} onChange={(event) => setForm((current) => ({ ...current, agenda: event.target.value }))} placeholder="Add a short note about the meeting" rows="3" /></label>
-          <footer className="meeting-form-footer"><span>{editingId ? `The ${activeProvider.name} meeting and CRM record will be updated.` : `A ${activeProvider.name} meeting and join link will be created.`}</span><div><button className="meeting-cancel-button" type="button" onClick={() => setShowForm(false)}>Cancel</button><button className="meeting-submit-button" type="submit" disabled={saving}>{saving ? (editingId ? 'Saving…' : 'Creating…') : <>{editingId ? <Pencil size={15} /> : <Plus size={16} />}{editingId ? 'Save Changes' : 'Create Meeting'}</>}</button></div></footer>
+          <footer className="meeting-form-footer"><span>{editingId ? `The ${activeProvider.name} meeting and CRM record will be updated.` : activeProvider.key === 'microsoft_teams' ? 'An Outlook calendar event and invite will be created. A Teams join link is included when available.' : `A ${activeProvider.name} meeting and join link will be created.`}</span><div><button className="meeting-cancel-button" type="button" onClick={() => setShowForm(false)}>Cancel</button><button className="meeting-submit-button" type="submit" disabled={saving}>{saving ? (editingId ? 'Saving…' : 'Creating…') : <>{editingId ? <Pencil size={15} /> : <Plus size={16} />}{editingId ? 'Save Changes' : 'Create Meeting'}</>}</button></div></footer>
         </form>
       </section>
     </div>}
-    {activeProvider?.connected && <div className="meeting-table-card"><div className="meeting-table-scroll"><h2>{activeProvider.name} meetings</h2><table><thead><tr>{['Contact / Lead', 'Email', 'Assigned To', 'Date & Time', 'Duration', 'Link', 'Action'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{pageMeetings.length ? pageMeetings.map((meeting) => <tr key={meeting.id}><td>{meeting.lead_name || meeting.topic || 'Lead unavailable'}</td><td>{meeting.lead_email || '—'}</td><td>{meeting.assigned_to_name || '—'}</td><td>{formatDate(meeting.start_time)}</td><td>{meeting.duration} min</td><td>{meeting.join_url ? <a href={meeting.join_url} target="_blank" rel="noreferrer">Open meeting <ExternalLink size={13} /></a> : '—'}</td><td><div className="meeting-row-actions">{meeting.meeting_record_id && <button className="ghost" type="button" title="Edit meeting" aria-label="Edit meeting" onClick={() => openEdit(meeting)}><Pencil size={16} /></button>}{activeProvider.key === 'zoom' && meeting.meeting_record_id && <button className={`ghost ${meeting.is_active === false ? 'meeting-status-inactive' : 'meeting-status-active'}`} type="button" title={meeting.is_active === false ? 'Mark active' : 'Mark inactive'} aria-label={meeting.is_active === false ? 'Mark active' : 'Mark inactive'} onClick={() => toggleActive(meeting)}>{meeting.is_active === false ? <ToggleLeft size={19} /> : <ToggleRight size={19} />}</button>}</div></td></tr>) : <tr><td colSpan="7" className="meeting-empty">{meetings.length ? 'No meetings match these filters.' : 'No scheduled meetings yet.'}</td></tr>}</tbody></table></div>
+    {activeProvider?.connected && <div className="meeting-table-card"><div className="meeting-table-scroll"><h2>{activeProvider.name} meetings</h2><table><thead><tr>{['Contact / Lead', 'Email', 'Assigned To', 'Date & Time', 'Duration', 'Link', 'Action'].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{pageMeetings.length ? pageMeetings.map((meeting) => <tr key={meeting.id}><td>{meeting.lead_name || meeting.topic || 'Lead unavailable'}</td><td>{meeting.lead_email || '—'}</td><td>{meeting.assigned_to_name || '—'}</td><td>{formatDate(meeting.start_time)}</td><td>{meeting.duration} min</td><td>{meeting.join_url ? <a href={meeting.join_url} target="_blank" rel="noreferrer">Join meeting <ExternalLink size={13} /></a> : meeting.event_url ? <a href={meeting.event_url} target="_blank" rel="noreferrer">Open calendar event <ExternalLink size={13} /></a> : '—'}</td><td><div className="meeting-row-actions">{meeting.meeting_record_id && <button className="ghost" type="button" title="Edit meeting" aria-label="Edit meeting" onClick={() => openEdit(meeting)}><Pencil size={16} /></button>}{activeProvider.key === 'zoom' && meeting.meeting_record_id && <button className={`ghost ${meeting.is_active === false ? 'meeting-status-inactive' : 'meeting-status-active'}`} type="button" title={meeting.is_active === false ? 'Mark active' : 'Mark inactive'} aria-label={meeting.is_active === false ? 'Mark active' : 'Mark inactive'} onClick={() => toggleActive(meeting)}>{meeting.is_active === false ? <ToggleLeft size={19} /> : <ToggleRight size={19} />}</button>}</div></td></tr>) : <tr><td colSpan="7" className="meeting-empty">{meetings.length ? 'No meetings match these filters.' : 'No scheduled meetings yet.'}</td></tr>}</tbody></table></div>
       <div className="meeting-pagination"><span>Page {activePage} of {pageCount}</span><button type="button" disabled={activePage <= 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}>Previous</button>{Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => <button key={number} type="button" aria-current={activePage === number ? 'page' : undefined} className={activePage === number ? 'active' : ''} onClick={() => setCurrentPage(number)}>{number}</button>)}<button type="button" disabled={activePage >= pageCount} onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}>Next</button></div>
     </div>}
   </section>;

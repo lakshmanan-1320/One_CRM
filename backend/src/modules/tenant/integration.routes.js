@@ -5,12 +5,10 @@ const meetingProviders = require('../platform/meetings/meetingProviders.service'
 const mailProviders = require('../platform/mail/mail.service');
 const mailbox = require('../platform/mail/mailbox.service');
 const { smsService, workspaceRouter: smsRoutes } = require('../sms');
+const whatsapp = require('../platform/whatsapp/whatsapp.service');
 const { requirePanel } = require('../../common/middlewares/auth');
 
 const router = express.Router();
-// SMS checks access per action (team members can send), so it is mounted before the admin-only guard.
-router.use('/sms', smsRoutes);
-router.use(requirePanel('client_admin'));
 
 async function ensureProviderEnabled(tenantId, featureCode) {
   const { rows } = await masterDb.query(
@@ -39,6 +37,59 @@ function sendError(res, error) {
   return res.status(error.status || 500).json({ success: false, error: {
     code: error.code || 'INTEGRATION_ERROR', message: error.message || 'Unable to load integrations.',
   } });
+}
+
+async function sendMeetingReminder(tenantId, pool, lead, meeting, input) {
+  const meetingLink = meeting.join_url || meeting.event_url || '';
+  if (!lead.email || !meetingLink) {
+    return { sent: false, reason: !lead.email ? 'LEAD_EMAIL_MISSING' : 'MEETING_LINK_MISSING',
+      message: !lead.email ? 'The meeting was created, but the lead has no email address.' : 'The meeting was created, but the provider returned no meeting link.' };
+  }
+
+  const requestedProvider = String(input.reminderMailProvider || '').trim();
+  const candidates = requestedProvider
+    ? (mailProviders.PROVIDERS[requestedProvider] ? [requestedProvider] : [])
+    : Object.keys(mailProviders.PROVIDERS);
+  if (!candidates.length) {
+    return { sent: false, reason: 'MAIL_PROVIDER_UNAVAILABLE', message: 'Meeting created, but the selected reminder mailbox is unavailable. Select a connected mailbox and try again.' };
+  }
+  let sender = null;
+  for (const provider of candidates) {
+    try {
+      const status = await mailProviders.tenantStatus(provider, tenantId);
+      if (status.connected) { sender = { provider, email: status.accountEmail }; break; }
+    } catch { /* Skip mailboxes that are not available to this workspace. */ }
+  }
+  if (!sender) {
+    return { sent: false, reason: 'NO_CONNECTED_MAILBOX',
+      message: 'Meeting created, but no connected Gmail, Zoho Mail, or Outlook Mail account is available to send the reminder.' };
+  }
+
+  try {
+    const timezone = String(input.timezone || 'Asia/Kolkata');
+    const startsAt = meetingProviders.zonedStartTime(input.startTime, timezone);
+    const when = new Intl.DateTimeFormat('en-IN', {
+      timeZone: timezone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+      hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+    }).format(startsAt);
+    const subject = `Meeting reminder: ${String(meeting.topic || input.topic || 'Upcoming meeting').trim()}`.slice(0, 250);
+    const body = [
+      `Hi ${lead.name || 'there'},`,
+      '',
+      'Just a reminder about our upcoming meeting.',
+      '',
+      `Meeting: ${String(meeting.topic || input.topic || 'Meeting').trim()}`,
+      `Date and time: ${when}`,
+      `Duration: ${Number(meeting.duration || input.duration)} minutes`,
+      `Meeting link: ${meetingLink}`,
+      '',
+      'Looking forward to speaking with you.',
+    ].join('\n');
+    const sent = await mailbox.send(sender.provider, tenantId, pool, { leadId: lead.lead_id, subject, body });
+    return { sent: true, provider: sender.provider, from: sent.from, to: sent.to, subject: sent.subject };
+  } catch (error) {
+    return { sent: false, reason: 'SEND_FAILED', message: error.message || 'Meeting was created, but its reminder email could not be sent.' };
+  }
 }
 
 router.get('/', async (req, res) => {
@@ -72,15 +123,57 @@ router.get('/', async (req, res) => {
         ...(await mailProviders.tenantStatus(key, req.auth.tenantId)) };
     }));
     const smsIntegration = await smsService.getIntegrationCard(req.auth.tenantId);
+    const whatsappEnabled = enabled.has('comm_whatsapp');
+    const whatsappIntegration = whatsappEnabled ? [{ code: 'comm_whatsapp', key: 'whatsapp', name: 'WhatsApp', enabled: true, supported: true, ...(await whatsapp.connection(req.auth.tenantId)) }] : [];
     return res.json({ success: true, data: providers
       .filter(([code]) => enabled.has(code) && enabled.has('comm_meetings'))
       .map(([code, key, name]) => ({
         code, key, name, enabled: true,
         supported: true,
         ...(key === 'zoom' ? zoomStatus : { connected: false }),
-      })).map((provider) => provider.key === 'zoom' ? provider : null).filter(Boolean).concat(genericProviders.filter(Boolean), mailIntegrations.filter(Boolean), smsIntegration ? [smsIntegration] : []) });
+      })).map((provider) => provider.key === 'zoom' ? provider : null).filter(Boolean).concat(genericProviders.filter(Boolean), mailIntegrations.filter(Boolean), smsIntegration ? [smsIntegration] : [], whatsappIntegration) });
   } catch (error) { return sendError(res, error); }
 });
+
+router.post('/whatsapp/connect', requirePanel('client_admin'), async (req,res) => { try { return res.json({success:true,data:await whatsapp.connect(req.auth.tenantId,req.body)}); } catch(error) { return sendError(res,error); } });
+router.get('/whatsapp/connection', async (req,res) => { try { return res.json({success:true,data:await whatsapp.connection(req.auth.tenantId)}); } catch(error) { return sendError(res,error); } });
+router.delete('/whatsapp/connection', requirePanel('client_admin'), async (req,res) => { try { return res.json({success:true,data:await whatsapp.disconnect(req.auth.tenantId)}); } catch(error) { return sendError(res,error); } });
+router.get('/whatsapp/recipients', async (req, res) => {
+  try {
+    const data = await whatsapp.leadRecipients(req.auth.tenantId, req.auth.tenantPool);
+    return res.json({ success: true, data });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+router.get('/whatsapp/templates', async (req, res) => {
+  try {
+    const data = await whatsapp.listTemplates(req.auth.tenantId);
+    return res.json({ success: true, data });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+router.get('/whatsapp/templates/manage', async (req, res) => {
+  try {
+    const data = await whatsapp.getMetaTemplates(req.auth.tenantId);
+    return res.json({ success: true, data });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+router.post('/whatsapp/templates/manage', requirePanel('client_admin'), async (req,res) => { try { return res.status(201).json({success:true,data:await whatsapp.createManagedTemplate(req.auth.tenantId,req.body)}); } catch(error) { return sendError(res,error); } });
+router.patch('/whatsapp/templates/manage/:id', requirePanel('client_admin'), async (req,res) => { try { return res.json({success:true,data:await whatsapp.updateManagedTemplate(req.auth.tenantId,req.params.id,req.body)}); } catch(error) { return sendError(res,error); } });
+router.delete('/whatsapp/templates/manage/:name', requirePanel('client_admin'), async (req,res) => { try { return res.json({success:true,data:await whatsapp.deleteManagedTemplate(req.auth.tenantId,req.params.name)}); } catch(error) { return sendError(res,error); } });
+router.get('/whatsapp/inbox', async (req,res) => { try { return res.json({success:true,data:await whatsapp.inbox(req.auth.tenantId)}); } catch(error) { return sendError(res,error); } });
+router.post('/whatsapp/send', async (req,res) => { try { return res.status(202).json({success:true,data:await whatsapp.send(req.auth.tenantId,req.body,req.auth.tenantPool)}); } catch(error) { return sendError(res,error); } });
+router.post('/whatsapp/send-template', async (req,res) => { try { return res.status(202).json({success:true,data:await whatsapp.sendTemplate(req.auth.tenantId,req.body,req.auth.tenantPool,req.auth.userId)}); } catch(error) { return sendError(res,error); } });
+
+// SMS checks access per action (team members can send), so mount it before the admin-only guard.
+router.use('/sms', smsRoutes);
+router.use(requirePanel('client_admin'));
 
 router.post('/mail/:provider/connect', async (req,res) => {
   try { const provider=mailProviders.providerOf(req.params.provider); return res.json({success:true,data:{authorizationUrl:await mailProviders.connect(provider,req.auth.tenantId,req.get('origin'))}}); }
@@ -167,8 +260,9 @@ router.post('/:provider/meetings', async (req, res, next) => {
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
     [provider, String(meeting.id), leadId, assignedTo, leadResult.rows[0].email, meeting.topic, meeting.start_time,
       meeting.duration, meeting.join_url, String(req.body.agenda || '').trim()]);
+    const reminderEmail = await sendMeetingReminder(req.auth.tenantId, req.auth.tenantPool, leadResult.rows[0], meeting, req.body);
     return res.status(201).json({ success: true, data: { ...meeting, ...saved.rows[0], id: meeting.id,
-      lead_name: leadResult.rows[0].name, assigned_to_name: assigneeResult.rows[0].user_name } });
+      lead_name: leadResult.rows[0].name, assigned_to_name: assigneeResult.rows[0].user_name, reminderEmail } });
   } catch (error) { return sendError(res, error); }
 });
 
@@ -240,8 +334,9 @@ router.post('/zoom/meetings', async (req, res) => {
       (zoom_meeting_id, lead_id, assigned_to, lead_email, topic, start_time, duration, join_url, agenda)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
       [String(meeting.id), leadId, assignedTo, leadResult.rows[0].email, meeting.topic, meeting.start_time, meeting.duration, meeting.join_url, String(req.body.agenda || '').trim()]);
+    const reminderEmail = await sendMeetingReminder(req.auth.tenantId, req.auth.tenantPool, leadResult.rows[0], meeting, req.body);
     return res.status(201).json({ success: true, data: { ...meeting, ...saved.rows[0], id: meeting.id,
-      lead_name: leadResult.rows[0].name, assigned_to_name: assigneeResult.rows[0].user_name } });
+      lead_name: leadResult.rows[0].name, assigned_to_name: assigneeResult.rows[0].user_name, reminderEmail } });
   } catch (error) { return sendError(res, error); }
 });
 

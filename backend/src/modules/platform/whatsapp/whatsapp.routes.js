@@ -1,0 +1,14 @@
+const express = require('express');
+const { auth } = require('../../../common/middlewares/auth');
+const service = require('./whatsapp.service');
+const router = express.Router();
+const fail=(res,e)=>res.status(e.status||500).json({success:false,error:{code:e.code||'WHATSAPP_INTEGRATION_ERROR',message:e.message||'WhatsApp integration request failed.'}});
+const admin=(req,res,next)=>req.auth?.type==='platform'&&req.auth.user?.role==='super_admin'?next():res.status(403).json({success:false,error:{code:'SUPER_ADMIN_REQUIRED',message:'Super Admin access is required.'}});
+router.get('/webhook',(req,res)=>{service.verifyWebhook(req.query['hub.mode'],req.query['hub.verify_token'],req.query['hub.challenge']).then(challenge=>challenge?res.status(200).send(challenge):res.sendStatus(403)).catch(()=>res.sendStatus(403));});
+router.post('/webhook',async(req,res)=>{try{if(!await service.verifySignature(req.rawBody,req.get('x-hub-signature-256')))return res.sendStatus(403);if(req.body?.object!=='whatsapp_business_account')return res.sendStatus(404);await service.webhook(req.body);return res.sendStatus(200);}catch(e){console.error('[whatsapp] webhook processing failed:',e.message);return res.sendStatus(500);}});
+router.use(auth,admin);
+router.get('/status',async(_req,res)=>{try{return res.json({success:true,data:await service.status()});}catch(e){return fail(res,e);}});
+router.put('/config',async(req,res)=>{try{return res.json({success:true,data:await service.saveConfig(req.body,req.auth.platformUserId)});}catch(e){return fail(res,e);}});
+router.get('/tenants',async(_req,res)=>{try{return res.json({success:true,data:await service.tenants()});}catch(e){return fail(res,e);}});
+router.patch('/tenants/:tenantId',async(req,res)=>{try{if(typeof req.body.enabled!=='boolean')throw Object.assign(new Error('enabled must be true or false.'),{status:400});return res.json({success:true,data:await service.enableTenant(req.params.tenantId,req.body.enabled)});}catch(e){return fail(res,e);}});
+module.exports=router;

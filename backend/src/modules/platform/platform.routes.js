@@ -20,6 +20,7 @@ const zoomMeetingsRoutes = require('./meetings/zoomMeetings.routes');
 const meetingProviderRoutes = require('./meetings/meetingProviders.routes');
 const mailRoutes = require('./mail/mail.routes');
 const smsModule = require('../sms');
+const whatsappRoutes = require('./whatsapp/whatsapp.routes');
 const { platformTicketsRouter } = require('../tickets');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
 const {
@@ -49,6 +50,7 @@ const router = express.Router();
 router.use('/meetings/zoom', zoomMeetingsRoutes);
 router.use('/meetings/providers', meetingProviderRoutes);
 router.use('/mail', mailRoutes);
+router.use('/whatsapp', whatsappRoutes);
 
 router.use(auth);
 

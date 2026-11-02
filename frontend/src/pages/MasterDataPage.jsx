@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Database, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Database, MessageCircle, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
 import './MasterDataPage.css';
@@ -7,7 +7,7 @@ import './MasterDataPage.css';
 const ENDPOINT = '/crm/master-data/task-categories';
 const emptyForm = { name: '', description: '', isActive: true };
 const unwrap = (response) => response.data?.data ?? response.data;
-const MASTER_DATA_TABS = [{ id: 'task-categories', label: 'Task Category' }];
+const MASTER_DATA_TABS = [{ id: 'task-categories', label: 'Task Category' }, { id: 'whatsapp-templates', label: 'WhatsApp Template' }];
 const PAGE_SIZE = 10;
 
 function MasterDataPagination({ page, pageCount, onPageChange }) {
@@ -34,6 +34,13 @@ export default function MasterDataPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyForm);
+  const [waTemplates, setWaTemplates] = useState([]);
+  const [waLoading, setWaLoading] = useState(false);
+  const [waSaving, setWaSaving] = useState(false);
+  const [waModalOpen, setWaModalOpen] = useState(false);
+  const [waEditing, setWaEditing] = useState(null);
+  const [waForm, setWaForm] = useState({ name: '', language: 'en_US', category: 'UTILITY', body: '' });
+  const WA_ENDPOINT = '/tenant/integrations/whatsapp/templates/manage';
 
   const loadCategories = useCallback(async () => {
     try {
@@ -47,6 +54,32 @@ export default function MasterDataPage() {
   }, []);
 
   useEffect(() => { loadCategories(); }, [loadCategories]);
+
+  const loadWaTemplates = useCallback(async () => {
+    setWaLoading(true);
+    try { const response = await axiosClient.get(WA_ENDPOINT); setWaTemplates(unwrap(response) || []); }
+    catch (error) { toast.error(error.response?.data?.error?.message || 'Unable to load WhatsApp templates.'); }
+    finally { setWaLoading(false); }
+  }, []);
+  useEffect(() => { if (activeTab === 'whatsapp-templates') loadWaTemplates(); }, [activeTab, loadWaTemplates]);
+
+  const openWaCreate = () => { setWaEditing(null); setWaForm({ name: '', language: 'en_US', category: 'UTILITY', body: '' }); setWaModalOpen(true); };
+  const openWaEdit = (template) => { setWaEditing(template); setWaForm({ name: template.name, language: template.language, category: template.category, body: template.components?.find((part) => part.type === 'BODY')?.text || '' }); setWaModalOpen(true); };
+  const saveWaTemplate = async (event) => {
+    event.preventDefault(); setWaSaving(true);
+    try {
+      if (waEditing) await axiosClient.patch(`${WA_ENDPOINT}/${encodeURIComponent(waEditing.id)}`, { body: waForm.body });
+      else await axiosClient.post(WA_ENDPOINT, waForm);
+      await loadWaTemplates(); setWaModalOpen(false);
+      toast.success(waEditing ? 'Template updated and resubmitted to Meta for review.' : 'Template submitted to Meta for review.');
+    } catch (error) { toast.error(error.response?.data?.error?.message || 'Unable to save WhatsApp template.'); }
+    finally { setWaSaving(false); }
+  };
+  const deleteWaTemplate = async (template) => {
+    if (!window.confirm(`Delete WhatsApp template “${template.name}” from Meta?`)) return;
+    try { await axiosClient.delete(`${WA_ENDPOINT}/${encodeURIComponent(template.name)}`); setWaTemplates((items) => items.filter((item) => item.name !== template.name)); toast.success('WhatsApp template deleted.'); }
+    catch (error) { toast.error(error.response?.data?.error?.message || 'Unable to delete WhatsApp template.'); }
+  };
 
   const updateTabScroll = useCallback(() => {
     const scroller = tabScrollerRef.current;
@@ -152,7 +185,7 @@ export default function MasterDataPage() {
           {MASTER_DATA_TABS.map((tab) => (
             <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id}
               className={activeTab === tab.id ? 'active' : ''} onClick={() => setActiveTab(tab.id)}>
-              <Database size={16} /><span>{tab.label}</span>
+              {tab.id === 'task-categories' ? <Database size={16} /> : <MessageCircle size={16} />}<span>{tab.label}</span>
             </button>
           ))}
         </nav>
@@ -186,6 +219,13 @@ export default function MasterDataPage() {
         </div>
       </section>}
 
+      {activeTab === 'whatsapp-templates' && <section className="master-data-section" role="tabpanel" aria-label="WhatsApp Template">
+        <header className="master-data-section-head"><div><h2><MessageCircle size={19} /> WhatsApp Template</h2><p>Create templates for this workspace. Meta must approve a template before it can be sent.</p></div><button type="button" className="primary master-data-add" onClick={openWaCreate}><Plus size={16} /> Create Template</button></header>
+        <div className="card table-card master-data-table-wrap"><table className="master-data-table"><thead><tr><th>Name</th><th>Language</th><th>Category</th><th>Status</th><th>Message</th><th>Actions</th></tr></thead><tbody>
+          {waLoading ? <tr><td colSpan="6" className="empty">Loading templates…</td></tr> : waTemplates.length === 0 ? <tr><td colSpan="6" className="empty">No WhatsApp templates yet. Create one to submit it to Meta.</td></tr> : waTemplates.map((template) => <tr key={template.id || template.name}><td><strong>{template.name}</strong></td><td>{template.language}</td><td>{template.category}</td><td><span className={`master-data-status ${template.status === 'APPROVED' ? 'active' : 'inactive'}`}>{template.status || 'PENDING'}</span></td><td>{template.components?.find((part) => part.type === 'BODY')?.text || '—'}</td><td><div className="master-data-actions"><button type="button" title="Edit template" aria-label={`Edit ${template.name}`} onClick={() => openWaEdit(template)}><Pencil size={16} /></button><button type="button" title="Delete template" aria-label={`Delete ${template.name}`} onClick={() => deleteWaTemplate(template)}><Trash2 size={16} /></button></div></td></tr>)}
+        </tbody></table></div>
+      </section>}
+
       {modalOpen && <div className="master-data-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setModalOpen(false); }}>
         <section className="master-data-modal" role="dialog" aria-modal="true" aria-labelledby="master-data-modal-title">
           <header><div><span className="eyebrow">TASK CATEGORY</span><h2 id="master-data-modal-title">{editingId ? 'Edit Category' : 'Add Category'}</h2></div><button type="button" aria-label="Close" onClick={() => setModalOpen(false)}><X size={19} /></button></header>
@@ -197,6 +237,11 @@ export default function MasterDataPage() {
           </form>
         </section>
       </div>}
+
+      {waModalOpen && <div className="master-data-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !waSaving) setWaModalOpen(false); }}><section className="master-data-modal" role="dialog" aria-modal="true" aria-labelledby="wa-template-title"><header><div><span className="eyebrow">WHATSAPP TEMPLATE</span><h2 id="wa-template-title">{waEditing ? 'Edit Template' : 'Create Template'}</h2></div><button type="button" aria-label="Close" onClick={() => setWaModalOpen(false)}><X size={19} /></button></header><form onSubmit={saveWaTemplate}>
+        {!waEditing && <><label>Template Name<input value={waForm.name} onChange={(event) => setWaForm((value) => ({ ...value, name: event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') }))} required maxLength="512" pattern="[a-z0-9_]+" placeholder="order_update" /></label><label>Language<input value={waForm.language} onChange={(event) => setWaForm((value) => ({ ...value, language: event.target.value }))} required maxLength="20" placeholder="en_US" /></label><label>Category<select value={waForm.category} onChange={(event) => setWaForm((value) => ({ ...value, category: event.target.value }))}><option value="UTILITY">Utility</option><option value="MARKETING">Marketing</option></select></label></>}
+        <label>Message Body<textarea value={waForm.body} onChange={(event) => setWaForm((value) => ({ ...value, body: event.target.value }))} required maxLength="1024" rows="5" placeholder="Hello {{1}}, your order is ready." /></label><p className="muted" style={{ margin: 0, fontSize: 12 }}>Use numbered placeholders such as {'{{1}}'}. Meta reviews new and edited templates; they appear in the WhatsApp sender after approval.</p><footer><button type="button" onClick={() => setWaModalOpen(false)}>Cancel</button><button type="submit" className="primary" disabled={waSaving}>{waSaving ? 'Submitting…' : waEditing ? 'Save and Resubmit' : 'Submit for Review'}</button></footer>
+      </form></section></div>}
     </main>
   );
 }

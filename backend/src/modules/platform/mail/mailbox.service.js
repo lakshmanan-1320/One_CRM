@@ -479,7 +479,7 @@ async function inbox(provider, tenantId, pool) {
   const providerKeys=connected.map((item)=>item.key);
   const { rows } = await pool.query(`SELECT m.*,l.name AS lead_name,l.email AS lead_email FROM mailbox_messages m
     JOIN leads l ON l.lead_id=m.lead_id WHERE m.provider=ANY($1::text[]) ORDER BY m.sent_at DESC LIMIT 1000`, [providerKeys]);
-  return { providers:connected.map(({key,name,accountEmail})=>({key,name,accountEmail})), conversations: rowsToConversations(rows) };
+  return { providers:connected.map(({key,name,accountEmail,connectionIssue})=>({key,name,accountEmail,connectionIssue})), conversations: rowsToConversations(rows) };
 }
 
 async function leadMail(leadId, tenantId, pool) {
@@ -495,7 +495,7 @@ async function leadMail(leadId, tenantId, pool) {
   if (connected.some((item) => item.key === 'gmail')) await repairGmailDirection(pool);
   const { rows } = await pool.query(`SELECT m.*,l.name AS lead_name,l.email AS lead_email FROM mailbox_messages m
     JOIN leads l ON l.lead_id=m.lead_id WHERE m.lead_id=$1 ORDER BY m.sent_at DESC LIMIT 500`, [leadId]);
-  return { providers: connected.map(({ key, name, accountEmail }) => ({ key, name, accountEmail })), conversations: rowsToConversations(rows) };
+  return { providers: connected.map(({ key, name, accountEmail, connectionIssue }) => ({ key, name, accountEmail, connectionIssue })), conversations: rowsToConversations(rows) };
 }
 
 function validateFiles(files = []) {

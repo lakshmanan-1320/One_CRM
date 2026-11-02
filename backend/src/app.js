@@ -48,6 +48,11 @@ app.use(
         const hostname = url.hostname.toLowerCase();
         const baseDomain = (appBaseDomain || 'yourcrm.com').toLowerCase();
 
+        // Allow the HTTPS frontend tunnel used by local Meta Embedded Signup testing.
+        if (process.env.NODE_ENV !== 'production' && url.protocol === 'https:' && hostname.endsWith('.ngrok-free.dev')) {
+          return callback(null, true);
+        }
+
         // Local development (.localhost)
         if (
           hostname === 'localhost' ||
@@ -78,7 +83,7 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: '12mb' }));
+app.use(express.json({ limit: '12mb', verify: (req, _res, buffer) => { if (req.originalUrl?.startsWith('/api/platform/whatsapp/webhook')) req.rawBody = Buffer.from(buffer); } }));
 app.use(express.urlencoded({ extended: true }));
 
 // ── Health Check ──────────────────────────────────────────────────────────────

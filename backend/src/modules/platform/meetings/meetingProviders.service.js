@@ -312,7 +312,9 @@ async function finishAuthorization({ provider: value, state, code, oauthError, a
     ON CONFLICT(provider,tenant_id) DO UPDATE SET account_id=EXCLUDED.account_id,account_email=EXCLUDED.account_email,
     api_domain=EXCLUDED.api_domain,accounts_server=EXCLUDED.accounts_server,access_token_encrypted=EXCLUDED.access_token_encrypted,
     refresh_token_encrypted=EXCLUDED.refresh_token_encrypted,token_expires_at=EXCLUDED.token_expires_at,permission_issue=NULL,permission_issue_at=NULL,connected_at=NOW(),updated_at=NOW()`,
-  [provider, tenantId, String(profile.id || profile.zuid || profile.accountId || ''), profile.email || profile.userPrincipalName || null, apiDomain, resolvedAccountsServer,
+  // Zoho Meeting paths require the organization id (zsoid), not the user id
+  // (zuid). Prefer Zoho's explicit accountId mapping before the user id.
+  [provider, tenantId, String(profile.accountId || profile.id || profile.zuid || ''), profile.email || profile.userPrincipalName || null, apiDomain, resolvedAccountsServer,
     encrypt(accessToken), encrypt(refreshToken), tokenLifetimeSeconds(provider, token)]);
   return { tenantId, returnOrigin: rows[0].return_origin, connected: true };
 }
@@ -350,8 +352,14 @@ async function getConnection(providerValue, tenantId, forceRefresh = false) {
 }
 async function zohoMeetingRequest(tenantId, connection, url, options = {}) {
   const send = (accessToken) => fetch(url, { ...options, headers: { ...(options.headers || {}), Authorization: `Zoho-oauthtoken ${accessToken}`, 'X-ZSOURCE': 'Unified CRM' } });
+  const requestTarget = (() => {
+    try { return `${String(options.method || 'GET').toUpperCase()} ${new URL(url).pathname}`; }
+    catch { return String(options.method || 'GET').toUpperCase(); }
+  })();
   try {
-    return await readResponse(await send(connection.accessToken), 'zoho_meeting');
+    const result = await readResponse(await send(connection.accessToken), 'zoho_meeting');
+    await clearIntegrationIssue('zoho_meeting', tenantId);
+    return result;
   } catch (error) {
     if (error.code !== 'ZOHO_INVALID_OAUTH_TOKEN') {
       const apiHost = (() => { try { return new URL(url).host; } catch { return 'unknown'; } })();
@@ -369,12 +377,28 @@ async function zohoMeetingRequest(tenantId, connection, url, options = {}) {
       if (refreshError.code === 'ZOHO_INVALID_OAUTH_TOKEN') {
         const apiHost = (() => { try { return new URL(url).host; } catch { return 'unknown'; } })();
         const accountsHost = (() => { try { return new URL(connection.row.accounts_server || zohoAccountsServerFromMeetingDomain(connection.row.api_domain)).host; } catch { return 'unknown'; } })();
-        refreshError.adminMessage = `${refreshError.adminMessage} Saved connection uses Accounts ${accountsHost} and Meeting API ${apiHost}. Verify the workspace account's Zoho data center, OAuth app region, and granted Meeting scopes.`;
+        refreshError.message = 'Zoho Meeting rejected the renewed authorization. Ask your Super Admin to check the Zoho OAuth app, region, and Meeting API configuration; reconnecting again is unlikely to help until that is corrected.';
+        refreshError.adminMessage = `${refreshError.adminMessage} Failed request: ${requestTarget}. Saved connection uses Accounts ${accountsHost} and Meeting API ${apiHost}. Verify the workspace account's Zoho data center, OAuth app region, and granted Meeting scopes.`;
         await recordIntegrationIssue('zoho_meeting', tenantId, refreshError);
       }
       throw refreshError;
     }
   }
+}
+async function resolveZohoOrganization(tenantId, row, accessToken) {
+  const data = await zohoMeetingRequest(tenantId, { row, accessToken }, `${row.api_domain || PROVIDERS.zoho_meeting.api}/api/v2/user.json`);
+  const user = data.userDetails || {};
+  const zsoid = String(user.zsoid || row.account_id || '');
+  if (!zsoid) {
+    const error = new Error('Zoho Meeting did not return an organization ID for this account.');
+    error.status = 502; error.code = 'ZOHO_MEETING_ORGANIZATION_ID_MISSING'; throw error;
+  }
+  if (String(row.account_id || '') !== zsoid) {
+    await masterDb.query(`UPDATE public.meeting_provider_connections SET account_id=$2,updated_at=NOW()
+      WHERE provider='zoho_meeting' AND tenant_id=$1`, [tenantId, zsoid]);
+    row.account_id = zsoid;
+  }
+  return { user, zsoid };
 }
 async function getTenantStatus(value, tenantId) {
   const provider = normalizeProvider(value); const [app, connection] = await Promise.all([
@@ -385,7 +409,10 @@ async function getTenantStatus(value, tenantId) {
     const issue = await masterDb.query(`SELECT issue_code, issue_message, updated_at
       FROM public.meeting_provider_integration_issues WHERE provider=$1 AND tenant_id=$2`, [provider, tenantId]);
     if (issue.rows[0] && isWorkspaceReconnectIssue(issue.rows[0].issue_code)) {
-      connectionIssue = { code: issue.rows[0].issue_code, message: 'Zoho Meeting needs to be reconnected. Use Reconnect to restore meeting sync.', occurredAt: issue.rows[0].updated_at };
+      const message = issue.rows[0].issue_code === 'ZOHO_INVALID_OAUTH_TOKEN'
+        ? 'Zoho rejected the meeting request after reconnecting. Ask your Super Admin to verify the Zoho OAuth app’s India data center settings, client secret, and Meeting permissions before reconnecting again.'
+        : 'Zoho Meeting authorization expired. Reconnect Zoho Meeting to restore meeting sync.';
+      connectionIssue = { code: issue.rows[0].issue_code, message, occurredAt: issue.rows[0].updated_at };
     }
   }
   return { configured: app.configured, connected: connection.rowCount > 0, accountId: connection.rows[0]?.account_id || null,
@@ -403,7 +430,11 @@ async function getPermissionIssues(value) {
       LEFT JOIN public.meeting_provider_connections c ON c.provider=i.provider AND c.tenant_id=i.tenant_id
       WHERE i.provider=$1
     ORDER BY occurred_at DESC`, [provider]);
-  return rows.filter((row) => isAdminManagedIntegrationIssue(row.issue_code,row.message)).map((row) => ({ tenantId: row.tenant_id, accountEmail: row.account_email,
+  return rows.filter((row) => isAdminManagedIntegrationIssue(row.issue_code,row.message)
+    // A repeatedly invalid workspace token can also indicate a shared OAuth
+    // app/data-center mismatch. Surface the recorded API diagnostics to the
+    // platform admin instead of hiding every invalid-token issue as user-only.
+    || (provider === 'zoho_meeting' && isWorkspaceReconnectIssue(row.issue_code))).map((row) => ({ tenantId: row.tenant_id, accountEmail: row.account_email,
     message: row.message, occurredAt: row.occurred_at }));
 }
 async function recordIntegrationIssue(providerValue, tenantId, error) {
@@ -428,6 +459,15 @@ function durationMinutes(input) {
   if (!title || Number.isNaN(start.getTime()) || !Number.isInteger(duration) || duration < 1 || duration > 1440) { const error = new Error('Enter a meeting title, valid start time, and duration from 1 to 1440 minutes.'); error.status = 400; throw error; }
   return { title, start, end: new Date(start.getTime() + duration * 60_000), duration };
 }
+function zohoMeetingStartTime(value, timezone) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone || 'Asia/Kolkata', month: 'short', day: 'numeric', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: true,
+  }).formatToParts(value);
+  const fields = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  // Zoho expects "Oct 30, 2026 06:18 PM" (no comma between year and time).
+  return `${fields.month} ${fields.day}, ${fields.year} ${fields.hour}:${fields.minute} ${fields.dayPeriod}`;
+}
 function zonedStartTime(value, timezone) {
   const text = String(value || '');
   if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(text)) return new Date(text);
@@ -449,7 +489,7 @@ function zonedStartTime(value, timezone) {
 function normalizeMeeting(provider, raw) {
   if (provider === 'google_meet') return { id: raw.id, topic: raw.summary, start_time: raw.start?.dateTime, duration: Math.round((new Date(raw.end?.dateTime) - new Date(raw.start?.dateTime)) / 60000), join_url: raw.hangoutLink || raw.conferenceData?.entryPoints?.find((e) => e.entryPointType === 'video')?.uri || raw.htmlLink, status: raw.status };
   if (provider === 'zoho_meeting') return { id: raw.meetingKey, topic: raw.topic, start_time: raw.startTime, duration: Math.round(Number(raw.duration || 0) / 60000), join_url: raw.joinLink, status: raw.status || 'scheduled' };
-  return { id: raw.id, topic: raw.subject, start_time: raw.start?.dateTime ? `${raw.start.dateTime}Z` : null, duration: Math.round((new Date(raw.end?.dateTime) - new Date(raw.start?.dateTime)) / 60000), join_url: raw.onlineMeeting?.joinUrl || raw.webLink, status: raw.isCancelled ? 'cancelled' : 'scheduled' };
+  return { id: raw.id, topic: raw.subject, start_time: raw.start?.dateTime ? `${raw.start.dateTime}Z` : null, duration: Math.round((new Date(raw.end?.dateTime) - new Date(raw.start?.dateTime)) / 60000), join_url: raw.onlineMeeting?.joinUrl || null, event_url: raw.webLink || null, status: raw.isCancelled ? 'cancelled' : 'scheduled' };
 }
 async function listMeetings(value, tenantId) {
   const { provider, row, accessToken } = await getConnection(value, tenantId); const definition = PROVIDERS[provider]; let data;
@@ -459,7 +499,8 @@ async function listMeetings(value, tenantId) {
   }
   if (provider === 'zoho_meeting') {
     const query = new URLSearchParams({ listtype: 'upcoming', index: '1', count: '100' });
-    data = await zohoMeetingRequest(tenantId, { row, accessToken }, `${row.api_domain || definition.api}/api/v2/${encodeURIComponent(row.account_id)}/sessions.json?${query}`);
+    const { zsoid } = await resolveZohoOrganization(tenantId, row, accessToken);
+    data = await zohoMeetingRequest(tenantId, { row, accessToken }, `${row.api_domain || definition.api}/api/v2/${encodeURIComponent(zsoid)}/sessions.json?${query}`);
     return (data.session || []).map((item) => normalizeMeeting(provider, item));
   }
   const query = new URLSearchParams({ '$filter': `start/dateTime ge '${new Date().toISOString()}'`, '$orderby': 'start/dateTime', '$top': '100', '$select': 'id,subject,start,end,onlineMeeting,webLink,isCancelled' });
@@ -470,20 +511,25 @@ async function createMeeting(value, tenantId, input) {
   if (provider === 'google_meet') {
     raw = await graphRequest(provider, accessToken, `${definition.api}/calendars/primary/events?conferenceDataVersion=1&sendUpdates=all`, { tenantId, method: 'POST', body: JSON.stringify({ summary: title, description: String(input.agenda || ''), start: { dateTime: start.toISOString() }, end: { dateTime: end.toISOString() }, conferenceData: { createRequest: { requestId: crypto.randomUUID(), conferenceSolutionKey: { type: 'hangoutsMeet' } } }, ...(input.attendeeEmail ? { attendees: [{ email: input.attendeeEmail }] } : {}) }) });
   } else if (provider === 'zoho_meeting') {
-    const user = await zohoMeetingRequest(tenantId, { row, accessToken }, `${row.api_domain || definition.api}/api/v2/user.json`);
-    const zsoid = row.account_id || user.userDetails?.zsoid; const presenter = user.userDetails?.zuid;
-    const startTime = new Intl.DateTimeFormat('en-US', { timeZone: input.timezone || 'Asia/Kolkata', month: 'short', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }).format(start);
+    const { user, zsoid } = await resolveZohoOrganization(tenantId, row, accessToken); const presenter = user.zuid;
+    const startTime = zohoMeetingStartTime(start, input.timezone || 'Asia/Kolkata');
     const session = { topic: title, agenda: String(input.agenda || ''), presenter, startTime, duration: duration * 60_000, timezone: input.timezone || 'Asia/Kolkata', ...(input.attendeeEmail ? { participants: [{ email: input.attendeeEmail }] } : {}) };
     raw = await zohoMeetingRequest(tenantId, { row, accessToken }, `${row.api_domain || definition.api}/api/v2/${encodeURIComponent(zsoid)}/sessions.json`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session }) }); raw = raw.session || raw;
   } else {
-    const calendar = await graphRequest(provider, accessToken, `${definition.api}/me/calendar?$select=allowedOnlineMeetingProviders`);
+    const calendar = await graphRequest(provider, accessToken, `${definition.api}/me/calendar?$select=allowedOnlineMeetingProviders,defaultOnlineMeetingProvider`);
     const providers = new Set(calendar.allowedOnlineMeetingProviders || []);
-    const onlineMeetingProvider = ['teamsForBusiness', 'skypeForConsumer'].find((item) => providers.has(item));
-    if (!onlineMeetingProvider) {
-      const error = new Error('This Outlook account can connect, but its calendar has no online meeting provider enabled. Use a Microsoft 365 work or school account with Teams enabled, or connect Zoom, Google Meet, or Zoho Meeting.');
-      error.status = 409; error.code = 'OUTLOOK_ONLINE_MEETINGS_UNAVAILABLE'; throw error;
-    }
-    raw = await graphRequest(provider, accessToken, `${definition.api}/me/events`, { method: 'POST', headers: { Prefer: 'outlook.timezone="UTC"' }, body: JSON.stringify({ subject: title, body: { contentType: 'text', content: String(input.agenda || '') }, start: { dateTime: start.toISOString().replace('Z', ''), timeZone: 'UTC' }, end: { dateTime: end.toISOString().replace('Z', ''), timeZone: 'UTC' }, isOnlineMeeting: true, onlineMeetingProvider, ...(input.attendeeEmail ? { attendees: [{ emailAddress: { address: input.attendeeEmail }, type: 'required' }] } : {}) }) });
+    const supportedProviders = ['teamsForBusiness', 'skypeForBusiness', 'skypeForConsumer'];
+    // Outlook can report a configured default even when the allowed-provider
+    // collection is empty (notably for some Outlook.com calendars). Honor that
+    // explicit default first, then fall back to the providers list.
+    const onlineMeetingProvider = [calendar.defaultOnlineMeetingProvider, ...supportedProviders.filter((item) => providers.has(item))]
+      .find((item) => supportedProviders.includes(item));
+    // When Graph reports a concrete provider, request it explicitly. For
+    // Outlook.com calendars that report `unknown`, still request an online
+    // meeting but omit the provider so Outlook can apply its own default.
+    // Consumer calendars may provision a Teams join link this way even though
+    // their Graph allowed-provider collection does not expose one.
+    raw = await graphRequest(provider, accessToken, `${definition.api}/me/events`, { method: 'POST', headers: { Prefer: 'outlook.timezone="UTC"' }, body: JSON.stringify({ subject: title, body: { contentType: 'text', content: String(input.agenda || '') }, start: { dateTime: start.toISOString().replace('Z', ''), timeZone: 'UTC' }, end: { dateTime: end.toISOString().replace('Z', ''), timeZone: 'UTC' }, isOnlineMeeting: true, ...(onlineMeetingProvider ? { onlineMeetingProvider } : {}), ...(input.attendeeEmail ? { attendees: [{ emailAddress: { address: input.attendeeEmail }, type: 'required' }] } : {}) }) });
   }
   return normalizeMeeting(provider, raw);
 }
@@ -492,12 +538,12 @@ async function updateMeeting(value, tenantId, meetingId, input) {
   if (provider === 'google_meet') {
     raw = await graphRequest(provider, accessToken, `${definition.api}/calendars/primary/events/${encodeURIComponent(meetingId)}`, { tenantId, method: 'PATCH', body: JSON.stringify({ summary: title, description: String(input.agenda || ''), start: { dateTime: start.toISOString() }, end: { dateTime: end.toISOString() } }) });
   } else if (provider === 'zoho_meeting') {
-    const user = await zohoMeetingRequest(tenantId, { row, accessToken }, `${row.api_domain || definition.api}/api/v2/user.json`);
-    const startTime = new Intl.DateTimeFormat('en-US', { timeZone: input.timezone || 'Asia/Kolkata', month: 'short', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }).format(start);
-    raw = await zohoMeetingRequest(tenantId, { row, accessToken }, `${row.api_domain || definition.api}/api/v2/${encodeURIComponent(row.account_id)}/sessions/${encodeURIComponent(meetingId)}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: { topic: title, agenda: String(input.agenda || ''), presenter: user.userDetails?.zuid, startTime, duration: duration * 60_000, timezone: input.timezone || 'Asia/Kolkata', ...(input.attendeeEmail ? { participants: [{ email: input.attendeeEmail }], } : {}) } }) }); raw = raw.session || raw;
+    const { user, zsoid } = await resolveZohoOrganization(tenantId, row, accessToken);
+    const startTime = zohoMeetingStartTime(start, input.timezone || 'Asia/Kolkata');
+    raw = await zohoMeetingRequest(tenantId, { row, accessToken }, `${row.api_domain || definition.api}/api/v2/${encodeURIComponent(zsoid)}/sessions/${encodeURIComponent(meetingId)}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: { topic: title, agenda: String(input.agenda || ''), presenter: user.zuid, startTime, duration: duration * 60_000, timezone: input.timezone || 'Asia/Kolkata', ...(input.attendeeEmail ? { participants: [{ email: input.attendeeEmail }], } : {}) } }) }); raw = raw.session || raw;
   } else {
     raw = await graphRequest(provider, accessToken, `${definition.api}/me/events/${encodeURIComponent(meetingId)}`, { method: 'PATCH', headers: { Prefer: 'outlook.timezone="UTC"' }, body: JSON.stringify({ subject: title, body: { contentType: 'text', content: String(input.agenda || '') }, start: { dateTime: start.toISOString().replace('Z', ''), timeZone: 'UTC' }, end: { dateTime: end.toISOString().replace('Z', ''), timeZone: 'UTC' } }) });
   }
   return normalizeMeeting(provider, raw);
 }
-module.exports = { PROVIDERS, PROVIDER_CODES, PROVIDER_BY_CODE, normalizeProvider, status, saveConfig, startAuthorization, finishAuthorization, getTenantStatus, getPermissionIssues, recordIntegrationIssue, clearIntegrationIssue, assertEntitled, disconnectTenant, listMeetings, createMeeting, updateMeeting, callbackUri };
+module.exports = { PROVIDERS, PROVIDER_CODES, PROVIDER_BY_CODE, normalizeProvider, status, saveConfig, startAuthorization, finishAuthorization, getTenantStatus, getPermissionIssues, recordIntegrationIssue, clearIntegrationIssue, assertEntitled, disconnectTenant, listMeetings, createMeeting, updateMeeting, callbackUri, zonedStartTime };
