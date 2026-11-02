@@ -77,8 +77,10 @@ export function ProtectedRoute({ allowedPanel }) {
     ).filter(Boolean);
     const allowed = current === '/dashboard' || allowedPaths.some((path) => {
       const [pathName, query] = path.split('?');
-      if (pathName !== location.pathname) return false;
-      return !query || `?${query}` === location.search;
+      if (pathName === location.pathname) return !query || `?${query}` === location.search;
+      // A navigation entry grants its nested pages too (for example,
+      // /module/leads also grants /module/leads/:id/timeline).
+      return !query && location.pathname.startsWith(`${pathName}/`);
     });
     if (!allowed) return <Navigate to="/dashboard" replace />;
   }

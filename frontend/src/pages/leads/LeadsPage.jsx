@@ -4,7 +4,7 @@ import {
   Search, RefreshCw, Upload, AlertCircle, CheckCircle2, XCircle,
   Building2, Briefcase, Mail, Phone, Calendar, Clock, ChevronDown,
   Edit2, Trash2, Check, X, ShieldAlert, Sparkles, Layers, Sliders, ChevronLeft, ChevronRight,
-  MessageSquareText
+  MessageSquareText, Activity
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
@@ -845,13 +845,14 @@ export default function LeadsPage() {
                     <th className="py-3.5 px-4">Status</th>
                     <th className="py-3.5 px-4">Assignee</th>
                     <th className="py-3.5 px-4">Next Follow-Up</th>
+                    <th className="py-3.5 px-4">Active</th>
                     <th className="py-3.5 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200">
                   {loading ? (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center text-gray-400">
+                      <td colSpan={10} className="py-12 text-center text-gray-400">
                         <div className="flex justify-center items-center gap-2">
                           <RefreshCw className="animate-spin text-blue-500" size={20} />
                           <span>Loading leads...</span>
@@ -860,7 +861,7 @@ export default function LeadsPage() {
                     </tr>
                   ) : leads.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center text-gray-400">
+                      <td colSpan={10} className="py-12 text-center text-gray-400">
                         <Users size={32} className="mx-auto mb-2 text-gray-300" />
                         <p className="font-medium text-gray-600">No leads found</p>
                         <p className="text-xs text-gray-400 mt-1">Try adjusting your filters or create a new lead.</p>
@@ -983,6 +984,18 @@ export default function LeadsPage() {
                             ) : (
                               '—'
                             )}
+                          </td>
+
+                          {/* Lead activity timeline */}
+                          <td className="py-3.5 px-4">
+                            <Link
+                              to={`/module/leads/${lead.lead_id || lead.id}/timeline`}
+                              aria-label={`Open ${lead.name}'s activity timeline`}
+                              className="inline-flex items-center justify-center rounded-md p-2 text-blue-700 hover:bg-blue-50 hover:text-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              title="Open activity timeline"
+                            >
+                              <Activity size={16} aria-hidden="true" />
+                            </Link>
                           </td>
 
                           {/* Actions */}
