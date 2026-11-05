@@ -989,7 +989,8 @@ function UserSoftphoneModal({ isOpen, onClose, user }) {
             agentSid: acc.agentSid || '',
             huntGroupSid: acc.huntGroupSid || '',
             extension: acc.extensionNumber || acc.extension || '',
-            isConnected: Boolean(acc.isConnected || acc.agentSid || acc.hasToken),
+            isConnected: Boolean(acc.isConnected || acc.hasToken),
+            signedIn: Boolean(acc.signedIn),
             needsReconnect: Boolean(acc.needsReconnect),
           }))
         );
@@ -1053,8 +1054,8 @@ function UserSoftphoneModal({ isOpen, onClose, user }) {
         accounts: lines.map((l) => ({
           lineId: l.lineId,
           softphoneUsername: l.softphoneUsername,
-          agentSid: l.agentSid,
-          huntGroupSid: l.huntGroupSid,
+          // Values from the TCN sign-in are kept as they are.
+          ...(l.signedIn ? {} : { agentSid: l.agentSid, huntGroupSid: l.huntGroupSid }),
           extensionNumber: l.extension,
         })),
       };
@@ -1186,23 +1187,33 @@ function UserSoftphoneModal({ isOpen, onClose, user }) {
                     </div>
 
                     <div className="call-field">
-                      <label className="call-field-label">Agent ID (auto-filled on connect)</label>
+                      <label className="call-field-label">
+                        Agent ID {line.signedIn ? '(from TCN)' : '(filled in when they sign in to TCN)'}
+                      </label>
                       <input
                         type="text"
                         className="call-input"
-                        placeholder="Auto-populated via OAuth"
+                        placeholder="Filled in after TCN sign-in"
                         value={line.agentSid}
+                        readOnly={line.signedIn}
+                        style={line.signedIn ? { background: '#f8fafc', color: '#475569', cursor: 'not-allowed' } : undefined}
+                        title={line.signedIn ? 'Set by TCN when this person signed in. Sign in again to update it.' : undefined}
                         onChange={(e) => handleChange(line.lineId, 'agentSid', e.target.value)}
                       />
                     </div>
 
                     <div className="call-field">
-                      <label className="call-field-label">Hunt Group ID (auto-filled on connect)</label>
+                      <label className="call-field-label">
+                        Hunt Group ID {line.signedIn ? '(from TCN)' : '(filled in when they sign in to TCN)'}
+                      </label>
                       <input
                         type="text"
                         className="call-input"
-                        placeholder="Auto-populated via OAuth"
+                        placeholder="Filled in after TCN sign-in"
                         value={line.huntGroupSid}
+                        readOnly={line.signedIn}
+                        style={line.signedIn ? { background: '#f8fafc', color: '#475569', cursor: 'not-allowed' } : undefined}
+                        title={line.signedIn ? 'Set by TCN when this person signed in. Sign in again to update it.' : undefined}
                         onChange={(e) => handleChange(line.lineId, 'huntGroupSid', e.target.value)}
                       />
                     </div>

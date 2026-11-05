@@ -4,7 +4,7 @@ const masterDb = require('../../infrastructure/masterDb');
 const coreModulesService = require('../../common/services/coreModules.service');
 
 function submenuKeyFor(item) {
-  return String(typeof item === 'string' ? item : item.label || '')
+  return String(typeof item === 'string' ? item : item.key || item.label || '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
@@ -67,7 +67,7 @@ function mergeTenantCatalogNavigation(navigation, rows, grants = null, includeAl
     existing.subItems = [
       ...existing.subItems,
       ...allowedSubItems.filter(
-        (subItem) => !existingKeys.has(subItem.key)
+        (subItem) => !existingKeys.has(submenuKeyFor(subItem)) && !existingKeys.has(subItem.key) && !existing.subItems.some((e) => e.path === subItem.path)
       ),
     ];
 

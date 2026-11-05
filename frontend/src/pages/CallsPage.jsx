@@ -25,12 +25,13 @@ import {
   RotateCcw,
   Search,
   X,
+  ArrowRightLeft,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { getCallLogs, getCallLogsFilters, bulkDownloadRecordings, getCallTimeline } from '../features/calling/services/callingService';
 import CallRecordingPlayer from '../features/calling/components/CallRecordingPlayer';
 import CallTimeline from '../features/calling/components/CallTimeline';
-import { callStatusLabel, callStatusTone, ENDED_BY_LABEL } from '../features/calling/callStatus';
+import { callStatusLabel, callStatusTone, ENDED_BY_LABEL, transferSummary } from '../features/calling/callStatus';
 import './CallsPage.css';
 
 const formatSeconds = (sec) => {
@@ -503,6 +504,7 @@ export default function CallsPage() {
                     const { date, time } = formatDateTime(call.started_at || call.created_at);
                     const isOutbound = String(call.type || '').toLowerCase() === 'outbound';
                     const statusKey = String(call.status || call.outcome || 'missed').toLowerCase();
+                    const transfer = transferSummary(call.transfer);
                     const durationSec = Number(call.duration_seconds || 0);
 
                     return (
@@ -557,7 +559,12 @@ export default function CallsPage() {
                             <span className={`cl-badge-status tone-${callStatusTone(statusKey)}`}>
                               {callStatusLabel(statusKey)}
                             </span>
-                            {call.end_reason && (
+                            {transfer && (
+                              <span className={`cl-transfer-chip tone-${transfer.tone}`} title={transfer.text}>
+                                <ArrowRightLeft size={11} /> {transfer.text}
+                              </span>
+                            )}
+                            {call.end_reason && !(transfer && /^Transferred to /.test(call.end_reason)) && (
                               <span className="cl-status-reason" title={call.end_reason}>{call.end_reason}</span>
                             )}
                           </div>

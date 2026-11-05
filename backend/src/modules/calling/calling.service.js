@@ -575,7 +575,7 @@ async function listTenantUsersWithSoftphone(tenantId) {
         clientSid: l.client_sid,
         series: l.series || 'Standard',
         isDefault: l.is_default,
-        isConnected: Boolean(c?.refresh_token_encrypted || c?.agent_sid),
+        isConnected: Boolean(c?.refresh_token_encrypted),
         agentSid: c?.agent_sid || null,
         huntGroupSid: c?.hunt_group_sid || null,
         extensionNumber: c?.extension_number || null,
@@ -620,6 +620,8 @@ async function getUserSoftphoneAccounts(tenantId, userId) {
     series: r.series || 'Standard',
     isDefault: r.is_default,
     isConnected: Boolean(r.has_token || r.agent_sid),
+    // Signed in to TCN: agent ID and hunt group come from TCN and can't be edited.
+    signedIn: Boolean(r.has_token),
     softphoneUsername: r.softphone_username || '',
     agentSid: r.agent_sid || '',
     huntGroupSid: r.hunt_group_sid || '',
@@ -644,6 +646,17 @@ async function saveUserSoftphoneAccounts(tenantId, userId, payload) {
   const items = Array.isArray(payload) ? payload : payload?.lines || payload?.accounts || [];
   for (const item of items) {
     if (!item.lineId) continue;
+    const hasData = Boolean(
+      (item.softphoneUsername && item.softphoneUsername.trim()) ||
+      (item.agentSid && String(item.agentSid).trim()) ||
+      (item.huntGroupSid && String(item.huntGroupSid).trim()) ||
+      (item.extensionNumber && String(item.extensionNumber).trim()) ||
+      (item.extension && String(item.extension).trim())
+    );
+    if (!hasData) {
+      const existing = await callingRepository.findAgentConnection(tenantId, userId, item.lineId).catch(() => null);
+      if (!existing) continue;
+    }
     await callingRepository.upsertAgentSoftphoneConfig(tenantId, {
       userId,
       lineId: item.lineId,
@@ -695,7 +708,8 @@ async function getStatus(tenantId, user = null) {
   const mine = new Map(connections.map((c) => [c.line_id, c]));
   const hasFallback = Boolean(config?.fallback_refresh_token_encrypted);
   const lineViews = lines.map((line) => {
-    const isDirectlyConnected = user ? mine.has(line.line_id) : undefined;
+    const myConn = user ? mine.get(line.line_id) : null;
+    const isDirectlyConnected = user ? Boolean(myConn && myConn.refresh_token_encrypted) : undefined;
     const isUsable = user ? (isDirectlyConnected || hasFallback) : undefined;
     return {
       lineId: line.line_id,
@@ -926,7 +940,9 @@ async function agentContext(tenantId, userId, lineId) {
       isFallback: true,
     };
   }
-  if (!effectiveConnection) throw ApiError.conflict('Your phone line is not connected yet. Please contact your Super Admin to connect your softphone.', 'CALLING_NOT_CONNECTED');
+  if (!effectiveConnection || !effectiveConnection.refresh_token_encrypted) {
+    throw ApiError.conflict('Your phone line is not connected yet. Please sign in to your TCN account.', 'CALLING_NOT_CONNECTED');
+  }
   return { config, line, connection: effectiveConnection };
 }
 
@@ -1069,15 +1085,56 @@ async function getAgentStatus(tenantId, userId, { sessionSid, keepAlive }, pool 
 
 async function setReady(tenantId, userId, { sessionSid }) {
   const ctx = await sessionContext(tenantId, userId);
-  await withTcn(ctx, (cfg, token) => tcn.setReady(cfg, token, { sessionSid: sessionSid || ctx.session.voice_session_sid }));
+  try {
+    await withTcn(ctx, (cfg, token) => tcn.setReady(cfg, token, { sessionSid: sessionSid || ctx.session.voice_session_sid }));
+  } catch (err) {
+    const msg = String(err?.message || '');
+    const code = err?.code;
+    if (
+      code === 'CALLING_INVALID_STATE' ||
+      msg.includes('does not handle event') ||
+      msg.includes('not available in the current call state') ||
+      msg.includes('already')
+    ) {
+      console.warn('[calling.setReady] Agent already ready / non-fatal event:', code, msg);
+      return { ok: true };
+    }
+    throw err;
+  }
   return { ok: true };
 }
 
-/** Pause (UNAVAILABLE) or resume (READY) taking calls. */
+/** Pause taking calls or resume (READY). */
 async function setAvailability(tenantId, userId, { available }) {
   const ctx = await sessionContext(tenantId, userId);
-  const statusCode = available ? 'READY' : 'UNAVAILABLE';
-  await withTcn(ctx, (cfg, token) => tcn.setAgentStatus(cfg, token, { agentSid: ctx.connection.agent_sid, statusCode }));
+  const sessionSid = ctx.session?.voice_session_sid;
+  if (sessionSid) {
+    try {
+      if (available) {
+        await withTcn(ctx, (cfg, token) => tcn.setReady(cfg, token, { sessionSid }));
+      } else {
+        await withTcn(ctx, (cfg, token) => tcn.pauseAgent(cfg, token, { sessionSid }));
+      }
+    } catch (err) {
+      const msg = String(err?.message || '');
+      const code = err?.code;
+      // If TCN session is already in requested state, transitioning, or FSM reports state does not handle event:
+      // (e.g. state READY does not handle event fsm.SetReadyEvent, or CALLING_INVALID_STATE)
+      // The agent IS ALREADY in the desired state. This is a complete success for the user's intent!
+      if (
+        code === 'CALLING_INVALID_STATE' ||
+        msg.includes('does not handle event') ||
+        msg.includes('not available in the current call state') ||
+        msg.includes('not found in event cache') ||
+        msg.includes('already') ||
+        msg.includes('no session sid')
+      ) {
+        console.warn('[calling.setAvailability] Non-fatal TCN availability response:', code, msg);
+        return { available };
+      }
+      throw err;
+    }
+  }
   return { available };
 }
 
@@ -2003,11 +2060,11 @@ async function setTransferMemberMuted(tenantId, userId, { sessionSid, memberId, 
   try {
     await withTcn(ctx, (cfg, token) => tcn.setTransferMemberMuted(cfg, token, { sessionSid, memberIdentifier: memberId, mute }));
   } catch (err) {
-    if (/PEERED|does not handle event/i.test(err?.message || '')) {
-      return { muted: mute, warning: 'Member state cannot be changed during private consultation.' };
-    }
     if (/unable to unhold caller/i.test(err?.message || '')) {
       return { muted: false, warning: 'Participant is already active in the conference.' };
+    }
+    if (/PEERED|does not handle event/i.test(err?.message || '')) {
+      throw new ApiError(400, 'CALLING_INVALID_STATE', 'Only the customer can be placed on hold during a 3-way conference. To dismiss the consulted number, click "End Conference & Keep Caller".');
     }
     throw toApiError(err);
   }

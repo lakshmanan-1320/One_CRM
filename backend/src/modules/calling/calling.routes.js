@@ -55,8 +55,14 @@ setupRouter.post('/tenants/:tenantId/users/:userId/lines/:lineId/connect', contr
 
 // ── Workspace ────────────────────────────────────────────────────────────────
 
-const canCall = requireTenantNavigationPermission('activities', 'calls', 'create');
-const canView = requireTenantNavigationPermission('activities', 'calls', ['view', 'create']);
+const canCall = requireTenantNavigationPermission([
+  { menuKey: 'activities', submenuKey: 'calls' },
+  { menuKey: 'communication', submenuKey: 'call_logs' },
+], 'create');
+const canView = requireTenantNavigationPermission([
+  { menuKey: 'activities', submenuKey: 'calls' },
+  { menuKey: 'communication', submenuKey: 'call_logs' },
+], ['view', 'create']);
 // Auto dialer: its own menu, Communication -> Auto Dialer.
 const canViewDialer = requireTenantNavigationPermission('communication', 'auto_dialer', ['view', 'create']);
 const canRunDialer = requireTenantNavigationPermission('communication', 'auto_dialer', 'create');
