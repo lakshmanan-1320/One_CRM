@@ -230,7 +230,7 @@ function TransferView() {
                   <span className="call-badge call-badge-green">🔊 Active</span>
                 )}
               </div>
-              {transfer.conferenced && !p.isAgent && (
+              {transfer.conferenced && p.isCaller && (
                 <button
                   type="button"
                   className={`call-icon-btn ${p.muted ? 'call-btn-light' : 'call-btn-orange'}`}

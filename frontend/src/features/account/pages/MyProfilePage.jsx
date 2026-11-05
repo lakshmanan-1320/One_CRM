@@ -11,6 +11,7 @@ import { UserRound, Pencil, Save, X, KeyRound, Loader2 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useAccountStore } from '../store/useAccountStore';
 import { useAuth } from '../../../hooks/useAuth';
+import ConnectPhoneLine from '../../calling/components/ConnectPhoneLine';
 
 const box = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 22 };
 const labelStyle = { display: 'block', fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 6 };
@@ -173,6 +174,7 @@ export default function MyProfilePage() {
           </button>
         </div>
       </form>
+      <ConnectPhoneLine />
     </main>
   );
 }

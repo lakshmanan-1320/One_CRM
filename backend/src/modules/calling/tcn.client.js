@@ -170,9 +170,18 @@ const getAgentStatus = (config, token, { sessionSid, keepAlive }) =>
 const setReady = (config, token, { sessionSid }) =>
   api(config, token, '/api/v0alpha/acd/agentsetready', { sessionSid: String(sessionSid) });
 
-/** READY or UNAVAILABLE (paused). Uses the agentSid, not a session. */
-const setAgentStatus = (config, token, { agentSid, statusCode }) =>
-  api(config, token, '/api/v0alpha/acd/setagentstatus', { agentSid: Number(agentSid), statusCode });
+/** Pause taking calls for the active session. */
+const pauseAgent = (config, token, { sessionSid }) =>
+  api(config, token, '/api/v0alpha/acd/agentpause', { sessionSid: String(sessionSid) });
+
+/** Set agent status: READY (agentsetready) or UNAVAILABLE (agentpause). Uses sessionSid. */
+const setAgentStatus = (config, token, { sessionSid, agentSid, statusCode }) => {
+  const sid = sessionSid || agentSid;
+  if (statusCode === 'READY') {
+    return setReady(config, token, { sessionSid: sid });
+  }
+  return pauseAgent(config, token, { sessionSid: sid });
+};
 
 const dialManualPrepare = (config, token, { sessionSid }) =>
   api(config, token, '/api/v0alpha/acd/dialmanualprepare', { sessionSid: String(sessionSid) });
@@ -398,6 +407,7 @@ module.exports = {
   createSession,
   getAgentStatus,
   setReady,
+  pauseAgent,
   setAgentStatus,
   dialManualPrepare,
   processManualDial,

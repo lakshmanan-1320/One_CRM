@@ -677,7 +677,10 @@ async function finishRecordingJob(jobId, { done, error, retryAt }) {
 async function findUserCallActions(pool, userId) {
   const { rows } = await pool.query(
     `SELECT action_code FROM client_user_navigation_permissions
-      WHERE user_id = $1 AND menu_key = 'activities' AND submenu_key = 'calls'`,
+      WHERE user_id = $1 AND (
+        (menu_key = 'activities' AND submenu_key = 'calls')
+        OR (menu_key = 'communication' AND submenu_key = 'call_logs')
+      )`,
     [userId]
   );
   return new Set(rows.map((row) => row.action_code));
@@ -1040,20 +1043,28 @@ async function listUserAgentConnections(tenantId, userId) {
 }
 
 async function upsertAgentSoftphoneConfig(tenantId, { userId, lineId, softphoneUsername, agentSid, huntGroupSid, extensionNumber }) {
-  const isAgent = Boolean(agentSid);
+  const cleanUsername = softphoneUsername && softphoneUsername.trim() ? softphoneUsername.trim() : null;
+  const cleanAgentSid = agentSid && String(agentSid).trim() ? String(agentSid).trim() : null;
+  const cleanHuntGroupSid = huntGroupSid && String(huntGroupSid).trim() ? String(huntGroupSid).trim() : null;
+  const cleanExtension = extensionNumber && String(extensionNumber).trim() ? String(extensionNumber).trim() : null;
+
+  // Once the user has signed in to TCN, the agent ID and hunt group came from
+  // TCN itself: a manual save must not replace them (only a new sign-in does).
   const { rows } = await masterDb.query(
     `INSERT INTO public.tenant_call_agents
        (tenant_id, user_id, line_id, softphone_username, agent_sid, hunt_group_sid, extension_number, connected_at, updated_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $5::text IS NOT NULL THEN NOW() ELSE NULL END, NOW())
      ON CONFLICT (user_id, line_id) DO UPDATE SET
        softphone_username = EXCLUDED.softphone_username,
-       agent_sid = COALESCE(EXCLUDED.agent_sid, tenant_call_agents.agent_sid),
-       hunt_group_sid = COALESCE(EXCLUDED.hunt_group_sid, tenant_call_agents.hunt_group_sid),
+       agent_sid = CASE WHEN tenant_call_agents.refresh_token_encrypted IS NOT NULL THEN tenant_call_agents.agent_sid
+                        ELSE COALESCE(EXCLUDED.agent_sid, tenant_call_agents.agent_sid) END,
+       hunt_group_sid = CASE WHEN tenant_call_agents.refresh_token_encrypted IS NOT NULL THEN tenant_call_agents.hunt_group_sid
+                             ELSE COALESCE(EXCLUDED.hunt_group_sid, tenant_call_agents.hunt_group_sid) END,
        extension_number = COALESCE(EXCLUDED.extension_number, tenant_call_agents.extension_number),
        connected_at = CASE WHEN EXCLUDED.agent_sid IS NOT NULL THEN COALESCE(tenant_call_agents.connected_at, NOW()) ELSE tenant_call_agents.connected_at END,
        updated_at = NOW()
      RETURNING *`,
-    [tenantId, userId, lineId, softphoneUsername || null, agentSid || null, huntGroupSid || null, extensionNumber || null]
+    [tenantId, userId, lineId, cleanUsername, cleanAgentSid, cleanHuntGroupSid, cleanExtension]
   );
   return rows[0];
 }
@@ -1162,11 +1173,23 @@ async function listCallLogs(pool, tenantId, filters = {}, pagination = { page: 1
       u.user_id AS telecaller_id,
       u.user_name AS telecaller,
       mgr.user_id AS manager_id,
-      mgr.user_name AS manager
+      mgr.user_name AS manager,
+      tr.target_type AS transfer_type,
+      tr.target_label AS transfer_label,
+      tr.status AS transfer_status,
+      (tr.conferenced_at IS NOT NULL) AS transfer_conferenced
     FROM calls c
     LEFT JOIN leads l ON l.lead_id = c.lead_id
     LEFT JOIN users u ON u.user_id = c.user_id
     LEFT JOIN users mgr ON mgr.user_id = u.reports_to_user_id
+    -- The call's latest transfer attempt (who it went to and how it ended).
+    LEFT JOIN LATERAL (
+      SELECT t.target_type, t.target_label, t.status, t.conferenced_at
+        FROM call_transfers t
+       WHERE t.call_id = c.call_id
+       ORDER BY t.created_at DESC
+       LIMIT 1
+    ) tr ON true
     ${whereClause}
     ORDER BY COALESCE(c.started_at, c.created_at) DESC NULLS LAST
     LIMIT ${limitParam} OFFSET ${offsetParam}
@@ -1187,10 +1210,17 @@ async function listCallLogs(pool, tenantId, filters = {}, pagination = { page: 1
   const calls = rows.map((row) => {
     const matchedLine = row.call_line_id ? lineMap[row.call_line_id] : null;
     const callerId = matchedLine?.caller_id || row.metadata?.caller_id || row.metadata?.callerId || '—';
+    const { transfer_type, transfer_label, transfer_status, transfer_conferenced, ...rest } = row;
     return {
-      ...row,
+      ...rest,
       caller_id: callerId,
       has_recording: Boolean(row.recording_url || row.recording_object_key),
+      transfer: transfer_status ? {
+        type: transfer_type,
+        to: transfer_label,
+        status: transfer_status,
+        conferenced: Boolean(transfer_conferenced),
+      } : null,
     };
   });
 

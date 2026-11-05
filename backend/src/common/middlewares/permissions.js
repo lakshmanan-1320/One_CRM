@@ -229,6 +229,26 @@ function requirePlatformNavigationPermission(menuKeyOrArray, submenuKey, action)
 }
 
 function requireTenantNavigationPermission(menuKey, submenuKey, action) {
+  if (Array.isArray(menuKey) && typeof menuKey[0] === 'object') {
+    const targets = menuKey;
+    const actions = Array.isArray(submenuKey) ? submenuKey : [submenuKey];
+    return async (req, res, next) => {
+      if (req.auth?.type !== 'tenant') return res.status(403).json({ success: false, error: { code: 'TENANT_ACCESS_REQUIRED', message: 'Tenant access is required' } });
+      if (req.auth.panel === 'client_admin') return next();
+      try {
+        const clauses = targets.map((_, i) => `(menu_key = $${i * 2 + 3} AND submenu_key = $${i * 2 + 4})`).join(' OR ');
+        const params = [req.auth.userId, actions];
+        targets.forEach((t) => params.push(t.menuKey, t.submenuKey));
+        const result = await req.tenantPool.query(
+          `SELECT 1 FROM client_user_navigation_permissions
+           WHERE user_id = $1 AND action_code = ANY($2::text[]) AND (${clauses}) LIMIT 1`,
+          params
+        );
+        if (result.rowCount) return next();
+        return res.status(403).json({ success: false, error: { code: 'MENU_ACCESS_DENIED', message: 'Missing required menu access' } });
+      } catch (error) { next(error); }
+    };
+  }
   const allowedActions = Array.isArray(action) ? action : [action];
   const allowedSubmenus = Array.isArray(submenuKey) ? submenuKey : [submenuKey];
   return async (req, res, next) => {

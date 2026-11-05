@@ -52,6 +52,23 @@ export const callStatusLabel = (status) => CALL_STATUS[status]?.label || titleCa
 export const callStatusTone = (status) => CALL_STATUS[status]?.tone || 'gray';
 export const callEventLabel = (type) => CALL_EVENT_LABEL[type] || titleCase(type);
 
+/**
+ * A call's transfer (from the call log) -> { text, tone }, or null.
+ * transfer: { to, type: 'agent'|'number', status: started|completed|cancelled|failed|ended, conferenced }
+ */
+export function transferSummary(transfer) {
+  if (!transfer?.status) return null;
+  const to = transfer.to || (transfer.type === 'number' ? 'a number' : 'a colleague');
+  if (transfer.status === 'completed') return { text: `Transferred to ${to}`, tone: 'green' };
+  if (transfer.conferenced) return { text: `3-way call with ${to}`, tone: 'blue' };
+  switch (transfer.status) {
+    case 'started': return { text: `Transferring to ${to}`, tone: 'blue' };
+    case 'cancelled': return { text: `Transfer to ${to} cancelled`, tone: 'amber' };
+    case 'failed': return { text: `Transfer to ${to} failed`, tone: 'red' };
+    default: return { text: `Transfer to ${to} — call ended`, tone: 'amber' };
+  }
+}
+
 /** 75 -> "1m 15s", 0 -> "0s", null -> "—" */
 export function formatSeconds(total) {
   if (total === null || total === undefined || Number.isNaN(Number(total))) return '—';

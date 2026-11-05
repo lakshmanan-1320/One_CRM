@@ -34,9 +34,9 @@ const SIP_TIMEOUT_MS = 20000;
 // ~30 s of failed status checks during a call = the call is lost.
 const LOST_CALL_POLL_FAILURES = 15;
 const ON_CALL_STATES = new Set(['INCALL', 'TALKING', 'PEERED']);
-const IDLE_STATES = new Set(['READY', 'AVAILABLE']);
+const IDLE_STATES = new Set(['READY', 'AVAILABLE', 'PREPARING_AFTER_PAUSE']);
 const DEAD_STATES = new Set(['DISCONNECTED', 'LOGGED_OUT']);
-const PAUSED_STATES = new Set(['UNAVAILABLE', 'UNAVALIABLE']); // TCN really sends the misspelt form
+const PAUSED_STATES = new Set(['PAUSED', 'UNAVAILABLE', 'UNAVALIABLE']); // TCN sends PAUSED or UNAVAILABLE/UNAVALIABLE
 const RING_STATE = 'PBX_POPUP_LOCKED';
 const IGNORED_CALLER = /^(incoming|unknown|anonymous|private|restricted)$/i;
 const STUN_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
@@ -73,10 +73,13 @@ function clearTimer(name) {
 
 function remoteAudioElement() {
   if (!engine.audio) {
-    engine.audio = document.createElement('audio');
+    const existing = document.getElementById('calling-remote-audio');
+    engine.audio = existing || document.createElement('audio');
     engine.audio.autoplay = true;
     engine.audio.id = 'calling-remote-audio';
-    document.body.appendChild(engine.audio);
+    if (!engine.audio.parentNode) {
+      document.body.appendChild(engine.audio);
+    }
   }
   return engine.audio;
 }
@@ -174,7 +177,14 @@ function startSip({ username, password, dialUrl, domain, server }, { onDropped, 
         authorizationPassword: password,
         logLevel: 'error',
         sessionDescriptionHandlerFactoryOptions: {
-          constraints: { audio: true, video: false },
+          constraints: {
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+            video: false,
+          },
           peerConnectionConfiguration: { iceServers: STUN_SERVERS },
         },
         delegate: { onInvite },
@@ -276,8 +286,14 @@ export const useSoftphoneStore = create((set, get) => {
       const status = await callingService.getAgentStatus(liveSid(), true);
       if (status.currentSessionId) set({ currentSessionId: status.currentSessionId });
       const { phase, call } = get();
-      const dead = DEAD_STATES.has(status.statusDesc)
-        || (!call && phase === 'ready' && PAUSED_STATES.has(status.statusDesc));
+      if (!call) {
+        if (phase === 'ready' && (PAUSED_STATES.has(status.statusDesc) || status.paused)) {
+          set({ phase: 'paused' });
+        } else if (phase === 'paused' && IDLE_STATES.has(status.statusDesc)) {
+          set({ phase: 'ready' });
+        }
+      }
+      const dead = DEAD_STATES.has(status.statusDesc);
       engine.keepAliveFailures = dead ? engine.keepAliveFailures + 1 : 0;
       if (status.statusDesc === RING_STATE && phase === 'ready') handleIncoming('pbx', null);
       // WRAPUP while no call is active means the agent is stuck - set Ready again.
