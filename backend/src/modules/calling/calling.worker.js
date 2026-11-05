@@ -2,11 +2,12 @@
  * src/modules/calling/calling.worker.js
  *
  * Background job: downloads call recordings that TCN's webhook pointed to and
- * stores our own copy (retries with backoff). Same scheduling style as the
- * email and SMS workers.
+ * stores our own copy (retries with backoff), closes calls the softphone
+ * stopped reporting on, and sends uploaded auto dialer lists to TCN. Same scheduling style as the email and SMS workers.
  */
 
 const callingService = require('./calling.service');
+const dialerService = require('./dialer.service');
 
 const INTERVAL_MS = Number(process.env.CALL_RECORDING_INTERVAL_MS) || 30000;
 
@@ -19,6 +20,10 @@ async function tick() {
   try {
     const { processed } = await callingService.processRecordingJobs();
     if (processed) console.log(`[CallingWorker] processed ${processed} recording(s)`);
+    const { closed } = await callingService.closeStaleCalls();
+    if (closed) console.log(`[CallingWorker] closed ${closed} unconfirmed call(s)`);
+    const { sent } = await dialerService.processUploads();
+    if (sent) console.log(`[CallingWorker] sent ${sent} number(s) to the auto dialer`);
   } catch (err) {
     console.error('[CallingWorker] cycle error:', err.message);
   } finally {

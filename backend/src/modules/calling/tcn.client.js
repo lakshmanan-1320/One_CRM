@@ -57,23 +57,41 @@ async function request(url, { method = 'POST', headers = {}, body, timeout = DEF
 // ── OAuth (one sign-in per agent) ────────────────────────────────────────────
 
 /** URL of TCN's sign-in page. `state` comes back unchanged to the callback. */
-function buildAuthorizeUrl(config, { clientId, redirectUri, state }) {
-  const url = new URL(config.auth_url);
-  url.search = new URLSearchParams({
+function buildAuthorizeUrl(config, { clientId, redirectUri, state, billingId, username }) {
+  let rawAuthUrl = config.auth_url || 'https://auth.tcn.com/auth';
+  // Strip any accidental tenant-subpath prefix (e.g. /sgp-2003388/auth -> /auth)
+  if (rawAuthUrl.includes('.tcn.com') && rawAuthUrl.endsWith('/auth')) {
+    rawAuthUrl = 'https://auth.tcn.com/auth';
+  }
+  const url = new URL(rawAuthUrl);
+  const searchObj = {
     response_type: 'code',
     client_id: clientId,
     redirect_uri: redirectUri,
-    scope: 'openid offline_access profile',
+    scope: 'offline_access openid profile',
     state,
     ...(config.audience ? { audience: config.audience } : {}),
-  }).toString();
+  };
+
+  // TCN's login form reads ?billingId=... and ?username=... to auto-fill inputs
+  const effectiveBillingId = billingId || config.billing_id || config.client_sid;
+  if (effectiveBillingId) {
+    const raw = String(effectiveBillingId).trim();
+    searchObj.billingId = raw.toUpperCase().startsWith('SGP-') ? raw.toUpperCase() : `SGP-${raw.replace(/\D/g, '')}`;
+  }
+  if (username) {
+    searchObj.username = String(username).trim();
+  }
+
+  url.search = new URLSearchParams(searchObj).toString();
   return url.toString();
 }
 
 async function tokenRequest(config, params) {
-  const { status, data } = await request(config.token_url, {
+  const audience = config.audience || 'https://api.bom.tcn.com/';
+  const { status, data } = await request(config.token_url || 'https://auth.tcn.com/oauth/token', {
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-    body: new URLSearchParams({ ...params, ...(config.audience ? { audience: config.audience } : {}) }).toString(),
+    body: new URLSearchParams({ ...params, ...(audience ? { audience } : {}) }).toString(),
   });
   if (status !== 200 || !data.access_token) {
     throw new TcnError(errorText(data, status), {
@@ -96,6 +114,7 @@ function exchangeCode(config, { clientId, clientSecret, code, redirectUri }) {
     client_id: clientId,
     client_secret: clientSecret,
     redirect_uri: redirectUri,
+    scope: 'offline_access',
   });
 }
 
@@ -198,11 +217,31 @@ const manualDialStart = (config, token, call) =>
     },
   });
 
-const holdCall = (config, token, { sessionSid }) =>
-  api(config, token, '/api/v0alpha/acd/agentputcallonhold', { sessionSid: String(sessionSid), holdType: 'SIMPLE' });
+const getAllAgentsStatus = (config, token) =>
+  api(config, token, '/api/v0alpha/acd/acdgetallagentsstatuses', {});
 
-const resumeCall = (config, token, { sessionSid }) =>
-  api(config, token, '/api/v0alpha/acd/agentgetcallfromhold', { sessionSid: String(sessionSid) });
+const holdCall = (config, token, { sessionSid, holdType = 'SIMPLE' }) =>
+  api(config, token, '/api/v0alpha/acd/agentputcallonhold', { sessionSid: String(sessionSid), holdType: String(holdType).toUpperCase() });
+
+const resumeCall = (config, token, { sessionSid, callId, callType = 'MANUAL' }) => {
+  if (callId) {
+    return api(config, token, '/api/v0alpha/acd/agentgetspecificcallfromhold', {
+      sessionSid: String(sessionSid),
+      callId: String(callId),
+      callType: String(callType).toUpperCase(),
+    });
+  }
+  return api(config, token, '/api/v0alpha/acd/agentgetcallfromhold', { sessionSid: String(sessionSid) });
+};
+
+const muteAgent = (config, token, { sessionSid }) =>
+  api(config, token, '/api/v0alpha/acd/agentmute', { sessionSid: String(sessionSid) });
+
+const unmuteAgent = (config, token, { sessionSid, memberIdentifier }) =>
+  api(config, token, '/api/v0alpha/acd/agentunmute', {
+    sessionSid: String(sessionSid),
+    ...(memberIdentifier ? { memberIdentifier: String(memberIdentifier) } : {}),
+  });
 
 /** Keypad tone: 0-9 as is, * = 10, # = 11. sessionSid goes in the query string. */
 const playDtmf = (config, token, { sessionSid, digit }) =>
@@ -250,7 +289,7 @@ const TRANSFER_PATHS = {
 const startTransfer = (config, token, type, body) =>
   api(config, token, `/api/v0alpha/acd/${TRANSFER_PATHS[type].start}`, { ...body, callerHold: true });
 
-const approveTransfer = (config, token, type, body) =>
+const approveTransfer = (config, token, type, body = {}) =>
   api(config, token, `/api/v0alpha/acd/${TRANSFER_PATHS[type].approve}`, body);
 
 const cancelTransfer = (config, token, type, { sessionSid }) =>
@@ -258,8 +297,12 @@ const cancelTransfer = (config, token, type, { sessionSid }) =>
 
 /** The two names really are spelt differently in TCN's API. */
 const setTransferMemberMuted = (config, token, { sessionSid, memberIdentifier, mute }) =>
-  api(config, token, `/api/v0alpha/acd/${mute ? 'mutetransferpartymember' : 'unmutetransfermember'}`,
-    { sessionSid: String(sessionSid), memberIdentifier });
+  api(config, token, `/api/v0alpha/acd/${mute ? 'mutetransferpartymember' : 'unmutetransfermember'}`, {
+    sessionSid: String(sessionSid),
+    session_sid: String(sessionSid),
+    memberIdentifier: String(memberIdentifier),
+    member_identifier: String(memberIdentifier),
+  });
 
 // ── Auto dialer (TCN back office "Lead Drip") ────────────────────────────────
 
@@ -361,6 +404,9 @@ module.exports = {
   manualDialStart,
   holdCall,
   resumeCall,
+  muteAgent,
+  unmuteAgent,
+  getAllAgentsStatus,
   playDtmf,
   disconnectCall,
 };

@@ -7,7 +7,6 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Phone, CheckCircle2, Loader2, Users } from 'lucide-react';
 import { toast } from 'react-toastify';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
@@ -61,7 +60,7 @@ export default function CallingIntegrationCard() {
 
       <p className="muted" style={{ margin: 0, fontSize: 13 }}>
         {isOn
-          ? 'Team members with call access connect their own phone login from My Profile, then call leads from the app.'
+          ? 'Softphone lines and user logins are configured by your Super Admin. Once assigned, team members can call leads directly from the app.'
           : status.canActivate
             ? 'Your phone account is ready. Turn it on to let your team call leads from the app.'
             : status.message}
@@ -74,9 +73,6 @@ export default function CallingIntegrationCard() {
               {isUpdatingStatus ? <Loader2 size={14} className="call-spin" /> : null} Turn on Calling
             </button>
           )}
-          <Link to="/module/profile" className="ghost" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>
-            <Phone size={13} style={{ marginRight: 4 }} />Connect my phone line
-          </Link>
           <button type="button" className="ghost" onClick={() => setShowTeam((v) => !v)}>
             <Users size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />{showTeam ? 'Hide team' : 'Who is connected'}
           </button>

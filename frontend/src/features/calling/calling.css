@@ -32,11 +32,29 @@
 .call-notice.tone-green { background: #ecf8f1; color: #0f6b44; border: 1px solid #c9ecd8; }
 .call-notice.tone-blue { background: #f0f5ff; color: #24479b; border: 1px solid #d6e2fb; }
 
-.call-field { display: grid; gap: 6px; font-size: 12px; font-weight: 700; color: #475569; }
+.call-field {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+}
+.call-field-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+}
 .call-field small { font-weight: 500; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
-.call-input, .call-select { width: 100%; min-height: 40px; padding: 9px 12px; border: 1px solid #dfe4ea; border-radius: 9px; background: #fff; color: var(--ink); font: 500 13px 'DM Sans', sans-serif; outline: none; }
+.call-input, .call-select { width: 100%; min-height: 40px; padding: 9px 12px; border: 1px solid #dfe4ea; border-radius: 9px; background: #fff; color: var(--ink); font: 500 13px 'DM Sans', sans-serif; outline: none; box-sizing: border-box; }
 .call-input:focus, .call-select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #f26b381f; }
-.call-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.call-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .call-grid .full { grid-column: 1 / -1; }
 .call-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .call-copy { display: flex; gap: 8px; align-items: center; background: #f8fafc; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; }
@@ -73,13 +91,34 @@
 details.call-advanced summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: #475569; }
 
 /* Phone bar (header) */
-.phone-bar { position: relative; display: flex; align-items: center; gap: 8px; }
-.phone-bar-status { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 12px 6px 10px; font-size: 12.5px; font-weight: 700; cursor: pointer; color: #334155; }
-.phone-bar-status .dot { width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; }
+.phone-bar { position: relative; display: flex; align-items: center; gap: 8px; height: 36px; }
+.phone-bar-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 999px;
+  padding: 0 14px 0 10px;
+  height: 34px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  color: #334155;
+  margin: 0 !important;
+  box-sizing: border-box;
+  vertical-align: middle;
+  line-height: 1;
+  transition: all .15s ease;
+}
+.phone-bar-status:hover { background: #f8fafc; border-color: #cbd5e1; }
+.phone-bar-status .dot { width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; flex-shrink: 0; }
 .phone-bar-status.ready .dot { background: #138a57; box-shadow: 0 0 0 3px #138a5726; }
 .phone-bar-status.paused .dot { background: #d97706; }
 .phone-bar-status.on-call .dot { background: var(--accent); animation: call-pulse 1.2s infinite; }
-.phone-bar-status.error .dot { background: #dc2626; }
+.phone-bar-status.error .dot,
+.phone-bar-status.call-error .dot { background: #dc2626; }
 .phone-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; width: 270px; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 30px rgba(15, 23, 42, .16); padding: 12px; display: grid; gap: 10px; }
 .phone-menu p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
 
@@ -94,38 +133,59 @@ details.call-advanced summary { cursor: pointer; font-size: 12.5px; font-weight:
 }
 
 /* Header chips */
-.phone-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #fde1d3; background: #fff7f2; color: #c2410c; border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.phone-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid #fde1d3;
+  background: #fff7f2;
+  color: #c2410c;
+  border-radius: 999px;
+  padding: 0 12px;
+  height: 34px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  margin: 0 !important;
+  box-sizing: border-box;
+  vertical-align: middle;
+  line-height: 1;
+}
 
 /* Softphone (bottom-right) */
 .softphone-fab { position: fixed; right: 22px; bottom: 22px; z-index: 1001; width: 54px; height: 54px; border-radius: 50%; border: 0; background: #475569; color: #fff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 10px 24px rgba(15, 23, 42, .3); }
 .softphone-fab.ready { background: #138a57; }
 .softphone-fab.busy { background: var(--accent); }
 .softphone-fab.ringing { background: #138a57; animation: call-ring 1s infinite; }
-.softphone { position: fixed; right: 22px; bottom: 88px; z-index: 1000; width: 320px; max-height: calc(100vh - 120px); overflow-y: auto; background: #fff; border-radius: 16px; box-shadow: 0 20px 45px rgba(15, 23, 42, .25); border: 1px solid var(--line); }
-.softphone-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: #15191f; color: #fff; border-radius: 16px 16px 0 0; }
-.softphone-head .icon { width: 30px; height: 30px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; }
+.softphone { position: fixed; right: 22px; bottom: 88px; z-index: 1000; width: 320px; max-width: calc(100vw - 32px); max-height: calc(100vh - 110px); overflow-y: auto; overflow-x: hidden; background: #fff; border-radius: 16px; box-shadow: 0 16px 40px rgba(15, 23, 42, .24); border: 1px solid #e2e8f0; box-sizing: border-box; }
+.softphone-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #1e293b; color: #fff; border-radius: 16px 16px 0 0; }
+.softphone-head .icon { width: 26px; height: 26px; border-radius: 6px; background: #FF5C00; display: grid; place-items: center; color: #fff; }
 .softphone-head b { font: 700 14px 'Plus Jakarta Sans', sans-serif; flex: 1; }
-.softphone-head button { border: 0; background: rgba(255,255,255,.1); color: #fff; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; }
-.softphone-status { display: flex; align-items: center; gap: 8px; padding: 9px 14px; font-size: 12px; color: #475569; border-bottom: 1px solid var(--line); }
+.softphone-head button { border: 0; background: rgba(255,255,255,.12); color: #fff; width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; cursor: pointer; transition: background .15s; }
+.softphone-head button:hover { background: rgba(255,255,255,.24); }
+.softphone-status { display: flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: 12px; color: #64748b; border-bottom: 1px solid #f1f5f9; }
 .softphone-status .dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
-.softphone-status .dot.ready { background: #138a57; }
-.softphone-status .dot.paused { background: #d97706; }
-.softphone-status .dot.busy { background: var(--accent); animation: call-pulse 1.2s infinite; }
-.softphone-status .dot.error { background: #dc2626; }
+.softphone-status .dot.ready { background: #10b981; }
+.softphone-status .dot.paused { background: #f59e0b; }
+.softphone-status .dot.busy { background: #FF5C00; animation: call-pulse 1.2s infinite; }
+.softphone-status .dot.error { background: #ef4444; }
 .softphone-status .line { margin-left: auto; color: var(--muted); }
-.softphone-body { padding: 14px; display: grid; gap: 12px; }
-.softphone-number { width: 100%; border: 0; outline: none; font: 800 24px 'Plus Jakarta Sans', sans-serif; letter-spacing: .02em; color: var(--ink); padding: 2px 0; background: transparent; }
-.softphone-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.softphone-keypad button { height: 46px; border-radius: 10px; border: 1px solid #e5e9ef; background: #f6f8fb; font: 700 18px 'Plus Jakarta Sans', sans-serif; color: var(--ink); cursor: pointer; }
-.softphone-keypad button:hover { background: #eef2f7; }
-.softphone-backspace { height: 38px; border-radius: 10px; border: 1px solid #e5e9ef; background: #f6f8fb; color: #475569; display: grid; place-items: center; cursor: pointer; }
-.softphone-call { height: 46px; border-radius: 11px; border: 0; background: var(--accent); color: #fff; font-size: 14px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
-.softphone-call:disabled { background: #fbc4ad; cursor: not-allowed; }
-.softphone-call.green { background: #138a57; }
-.softphone-call.red { background: #dc2626; }
-.softphone-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 14px 14px; }
-.softphone-foot button { display: grid; justify-items: center; gap: 3px; padding: 8px 4px; border-radius: 10px; border: 1px solid #e5e9ef; background: #fff; font-size: 11.5px; font-weight: 600; color: #475569; cursor: pointer; }
-.softphone-foot button:hover:not(:disabled) { background: #f8fafc; }
+.softphone-body { padding: 12px 14px; display: grid; gap: 10px; overflow-x: hidden; box-sizing: border-box; width: 100%; }
+.softphone-number { width: 100%; border: 0; outline: none; font: 700 22px 'Plus Jakarta Sans', sans-serif; letter-spacing: .02em; color: #0f172a; padding: 4px 0; background: transparent; text-align: center; }
+.softphone-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.softphone-keypad button { height: 42px; border-radius: 8px; border: 1px solid #e2e8f0; background: #ffffff; font: 600 18px 'Plus Jakarta Sans', sans-serif; color: #1e293b; cursor: pointer; transition: all .15s; }
+.softphone-keypad button:hover { background: #f8fafc; border-color: #cbd5e1; }
+.softphone-backspace { width: 38px; height: 28px; border-radius: 6px; border: 1px solid #e2e8f0; background: #f8fafc; color: #64748b; display: grid; place-items: center; cursor: pointer; transition: all .15s; }
+.softphone-backspace:hover { background: #f1f5f9; color: #0f172a; }
+.softphone-call { height: 42px; border-radius: 8px; border: 0; background: #FF5C00; color: #fff; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; box-shadow: 0 4px 12px rgba(255, 92, 0, .25); transition: background .15s; }
+.softphone-call:hover:not(:disabled) { background: #ea580c; }
+.softphone-call:disabled { background: #fed7aa; cursor: not-allowed; box-shadow: none; }
+.softphone-call.green { background: #10b981; }
+.softphone-call.red { background: #ef4444; }
+.softphone-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 14px 12px; border-top: 1px solid #f1f5f9; }
+.softphone-foot button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 4px; border-radius: 8px; border: 1px solid #e2e8f0; background: #fff; font-size: 12px; font-weight: 600; color: #475569; cursor: pointer; transition: background .15s; }
+.softphone-foot button:hover:not(:disabled) { background: #f8fafc; color: #0f172a; }
 .softphone-party { text-align: center; display: grid; gap: 4px; }
 .softphone-party .avatar { width: 54px; height: 54px; border-radius: 50%; background: #fff1ea; color: var(--accent); display: grid; place-items: center; font: 800 20px 'Plus Jakarta Sans', sans-serif; margin: 0 auto 4px; }
 .softphone-party h4 { margin: 0; font: 700 16px 'Plus Jakarta Sans', sans-serif; }
@@ -135,7 +195,8 @@ details.call-advanced summary { cursor: pointer; font-size: 12.5px; font-weight:
 .softphone-controls button { display: grid; justify-items: center; gap: 4px; padding: 9px 2px; border-radius: 10px; border: 1px solid #e5e9ef; background: #f6f8fb; color: #334155; font-size: 11px; font-weight: 600; cursor: pointer; }
 .softphone-controls button.on { background: #fff1ea; border-color: var(--accent); color: #c2410c; }
 .softphone-controls button:disabled { opacity: .45; cursor: not-allowed; }
-.softphone-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.softphone-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; box-sizing: border-box; }
+.softphone-two button { min-width: 0; padding: 8px 4px; font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; justify-content: center; gap: 5px; }
 .softphone-outcomes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .softphone-outcomes button { padding: 10px 6px; border-radius: 10px; border: 1px solid #e5e9ef; background: #f6f8fb; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .softphone-outcomes button:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -146,6 +207,479 @@ details.call-advanced summary { cursor: pointer; font-size: 12.5px; font-weight:
 .softphone-tabs button { flex: 1; border: 0; background: transparent; border-radius: 7px; padding: 6px; font-size: 12px; font-weight: 700; color: #64748b; cursor: pointer; }
 .softphone-tabs button.active { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
 .softphone-note { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; text-align: center; }
+/* How the last call ended, shown during wrap-up */
+.softphone-call-result { border-radius: 8px; padding: 7px 10px; font-size: 12.5px; text-align: center; background: #f1f5f9; color: #334155; }
+.softphone-call-result.tone-green { background: #ecfdf3; color: #067647; }
+.softphone-call-result.tone-amber { background: #fffaeb; color: #b54708; }
+.softphone-call-result.tone-red { background: #fef3f2; color: #b42318; }
+.softphone-call-result.tone-blue { background: #eff8ff; color: #175cd3; }
+
+/* Transfer & 3-Way Conference styles */
+.transfer-container { display: grid; gap: 10px; width: 100%; overflow-x: hidden; box-sizing: border-box; }
+.transfer-status-banner { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; font-size: 12px; line-height: 1.35; width: 100%; box-sizing: border-box; }
+.transfer-status-banner.consult { background: #fffbeb; border: 1px solid #fef3c7; color: #92400e; }
+.transfer-status-banner.conference { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+.transfer-status-banner strong { display: block; font-size: 13px; font-weight: 700; }
+.transfer-status-banner small { display: block; font-size: 11px; opacity: 0.85; margin-top: 2px; }
+.transfer-members-list { display: grid; gap: 6px; width: 100%; box-sizing: border-box; }
+.transfer-member-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; border: 1px solid #e2e8f0; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.02); width: 100%; box-sizing: border-box; overflow: hidden; }
+.member-avatar-chip { width: 32px; height: 32px; border-radius: 50%; background: #f8fafc; border: 1px solid #e2e8f0; display: grid; place-items: center; font-size: 15px; flex-shrink: 0; }
+.member-details { flex: 1; min-width: 0; text-align: left; }
+.member-title { font-size: 12.5px; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.member-subtitle { font-size: 11px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.transfer-actions-stack { display: grid; gap: 8px; width: 100%; box-sizing: border-box; }
+.softphone-colleague-item { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 9px; border: 1px solid #e2e8f0; background: #fff; cursor: pointer; transition: background .15s; }
+.softphone-colleague-item:hover { background: #f8fafc; border-color: #cbd5e1; }
+.softphone-avatar-mini { width: 28px; height: 28px; border-radius: 50%; background: #fff1ea; color: var(--accent); font-weight: 700; font-size: 11px; display: grid; place-items: center; flex-shrink: 0; }
+.softphone-dial-input-box { display: flex; align-items: center; gap: 6px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 4px 8px; }
+.softphone-dial-input-box input { border: 0; background: transparent; outline: none; font-size: 16px; font-weight: 600; color: #0f172a; flex: 1; letter-spacing: 0.04em; }
 
 @keyframes call-ring { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); box-shadow: 0 0 0 10px #138a5726; } }
 @media (max-width: 640px) { .softphone { right: 12px; left: 12px; width: auto; } }
+
+/* Multi-account Softphone Settings */
+.call-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.call-badge-orange { background: #fff7ed; color: #c2410c; border: 1px solid #ffedd5; }
+.call-badge-green { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+.call-badge-gray { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
+.call-badge-blue { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.call-badge-yellow { background: #fefce8; color: #a16207; border: 1px solid #fef08a; }
+
+.call-btn-orange { background: #ea580c; color: #fff; }
+.call-btn-orange:hover:not(:disabled) { background: #c2410c; }
+.call-btn-orange-outline { background: #fff; color: #ea580c; border: 1px solid #ea580c; }
+.call-btn-orange-outline:hover:not(:disabled) { background: #fff7ed; }
+
+.call-btn-green-outline { background: #fff; color: #059669; border: 1px solid #059669; }
+.call-btn-green-outline:hover:not(:disabled) { background: #ecfdf5; }
+
+.call-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  color: #64748b;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.call-icon-btn:hover:not(:disabled) {
+  background: #f8fafc;
+  color: #1e293b;
+  border-color: #cbd5e1;
+}
+.call-icon-btn.danger:hover:not(:disabled) {
+  background: #fef2f2;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+.call-account-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+.call-account-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  cursor: pointer;
+  background: #fff;
+  user-select: none;
+}
+.call-account-header:hover {
+  background: #fafbfc;
+}
+.call-account-title-area {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.call-account-chevron {
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+}
+.call-account-name-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.call-account-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1e293b;
+}
+.call-account-subtitle {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 4px;
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.call-account-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.call-account-body {
+  border-top: 1px solid #f1f5f9;
+  padding: 16px 18px 20px;
+  background: #fafbfc;
+}
+
+/* Modals */
+.call-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  z-index: 1100;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.call-modal {
+  background: #fff;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 680px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-height: calc(100vh - 40px);
+}
+.call-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.call-modal-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #0f172a;
+}
+.call-modal-close {
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+}
+.call-modal-close:hover {
+  background: #f1f5f9;
+  color: #475569;
+}
+.call-modal-body {
+  padding: 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.call-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid #f1f5f9;
+  background: #fafbfc;
+}
+
+.call-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.call-input-wrap .call-input {
+  padding-right: 40px;
+}
+.call-input-eye {
+  position: absolute;
+  right: 10px;
+  background: none;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+}
+.call-input-eye:hover {
+  color: #475569;
+}
+
+/* User Softphone Configuration Modal & Cards */
+.call-softphone-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 14px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.call-softphone-card:hover {
+  border-color: #cbd5e1;
+}
+.call-softphone-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+.call-softphone-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+}
+.call-softphone-card-sub {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 2px;
+}
+.call-softphone-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.call-softphone-note {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 12.5px;
+  color: #475569;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+
+/* Connect / Reconnect Line Button */
+.call-btn-connect {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: #ffffff;
+  color: #1e293b;
+  border: 1.5px solid #cbd5e1;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+.call-btn-connect:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+.call-btn-connect:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.call-btn-connect:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.call-btn-connect.is-connected {
+  color: #047857;
+  border-color: #a7f3d0;
+  background: #f0fdf4;
+}
+.call-btn-connect.is-connected:hover:not(:disabled) {
+  background: #dcfce7;
+  border-color: #6ee7b7;
+}
+
+.call-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+.call-btn-outline:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+/* Top Bar Caller ID Selector Popover (Reference Screen) */
+.phone-caller-dropdown {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin: 0 !important;
+  height: 34px;
+}
+.phone-caller-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1e293b;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: all 0.15s ease;
+}
+.phone-caller-trigger:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+.phone-caller-text {
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0f172a;
+}
+.phone-caller-chevron {
+  color: #64748b;
+  transition: transform 0.15s ease;
+}
+.phone-caller-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 250px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  padding: 16px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.phone-caller-menu-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+.phone-caller-menu-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  margin-top: 4px;
+}
+.phone-caller-select {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 13px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.phone-caller-select:focus {
+  border-color: #ea580c;
+  box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.15);
+}
+
+/* ── Call details: step-by-step timeline ───────────────────────────────────── */
+.call-timeline { margin-top: 14px; display: grid; gap: 10px; }
+.call-timeline-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.call-timeline-stats > div { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; display: grid; gap: 2px; }
+.call-timeline-stats span { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: .03em; }
+.call-timeline-stats b { font-size: 13px; color: #0f172a; word-break: break-word; }
+.call-timeline-title { font-size: 12px; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: .04em; }
+.call-timeline-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.call-timeline-step { display: grid; grid-template-columns: 74px 1fr; gap: 10px; padding: 7px 0 7px 12px; border-left: 2px solid #e2e8f0; position: relative; }
+.call-timeline-step::before { content: ''; position: absolute; left: -5px; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+.call-timeline-step.end::before { background: #ea580c; }
+.call-timeline-time { font-size: 11.5px; color: #64748b; font-variant-numeric: tabular-nums; padding-top: 1px; }
+.call-timeline-label { font-size: 13px; font-weight: 600; color: #0f172a; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.call-timeline-source { font-size: 10.5px; font-weight: 600; color: #475569; background: #f1f5f9; border-radius: 999px; padding: 1px 7px; }
+.call-timeline-detail { font-size: 12px; color: #475569; margin-top: 2px; }
+.call-timeline-empty { font-size: 12.5px; color: #64748b; margin: 12px 0 0; display: flex; gap: 6px; align-items: center; }
+
+/* ── Auto dialer ───────────────────────────────────────────────────────────── */
+.dialer-page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.dialer-table tr.clickable { cursor: pointer; }
+.dialer-table tr.clickable:hover td { background: #f8fafc; }
+.dialer-bar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: #e2e8f0; min-width: 120px; }
+.dialer-bar.empty { opacity: .6; }
+.dialer-bar .part.connected { background: #12b76a; }
+.dialer-bar .part.no-answer { background: #f79009; }
+.dialer-bar .part.failed { background: #f04438; }
+.dialer-detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.dialer-detail-head h2 { margin: 6px 0 4px; font: 800 20px 'Plus Jakarta Sans', sans-serif; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.dialer-detail-head p { margin: 0; font-size: 12.5px; }
+.dialer-back { border: 0; background: none; padding: 0; color: #475569; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
+.dialer-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.dialer-stat { background: #fff; border: 1px solid var(--line, #e2e8f0); border-radius: 12px; padding: 12px 14px; display: grid; gap: 4px; border-top-width: 3px; }
+.dialer-stat span { font-size: 11.5px; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.dialer-stat b { font: 800 20px 'Plus Jakarta Sans', sans-serif; color: #0f172a; }
+.dialer-stat.tone-green { border-top-color: #12b76a; }
+.dialer-stat.tone-blue { border-top-color: #2e90fa; }
+.dialer-stat.tone-amber { border-top-color: #f79009; }
+.dialer-stat.tone-red { border-top-color: #f04438; }
+.dialer-stat.tone-gray { border-top-color: #94a3b8; }
+.dialer-contacts-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line, #e2e8f0); }
+.dialer-search { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line, #e2e8f0); border-radius: 9px; padding: 6px 10px; color: #64748b; margin-bottom: 6px; }
+.dialer-search input { border: 0; outline: 0; font-size: 13px; min-width: 180px; background: transparent; }
+.dialer-error-text { font-size: 11.5px; color: #b42318; margin-top: 3px; max-width: 260px; }
+
+/* Upload wizard */
+.dialer-upload-modal { max-width: 760px; }
+.dialer-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.dialer-steps li { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: #94a3b8; }
+.dialer-steps li span { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #f1f5f9; font-size: 11.5px; }
+.dialer-steps li + li::before { content: ''; width: 18px; height: 1px; background: #cbd5e1; margin-right: 2px; }
+.dialer-steps li.active { color: var(--accent, #ea580c); }
+.dialer-steps li.active span { background: #fff1e8; color: var(--accent, #ea580c); }
+.dialer-steps li.done { color: #067647; }
+.dialer-steps li.done span { background: #ecfdf3; color: #067647; }
+.dialer-dropzone { position: relative; display: grid; justify-items: center; gap: 6px; text-align: center; padding: 26px 16px; border: 2px dashed #cbd5e1; border-radius: 12px; color: #475569; cursor: pointer; background: #f8fafc; }
+.dialer-dropzone:hover { border-color: var(--accent, #ea580c); }
+.dialer-dropzone span { font-size: 12px; color: #64748b; }
+.dialer-dropzone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.dialer-map { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.dialer-preview { display: grid; gap: 6px; }
+.dialer-errors { max-height: 220px; overflow: auto; border: 1px solid var(--line, #e2e8f0); border-radius: 10px; padding: 4px 8px; }
+
+.softphone-campaign { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 700; color: #b54708; background: #fffaeb; border-radius: 999px; padding: 2px 8px; }

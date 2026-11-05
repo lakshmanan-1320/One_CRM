@@ -9,6 +9,7 @@
  */
 
 const masterDb = require('../../infrastructure/masterDb');
+const { CALL_STATUS_FILTERS } = require('./callOutcome');
 
 // ── Companies & entitlements ─────────────────────────────────────────────────
 
@@ -61,7 +62,14 @@ async function findActiveTenantDomains(tenantId) {
   return rows.map((row) => String(row.domain || '').toLowerCase()).filter(Boolean);
 }
 
-// ── Company TCN account ──────────────────────────────────────────────────────
+// ── Company TCN accounts & legacy config ───────────────────────────────────
+
+const ACCOUNT_COLUMNS = `
+  account_id, tenant_id, name, client_id, client_secret_encrypted,
+  fallback_refresh_token_encrypted, auth_url, token_url, api_base_url,
+  sip_domain, audience, default_country_code, country_sid, redirect_uri,
+  is_default, status, activated_at, activated_by, created_at, updated_at
+`;
 
 const CONFIG_COLUMNS = `
   tenant_id, provider_key, client_id, client_secret_encrypted, auth_url, token_url, api_base_url,
@@ -69,7 +77,146 @@ const CONFIG_COLUMNS = `
   updated_by, created_at, updated_at
 `;
 
+async function listAccounts(tenantId) {
+  const { rows } = await masterDb.query(
+    `SELECT ${ACCOUNT_COLUMNS} FROM public.tenant_call_accounts
+      WHERE tenant_id = $1
+      ORDER BY is_default DESC, created_at ASC`,
+    [tenantId]
+  );
+  return rows;
+}
+
+async function findAccount(tenantId, accountId) {
+  const { rows } = await masterDb.query(
+    `SELECT ${ACCOUNT_COLUMNS} FROM public.tenant_call_accounts
+      WHERE tenant_id = $1 AND account_id = $2`,
+    [tenantId, accountId]
+  );
+  return rows[0] || null;
+}
+
+async function findDefaultAccount(tenantId) {
+  const { rows } = await masterDb.query(
+    `SELECT ${ACCOUNT_COLUMNS} FROM public.tenant_call_accounts
+      WHERE tenant_id = $1
+      ORDER BY is_default DESC, created_at ASC
+      LIMIT 1`,
+    [tenantId]
+  );
+  return rows[0] || null;
+}
+
+async function createAccount(tenantId, account) {
+  if (account.isDefault) {
+    await masterDb.query('UPDATE public.tenant_call_accounts SET is_default = false WHERE tenant_id = $1', [tenantId]);
+  }
+  const { rows } = await masterDb.query(
+    `INSERT INTO public.tenant_call_accounts
+       (tenant_id, name, client_id, client_secret_encrypted, fallback_refresh_token_encrypted,
+        auth_url, token_url, api_base_url, sip_domain, audience, default_country_code,
+        country_sid, redirect_uri, is_default, status)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+     RETURNING ${ACCOUNT_COLUMNS}`,
+    [
+      tenantId,
+      account.name || 'Default',
+      account.clientId,
+      account.clientSecretEncrypted,
+      account.fallbackRefreshTokenEncrypted || null,
+      account.authUrl || 'https://auth.tcn.com/authorize',
+      account.tokenUrl || 'https://auth.tcn.com/oauth/token',
+      account.apiBaseUrl || 'https://api.bom.tcn.com',
+      account.sipDomain || 'sg-webphone.tcnp3.com',
+      account.audience || 'https://api.bom.tcn.com/',
+      account.defaultCountryCode || '91',
+      account.countrySid || '10',
+      account.redirectUri || null,
+      Boolean(account.isDefault),
+      account.status || 'active',
+    ]
+  );
+  return rows[0];
+}
+
+async function updateAccount(tenantId, accountId, changes) {
+  if (changes.isDefault) {
+    await masterDb.query(
+      'UPDATE public.tenant_call_accounts SET is_default = false WHERE tenant_id = $1 AND account_id != $2',
+      [tenantId, accountId]
+    );
+  }
+  const fields = [];
+  const values = [tenantId, accountId];
+  let idx = 3;
+
+  if (changes.name !== undefined) { fields.push(`name = $${idx++}`); values.push(changes.name); }
+  if (changes.clientId !== undefined) { fields.push(`client_id = $${idx++}`); values.push(changes.clientId); }
+  if (changes.clientSecretEncrypted !== undefined) {
+    fields.push(`client_secret_encrypted = $${idx++}`);
+    values.push(changes.clientSecretEncrypted);
+  }
+  if (changes.fallbackRefreshTokenEncrypted !== undefined) {
+    fields.push(`fallback_refresh_token_encrypted = $${idx++}`);
+    values.push(changes.fallbackRefreshTokenEncrypted);
+  }
+  if (changes.authUrl !== undefined) { fields.push(`auth_url = $${idx++}`); values.push(changes.authUrl); }
+  if (changes.tokenUrl !== undefined) { fields.push(`token_url = $${idx++}`); values.push(changes.tokenUrl); }
+  if (changes.apiBaseUrl !== undefined) { fields.push(`api_base_url = $${idx++}`); values.push(changes.apiBaseUrl); }
+  if (changes.sipDomain !== undefined) { fields.push(`sip_domain = $${idx++}`); values.push(changes.sipDomain); }
+  if (changes.audience !== undefined) { fields.push(`audience = $${idx++}`); values.push(changes.audience); }
+  if (changes.defaultCountryCode !== undefined) { fields.push(`default_country_code = $${idx++}`); values.push(changes.defaultCountryCode); }
+  if (changes.countrySid !== undefined) { fields.push(`country_sid = $${idx++}`); values.push(changes.countrySid); }
+  if (changes.redirectUri !== undefined) { fields.push(`redirect_uri = $${idx++}`); values.push(changes.redirectUri); }
+  if (changes.isDefault !== undefined) { fields.push(`is_default = $${idx++}`); values.push(Boolean(changes.isDefault)); }
+  if (changes.status !== undefined) { fields.push(`status = $${idx++}`); values.push(changes.status); }
+
+  fields.push('updated_at = NOW()');
+  const { rows } = await masterDb.query(
+    `UPDATE public.tenant_call_accounts SET ${fields.join(', ')}
+      WHERE tenant_id = $1 AND account_id = $2
+      RETURNING ${ACCOUNT_COLUMNS}`,
+    values
+  );
+  return rows[0] || null;
+}
+
+async function deleteAccount(tenantId, accountId) {
+  await masterDb.query('DELETE FROM public.tenant_call_accounts WHERE tenant_id = $1 AND account_id = $2', [tenantId, accountId]);
+}
+
+async function setDefaultAccount(tenantId, accountId) {
+  await masterDb.query(
+    'UPDATE public.tenant_call_accounts SET is_default = (account_id = $2) WHERE tenant_id = $1',
+    [tenantId, accountId]
+  );
+}
+
+async function countAgentsByAccount(tenantId, accountId) {
+  const { rows } = await masterDb.query(
+    `SELECT COUNT(DISTINCT a.user_id) AS count
+       FROM public.tenant_call_agents a
+       JOIN public.tenant_call_lines l ON l.line_id = a.line_id
+      WHERE a.tenant_id = $1 AND l.account_id = $2`,
+    [tenantId, accountId]
+  );
+  return Number(rows[0]?.count || 0);
+}
+
 async function findConfig(tenantId) {
+  const { rows: accountRows } = await masterDb.query(
+    `SELECT ${ACCOUNT_COLUMNS} FROM public.tenant_call_accounts
+      WHERE tenant_id = $1
+      ORDER BY is_default DESC, created_at ASC
+      LIMIT 1`,
+    [tenantId]
+  );
+  if (accountRows[0]) {
+    return {
+      ...accountRows[0],
+      provider_key: 'tcn',
+    };
+  }
   const { rows } = await masterDb.query(
     `SELECT ${CONFIG_COLUMNS} FROM public.tenant_call_configs WHERE tenant_id = $1`,
     [tenantId]
@@ -129,16 +276,28 @@ async function removeConfig(tenantId) {
 // ── Caller lines ─────────────────────────────────────────────────────────────
 
 const LINE_COLUMNS = `
-  line_id, tenant_id, name, caller_id, client_sid, webhook_secret_encrypted,
+  line_id, tenant_id, account_id, name, caller_id, client_sid, series, webhook_secret_encrypted,
   is_default, is_active, created_at, updated_at
 `;
 
-async function listLines(tenantId, { activeOnly = false } = {}) {
+async function listLines(tenantId, { accountId = null, activeOnly = false } = {}) {
+  const conditions = ['tenant_id = $1'];
+  const params = [tenantId];
+  let idx = 2;
+
+  if (accountId) {
+    conditions.push(`account_id = $${idx++}`);
+    params.push(accountId);
+  }
+  if (activeOnly) {
+    conditions.push('is_active = true');
+  }
+
   const { rows } = await masterDb.query(
     `SELECT ${LINE_COLUMNS} FROM public.tenant_call_lines
-      WHERE tenant_id = $1 ${activeOnly ? 'AND is_active = true' : ''}
+      WHERE ${conditions.join(' AND ')}
       ORDER BY is_default DESC, name ASC`,
-    [tenantId]
+    params
   );
   return rows;
 }
@@ -154,33 +313,47 @@ async function findLine(tenantId, lineId) {
 async function createLine(tenantId, line) {
   const { rows } = await masterDb.query(
     `INSERT INTO public.tenant_call_lines
-       (tenant_id, name, caller_id, client_sid, webhook_secret_encrypted, is_default, is_active)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+       (tenant_id, account_id, name, caller_id, client_sid, series, webhook_secret_encrypted, is_default, is_active)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      RETURNING ${LINE_COLUMNS}`,
-    [tenantId, line.name, line.callerId, line.clientSid, line.webhookSecretEncrypted || null,
-      Boolean(line.isDefault), line.isActive !== false]
+    [
+      tenantId,
+      line.accountId || null,
+      line.name,
+      line.callerId,
+      line.clientSid,
+      line.series || 'Standard',
+      line.webhookSecretEncrypted || null,
+      Boolean(line.isDefault),
+      line.isActive !== false,
+    ]
   );
   return rows[0];
 }
 
 async function updateLine(tenantId, lineId, changes) {
+  const fields = [];
+  const values = [tenantId, lineId];
+  let idx = 3;
+
+  if (changes.name !== undefined) { fields.push(`name = $${idx++}`); values.push(changes.name); }
+  if (changes.callerId !== undefined) { fields.push(`caller_id = $${idx++}`); values.push(changes.callerId); }
+  if (changes.clientSid !== undefined) { fields.push(`client_sid = $${idx++}`); values.push(changes.clientSid); }
+  if (changes.series !== undefined) { fields.push(`series = $${idx++}`); values.push(changes.series); }
+  if (changes.accountId !== undefined) { fields.push(`account_id = $${idx++}`); values.push(changes.accountId); }
+  if (changes.webhookSecretEncrypted !== undefined) {
+    fields.push(`webhook_secret_encrypted = $${idx++}`);
+    values.push(changes.webhookSecretEncrypted);
+  }
+  if (changes.isDefault !== undefined) { fields.push(`is_default = $${idx++}`); values.push(Boolean(changes.isDefault)); }
+  if (changes.isActive !== undefined) { fields.push(`is_active = $${idx++}`); values.push(Boolean(changes.isActive)); }
+
+  fields.push('updated_at = NOW()');
   const { rows } = await masterDb.query(
-    `UPDATE public.tenant_call_lines SET
-       name = COALESCE($3, name),
-       caller_id = COALESCE($4, caller_id),
-       client_sid = COALESCE($5, client_sid),
-       webhook_secret_encrypted = COALESCE($6, webhook_secret_encrypted),
-       is_default = COALESCE($7, is_default),
-       is_active = COALESCE($8, is_active),
-       updated_at = NOW()
-     WHERE tenant_id = $1 AND line_id = $2
-     RETURNING ${LINE_COLUMNS}`,
-    [
-      tenantId, lineId, changes.name ?? null, changes.callerId ?? null, changes.clientSid ?? null,
-      changes.webhookSecretEncrypted ?? null,
-      typeof changes.isDefault === 'boolean' ? changes.isDefault : null,
-      typeof changes.isActive === 'boolean' ? changes.isActive : null,
-    ]
+    `UPDATE public.tenant_call_lines SET ${fields.join(', ')}
+      WHERE tenant_id = $1 AND line_id = $2
+      RETURNING ${LINE_COLUMNS}`,
+    values
   );
   return rows[0] || null;
 }
@@ -329,6 +502,14 @@ async function findAgentSession(tenantId, userId) {
   return rows[0] || null;
 }
 
+async function listActiveAgentSessions(tenantId) {
+  const { rows } = await masterDb.query(
+    'SELECT tenant_id, user_id, line_id, voice_session_sid, started_at FROM public.call_agent_sessions WHERE tenant_id = $1',
+    [tenantId]
+  );
+  return rows;
+}
+
 async function removeAgentSession(tenantId, userId) {
   await masterDb.query('DELETE FROM public.call_agent_sessions WHERE tenant_id = $1 AND user_id = $2', [tenantId, userId]);
 }
@@ -342,6 +523,39 @@ async function listLinesWithWebhookSecret() {
       WHERE is_active = true AND webhook_secret_encrypted IS NOT NULL`
   );
   return rows;
+}
+
+/** Find line by client_sid, caller_id, line_id or fallback to default active line. */
+async function findMatchingLine({ clientSid, callerId, lineId } = {}) {
+  if (lineId) {
+    const { rows } = await masterDb.query(
+      `SELECT ${LINE_COLUMNS} FROM public.tenant_call_lines WHERE is_active = true AND line_id = $1 LIMIT 1`,
+      [lineId]
+    );
+    if (rows[0]) return rows[0];
+  }
+  if (clientSid) {
+    const { rows } = await masterDb.query(
+      `SELECT ${LINE_COLUMNS} FROM public.tenant_call_lines WHERE is_active = true AND client_sid = $1 LIMIT 1`,
+      [String(clientSid).trim()]
+    );
+    if (rows[0]) return rows[0];
+  }
+  if (callerId) {
+    const digits = String(callerId).replace(/\D/g, '');
+    if (digits.length >= 7) {
+      const { rows } = await masterDb.query(
+        `SELECT ${LINE_COLUMNS} FROM public.tenant_call_lines WHERE is_active = true AND regexp_replace(caller_id, '\\D', '', 'g') = $1 LIMIT 1`,
+        [digits]
+      );
+      if (rows[0]) return rows[0];
+    }
+  }
+  // Fallback to active default line or first active line
+  const { rows } = await masterDb.query(
+    `SELECT ${LINE_COLUMNS} FROM public.tenant_call_lines WHERE is_active = true ORDER BY is_default DESC, created_at ASC LIMIT 1`
+  );
+  return rows[0] || null;
 }
 
 /** agentSid is only unique within a line: prefer that line, then the company. */
@@ -482,20 +696,23 @@ async function findUserNames(pool, userIds) {
 
 const CALL_COLUMNS = `
   call_id, user_id, lead_id, phone_number, direction, provider, provider_call_sid, call_line_id,
-  call_status, outcome, duration_seconds, started_at, answered_at, ended_at, end_reason, created_at
+  call_status, outcome, duration_seconds, started_at, answered_at, ended_at, end_reason, created_at,
+  ended_by, sip_code, hold_seconds, hold_started_at, provider_status
 `;
 
 async function insertCall(pool, call) {
   const { rows } = await pool.query(
     `INSERT INTO calls
        (user_id, created_by_user_id, lead_id, phone_number, direction, provider, provider_call_sid,
-        call_line_id, call_status, end_reason, started_at, ended_at, answered_at, campaign_id)
-     VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10, $11, $12)
+        call_line_id, call_status, end_reason, started_at, ended_at, answered_at, campaign_id,
+        ended_by, last_activity_at)
+     VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8, $9, NOW(), $10, $11, $12, $13, NOW())
      RETURNING ${CALL_COLUMNS}`,
     [
       call.userId, call.leadId || null, call.phoneNumber || null, call.direction || 'outbound', call.provider,
       call.providerCallSid || null, call.lineId || null, call.status, call.endReason || null,
       call.ended ? new Date() : null, call.answered ? new Date() : null, call.campaignId || null,
+      call.endedBy || null,
     ]
   );
   return rows[0];
@@ -549,11 +766,15 @@ async function applyCallResult(pool, callId, result) {
        recording_url = COALESCE($6, recording_url),
        lead_id = COALESCE(lead_id, $7),
        call_line_id = COALESCE(call_line_id, $8),
-       outcome = COALESCE(outcome, $9)
+       outcome = COALESCE(outcome, $9),
+       end_reason = COALESCE($10, end_reason),
+       ended_by = COALESCE(ended_by, $11),
+       hold_started_at = NULL
      WHERE call_id = $1
      RETURNING ${CALL_COLUMNS}`,
     [callId, result.status, result.providerStatus || null, result.endedAt || null, result.durationSeconds ?? null,
-      result.recordingUrl || null, result.leadId || null, result.lineId || null, result.outcome || null]
+      result.recordingUrl || null, result.leadId || null, result.lineId || null, result.outcome || null,
+      result.endReason || null, result.endedBy || null]
   );
   return rows[0] || null;
 }
@@ -636,42 +857,6 @@ async function findLeadsByIds(pool, leadIds) {
   return rows;
 }
 
-async function insertCampaign(pool, { taskSid, name, createdBy, leads }) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const { rows } = await client.query(
-      `INSERT INTO call_campaigns (provider_task_sid, name, lead_count, created_by)
-       VALUES ($1, $2, $3, $4) RETURNING *`,
-      [taskSid, name, leads.length, createdBy]
-    );
-    for (const lead of leads) {
-      await client.query(
-        'INSERT INTO call_campaign_leads (campaign_id, lead_id, phone) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
-        [rows[0].campaign_id, lead.lead_id, lead.phone]
-      );
-    }
-    await client.query('COMMIT');
-    return rows[0];
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
-}
-
-/** Campaign a lead was pushed to in the last `hours` (links auto dialer calls back). */
-async function findRecentCampaignForLead(pool, leadId, hours = 24) {
-  const { rows } = await pool.query(
-    `SELECT campaign_id FROM call_campaign_leads
-      WHERE lead_id = $1 AND pushed_at > NOW() - make_interval(hours => $2::int)
-      ORDER BY pushed_at DESC LIMIT 1`,
-    [leadId, hours]
-  );
-  return rows[0]?.campaign_id || null;
-}
-
 async function findCall(pool, callId, userId) {
   const { rows } = await pool.query(
     `SELECT ${CALL_COLUMNS} FROM calls WHERE call_id = $1 AND user_id = $2 AND provider IS NOT NULL`,
@@ -688,22 +873,448 @@ async function updateCall(pool, callId, fields) {
        ended_at = COALESCE($4, ended_at),
        duration_seconds = COALESCE($5, duration_seconds),
        outcome = COALESCE($6, outcome),
-       end_reason = COALESCE($7, end_reason)
+       end_reason = COALESCE($7, end_reason),
+       ended_by = COALESCE($8, ended_by),
+       sip_code = COALESCE($9, sip_code),
+       last_activity_at = NOW()
      WHERE call_id = $1
      RETURNING ${CALL_COLUMNS}`,
     [
       callId, fields.status ?? null, fields.answeredAt ?? null, fields.endedAt ?? null,
       fields.durationSeconds ?? null, fields.outcome ?? null, fields.endReason ?? null,
+      fields.endedBy ?? null, fields.sipCode ?? null,
     ]
   );
   return rows[0] || null;
 }
 
+// ── Call timeline ────────────────────────────────────────────────────────────
+
+/** One step of a call (dialing, answered, on_hold ...). Never fails the caller. */
+async function addCallEvent(pool, callId, eventType, detail = {}, source = 'app') {
+  if (!callId) return;
+  await pool.query(
+    `INSERT INTO call_events (call_id, event_type, source, detail) VALUES ($1, $2, $3, $4::jsonb)`,
+    [callId, eventType, source, JSON.stringify(detail || {})]
+  ).catch((err) => console.error('[calling] Could not save call event', { callId, eventType, error: err.message }));
+}
+
+async function listCallEvents(pool, callId) {
+  const { rows } = await pool.query(
+    `SELECT event_type, source, detail, occurred_at FROM call_events
+      WHERE call_id = $1 ORDER BY occurred_at ASC, event_id ASC`,
+    [callId]
+  );
+  return rows;
+}
+
+async function listCallTransfers(pool, callId) {
+  const { rows } = await pool.query(
+    `SELECT target_type, target_label, status, error, conferenced_at, ended_at, created_at
+       FROM call_transfers WHERE call_id = $1 ORDER BY created_at ASC`,
+    [callId]
+  );
+  return rows;
+}
+
+/** A call with who made it and which lead, for the details screen. */
+async function findCallDetail(pool, callId) {
+  const { rows } = await pool.query(
+    `SELECT c.call_id, c.user_id, c.lead_id, c.phone_number, c.direction, c.provider, c.provider_call_sid,
+            c.call_line_id, c.call_status, c.outcome, c.duration_seconds, c.started_at, c.answered_at, c.ended_at,
+            c.end_reason, c.ended_by, c.sip_code, c.hold_seconds, c.provider_status,
+            (c.recording_url IS NOT NULL OR c.recording_object_key IS NOT NULL) AS has_recording,
+            l.name AS lead_name, u.user_name AS telecaller
+       FROM calls c
+       LEFT JOIN leads l ON l.lead_id = c.lead_id
+       LEFT JOIN users u ON u.user_id = c.user_id
+      WHERE c.call_id = $1`,
+    [callId]
+  );
+  return rows[0] || null;
+}
+
+/** Companies whose calling is set up (any status): where open calls may need closing. */
+async function listCallingTenantIds() {
+  const { rows } = await masterDb.query(
+    `SELECT DISTINCT tenant_id FROM public.tenant_call_lines WHERE is_active = TRUE`
+  );
+  return rows.map((row) => row.tenant_id);
+}
+
+/** Hold starts: remember when (a second hold request keeps the first time). */
+async function markHoldStarted(pool, callId) {
+  await pool.query(
+    `UPDATE calls SET hold_started_at = COALESCE(hold_started_at, NOW()), last_activity_at = NOW()
+      WHERE call_id = $1`,
+    [callId]
+  );
+}
+
+/** Hold ends: add the time on hold to the call's total. */
+async function markHoldEnded(pool, callId) {
+  const { rows } = await pool.query(
+    `UPDATE calls SET
+       hold_seconds = COALESCE(hold_seconds, 0)
+         + COALESCE(GREATEST(0, ROUND(EXTRACT(EPOCH FROM (NOW() - hold_started_at))))::int, 0),
+       hold_started_at = NULL,
+       last_activity_at = NOW()
+     WHERE call_id = $1
+     RETURNING hold_seconds`,
+    [callId]
+  );
+  return rows[0]?.hold_seconds ?? 0;
+}
+
+/** The softphone is still alive: keep the user's open calls from being closed. */
+async function touchOpenCalls(pool, userId) {
+  await pool.query(
+    `UPDATE calls SET last_activity_at = NOW()
+      WHERE user_id = $1 AND provider = 'tcn' AND ended_at IS NULL`,
+    [userId]
+  );
+}
+
+/**
+ * Closes calls nobody has reported on for `minutes` (e.g. the browser was
+ * closed mid-call). TCN's result can still correct them later.
+ */
+async function closeStaleCalls(pool, { minutes, endReason }) {
+  const { rows } = await pool.query(
+    `UPDATE calls SET
+       call_status = 'unknown',
+       end_reason = $2,
+       ended_by = 'system',
+       ended_at = NOW(),
+       hold_started_at = NULL,
+       duration_seconds = CASE WHEN answered_at IS NOT NULL
+         THEN GREATEST(0, ROUND(EXTRACT(EPOCH FROM (COALESCE(last_activity_at, NOW()) - answered_at))))::int
+         ELSE 0 END
+     WHERE provider = 'tcn' AND ended_at IS NULL
+       AND call_status IN ('initiated', 'ringing', 'answered')
+       AND COALESCE(last_activity_at, started_at, created_at) < NOW() - make_interval(mins => $1::int)
+     RETURNING call_id`,
+    [minutes, endReason]
+  );
+  return rows;
+}
+
+async function listTenantUsers(pool) {
+  const { rows } = await pool.query(
+    `SELECT u.user_id, u.user_name, u.email, u.mobile, u.user_status, u.role_id,
+            r.role_name, r.role_code
+       FROM users u
+       LEFT JOIN roles r ON r.role_id = u.role_id
+      ORDER BY u.user_name ASC`
+  );
+  return rows;
+}
+
+async function findTenantUser(pool, userId) {
+  const { rows } = await pool.query(
+    `SELECT u.user_id, u.user_name, u.email, u.mobile, u.user_status, u.role_id,
+            r.role_name, r.role_code
+       FROM users u
+       LEFT JOIN roles r ON r.role_id = u.role_id
+      WHERE u.user_id = $1`,
+    [userId]
+  );
+  return rows[0] || null;
+}
+
+async function listUserAgentConnections(tenantId, userId) {
+  const { rows } = await masterDb.query(
+    `SELECT a.connection_id, a.user_id, a.agent_sid, a.hunt_group_sid, a.extension_number,
+            a.softphone_username, a.connected_at, a.last_error,
+            (a.refresh_token_encrypted IS NOT NULL) AS has_token,
+            l.line_id, l.name AS line_name, l.caller_id, l.client_sid, l.series, l.is_default,
+            acc.account_id, acc.name AS account_name
+       FROM public.tenant_call_lines l
+       JOIN public.tenant_call_accounts acc ON acc.account_id = l.account_id
+       LEFT JOIN public.tenant_call_agents a ON a.line_id = l.line_id AND a.user_id = $2
+      WHERE l.tenant_id = $1 AND l.is_active = true
+      ORDER BY l.is_default DESC, l.created_at ASC`,
+    [tenantId, userId]
+  );
+  return rows;
+}
+
+async function upsertAgentSoftphoneConfig(tenantId, { userId, lineId, softphoneUsername, agentSid, huntGroupSid, extensionNumber }) {
+  const isAgent = Boolean(agentSid);
+  const { rows } = await masterDb.query(
+    `INSERT INTO public.tenant_call_agents
+       (tenant_id, user_id, line_id, softphone_username, agent_sid, hunt_group_sid, extension_number, connected_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $5::text IS NOT NULL THEN NOW() ELSE NULL END, NOW())
+     ON CONFLICT (user_id, line_id) DO UPDATE SET
+       softphone_username = EXCLUDED.softphone_username,
+       agent_sid = COALESCE(EXCLUDED.agent_sid, tenant_call_agents.agent_sid),
+       hunt_group_sid = COALESCE(EXCLUDED.hunt_group_sid, tenant_call_agents.hunt_group_sid),
+       extension_number = COALESCE(EXCLUDED.extension_number, tenant_call_agents.extension_number),
+       connected_at = CASE WHEN EXCLUDED.agent_sid IS NOT NULL THEN COALESCE(tenant_call_agents.connected_at, NOW()) ELSE tenant_call_agents.connected_at END,
+       updated_at = NOW()
+     RETURNING *`,
+    [tenantId, userId, lineId, softphoneUsername || null, agentSid || null, huntGroupSid || null, extensionNumber || null]
+  );
+  return rows[0];
+}
+
+// ── Call Logs Analytics & Detailed Grid ─────────────────────────────────────
+
+async function listCallLogs(pool, tenantId, filters = {}, pagination = { page: 1, limit: 15 }) {
+  const conditions = [];
+  const params = [];
+
+  if (filters.scope === 'inbound') {
+    params.push('inbound');
+    conditions.push(`c.direction = $${params.length}`);
+  } else if (filters.scope === 'outbound') {
+    params.push('outbound');
+    conditions.push(`c.direction = $${params.length}`);
+  } else if (filters.scope === 'missed') {
+    conditions.push(`(c.call_status IN ('missed', 'no_answer', 'no-answer', 'busy', 'canceled', 'rejected', 'failed', 'blocked', 'dropped') OR (c.call_status = 'completed' AND COALESCE(c.duration_seconds, 0) = 0))`);
+  }
+
+  if (filters.search && filters.search.trim()) {
+    params.push(`%${filters.search.trim()}%`);
+    const p = `$${params.length}`;
+    conditions.push(`(l.name ILIKE ${p} OR l.phone ILIKE ${p} OR c.phone_number ILIKE ${p} OR (l.custom_fields->>'lead_code') ILIKE ${p} OR CONCAT('IHCM-', LPAD(RIGHT(CAST(l.lead_id AS text), 5), 5, '0')) ILIKE ${p})`);
+  }
+
+  if (filters.fromDate) {
+    params.push(filters.fromDate);
+    conditions.push(`COALESCE(c.started_at, c.created_at) >= $${params.length}::timestamp`);
+  }
+
+  if (filters.toDate) {
+    params.push(`${filters.toDate} 23:59:59.999`);
+    conditions.push(`COALESCE(c.started_at, c.created_at) <= $${params.length}::timestamp`);
+  }
+
+  if (filters.managerId) {
+    params.push(filters.managerId);
+    conditions.push(`mgr.user_id = $${params.length}`);
+  }
+
+  if (filters.telecallerId) {
+    params.push(filters.telecallerId);
+    conditions.push(`u.user_id = $${params.length}`);
+  }
+
+  if (filters.status && filters.status.trim() && filters.status !== 'all') {
+    params.push(filters.status.trim().toLowerCase());
+    const p = `$${params.length}`;
+    conditions.push(`(LOWER(c.call_status) = ${p} OR LOWER(c.outcome) = REPLACE(${p}, '_', ' '))`);
+  }
+
+  if (filters.campaignId) {
+    params.push(filters.campaignId);
+    conditions.push(`c.campaign_id::text = $${params.length}`);
+  }
+
+  const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  const countQuery = `
+    SELECT COUNT(*)::int AS total
+    FROM calls c
+    LEFT JOIN leads l ON l.lead_id = c.lead_id
+    LEFT JOIN users u ON u.user_id = c.user_id
+    LEFT JOIN users mgr ON mgr.user_id = u.reports_to_user_id
+    ${whereClause}
+  `;
+  const countResult = await pool.query(countQuery, params);
+  const total = countResult.rows[0]?.total || 0;
+
+  const page = Math.max(1, parseInt(pagination.page, 10) || 1);
+  const limit = Math.max(1, Math.min(100, parseInt(pagination.limit, 10) || 15));
+  const offset = (page - 1) * limit;
+
+  params.push(limit);
+  const limitParam = `$${params.length}`;
+  params.push(offset);
+  const offsetParam = `$${params.length}`;
+
+  const selectQuery = `
+    SELECT 
+      c.call_id AS id,
+      c.started_at,
+      c.created_at,
+      c.answered_at,
+      c.ended_at,
+      c.duration_seconds,
+      c.direction AS type,
+      c.call_status AS status,
+      c.outcome,
+      c.end_reason,
+      c.ended_by,
+      c.sip_code,
+      c.hold_seconds,
+      c.provider_status,
+      c.phone_number AS call_phone,
+      c.recording_url,
+      c.recording_object_key,
+      c.call_line_id,
+      c.campaign_id,
+      c.metadata,
+      l.lead_id,
+      l.name AS lead_name,
+      l.phone AS lead_phone,
+      COALESCE(l.custom_fields->>'lead_code', l.custom_fields->>'code', CONCAT('IHCM-', LPAD(RIGHT(CAST(l.lead_id AS text), 5), 5, '0'))) AS lead_code,
+      u.user_id AS telecaller_id,
+      u.user_name AS telecaller,
+      mgr.user_id AS manager_id,
+      mgr.user_name AS manager
+    FROM calls c
+    LEFT JOIN leads l ON l.lead_id = c.lead_id
+    LEFT JOIN users u ON u.user_id = c.user_id
+    LEFT JOIN users mgr ON mgr.user_id = u.reports_to_user_id
+    ${whereClause}
+    ORDER BY COALESCE(c.started_at, c.created_at) DESC NULLS LAST
+    LIMIT ${limitParam} OFFSET ${offsetParam}
+  `;
+
+  const { rows } = await pool.query(selectQuery, params);
+
+  let lineMap = {};
+  try {
+    const lines = await listLines(tenantId);
+    for (const line of lines) {
+      lineMap[line.line_id] = line;
+    }
+  } catch (err) {
+    // fallback
+  }
+
+  const calls = rows.map((row) => {
+    const matchedLine = row.call_line_id ? lineMap[row.call_line_id] : null;
+    const callerId = matchedLine?.caller_id || row.metadata?.caller_id || row.metadata?.callerId || '—';
+    return {
+      ...row,
+      caller_id: callerId,
+      has_recording: Boolean(row.recording_url || row.recording_object_key),
+    };
+  });
+
+  return {
+    calls,
+    pagination: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit) || 1,
+      from: total === 0 ? 0 : offset + 1,
+      to: Math.min(offset + limit, total),
+    },
+  };
+}
+
+async function getCallLogsKpi(pool, tenantId, filters = {}) {
+  const conditions = [];
+  const params = [];
+
+  if (filters.search && filters.search.trim()) {
+    params.push(`%${filters.search.trim()}%`);
+    const p = `$${params.length}`;
+    conditions.push(`(l.name ILIKE ${p} OR l.phone ILIKE ${p} OR c.phone_number ILIKE ${p} OR (l.custom_fields->>'lead_code') ILIKE ${p} OR CONCAT('IHCM-', LPAD(RIGHT(CAST(l.lead_id AS text), 5), 5, '0')) ILIKE ${p})`);
+  }
+  if (filters.fromDate) {
+    params.push(filters.fromDate);
+    conditions.push(`COALESCE(c.started_at, c.created_at) >= $${params.length}::timestamp`);
+  }
+  if (filters.toDate) {
+    params.push(`${filters.toDate} 23:59:59.999`);
+    conditions.push(`COALESCE(c.started_at, c.created_at) <= $${params.length}::timestamp`);
+  }
+  if (filters.managerId) {
+    params.push(filters.managerId);
+    conditions.push(`mgr.user_id = $${params.length}`);
+  }
+  if (filters.telecallerId) {
+    params.push(filters.telecallerId);
+    conditions.push(`u.user_id = $${params.length}`);
+  }
+  if (filters.status && filters.status.trim() && filters.status !== 'all') {
+    params.push(filters.status.trim().toLowerCase());
+    const p = `$${params.length}`;
+    conditions.push(`(LOWER(c.call_status) = ${p} OR LOWER(c.outcome) = REPLACE(${p}, '_', ' '))`);
+  }
+  if (filters.campaignId) {
+    params.push(filters.campaignId);
+    conditions.push(`c.campaign_id::text = $${params.length}`);
+  }
+
+  const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  const { rows } = await pool.query(
+    `SELECT 
+       COUNT(*)::int AS total,
+       COUNT(*) FILTER (WHERE c.direction = 'inbound')::int AS inbound,
+       COUNT(*) FILTER (WHERE c.direction = 'outbound')::int AS outbound,
+       COUNT(*) FILTER (WHERE c.call_status IN ('missed', 'no_answer', 'no-answer', 'busy', 'canceled', 'rejected', 'failed', 'blocked', 'dropped') OR (c.call_status = 'completed' AND COALESCE(c.duration_seconds, 0) = 0))::int AS missed
+     FROM calls c
+     LEFT JOIN leads l ON l.lead_id = c.lead_id
+     LEFT JOIN users u ON u.user_id = c.user_id
+     LEFT JOIN users mgr ON mgr.user_id = u.reports_to_user_id
+     ${whereClause}`,
+    params
+  );
+
+  return rows[0] || { total: 0, inbound: 0, outbound: 0, missed: 0 };
+}
+
+async function getCallLogsFilterOptions(pool, tenantId) {
+  const managersRes = await pool.query(`
+    SELECT DISTINCT mgr.user_id, mgr.user_name AS name
+    FROM users u
+    JOIN users mgr ON mgr.user_id = u.reports_to_user_id
+    WHERE mgr.user_id IS NOT NULL AND mgr.user_name IS NOT NULL
+    ORDER BY mgr.user_name ASC
+  `);
+
+  const telecallersRes = await pool.query(`
+    SELECT DISTINCT u.user_id, u.user_name AS name
+    FROM users u
+    WHERE u.user_id IS NOT NULL AND u.user_name IS NOT NULL
+    ORDER BY u.user_name ASC
+  `);
+
+  let campaigns = [];
+  try {
+    const campaignsRes = await pool.query(`
+      SELECT DISTINCT c.campaign_id, COALESCE(c.metadata->>'campaign_name', 'Campaign #' || c.campaign_id) AS name
+      FROM calls c
+      WHERE c.campaign_id IS NOT NULL
+      ORDER BY name ASC
+    `);
+    campaigns = campaignsRes.rows;
+  } catch (err) {
+    campaigns = [];
+  }
+
+  return {
+    managers: managersRes.rows,
+    telecallers: telecallersRes.rows,
+    statuses: CALL_STATUS_FILTERS,
+    campaigns,
+  };
+}
+
 module.exports = {
+  listTenantUsers,
+  findTenantUser,
+  listUserAgentConnections,
+  upsertAgentSoftphoneConfig,
   listTenants,
   findTenant,
   findEnabledFeatureCodes,
   findActiveTenantDomains,
+  listAccounts,
+  findAccount,
+  findDefaultAccount,
+  createAccount,
+  updateAccount,
+  deleteAccount,
+  setDefaultAccount,
+  countAgentsByAccount,
   findConfig,
   upsertConfig,
   updateConfigStatus,
@@ -725,8 +1336,10 @@ module.exports = {
   consumeOAuthState,
   saveAgentSession,
   findAgentSession,
+  listActiveAgentSessions,
   removeAgentSession,
   listLinesWithWebhookSecret,
+  findMatchingLine,
   findConnectionByAgentSid,
   findRoutableConnection,
   setAgentExtension,
@@ -750,10 +1363,20 @@ module.exports = {
   countCallsToday,
   findCall,
   updateCall,
+  addCallEvent,
+  listCallEvents,
+  listCallTransfers,
+  findCallDetail,
+  markHoldStarted,
+  markHoldEnded,
+  touchOpenCalls,
+  closeStaleCalls,
+  listCallingTenantIds,
   insertTransfer,
   findOpenTransfer,
   closeTransfer,
   findLeadsByIds,
-  insertCampaign,
-  findRecentCampaignForLead,
+  listCallLogs,
+  getCallLogsKpi,
+  getCallLogsFilterOptions,
 };
