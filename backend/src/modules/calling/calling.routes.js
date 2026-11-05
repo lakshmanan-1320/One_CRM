@@ -15,6 +15,7 @@
 
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const dialerController = require('./dialer.controller');
 const controller = require('./calling.controller');
 const { requirePanel } = require('../../common/middlewares/auth');
 const { requireFeature } = require('../../common/middlewares/feature.middleware');
@@ -31,15 +32,34 @@ setupRouter.get('/tenants/:tenantId', controller.getTenantSetup);
 setupRouter.put('/tenants/:tenantId/config', v.validate(v.saveConfigSchema), controller.saveConfig);
 setupRouter.patch('/tenants/:tenantId/config/pause', v.validate(v.pauseSchema), controller.setPaused);
 setupRouter.delete('/tenants/:tenantId/config', controller.removeConfig);
+
+// Multi-account management
+setupRouter.post('/tenants/:tenantId/accounts', v.validate(v.accountSchema), controller.addAccount);
+setupRouter.put('/tenants/:tenantId/accounts/:accountId', v.validate(v.updateAccountSchema), controller.updateAccount);
+setupRouter.delete('/tenants/:tenantId/accounts/:accountId', controller.deleteAccount);
+setupRouter.post('/tenants/:tenantId/accounts/:accountId/default', controller.setDefaultAccount);
+setupRouter.get('/tenants/:tenantId/accounts/:accountId/reveal', controller.revealAccountSecrets);
+
+// Caller lines / profiles
 setupRouter.post('/tenants/:tenantId/lines', v.validate(v.lineSchema), controller.addLine);
 setupRouter.patch('/tenants/:tenantId/lines/:lineId', v.validate(v.updateLineSchema), controller.updateLine);
 setupRouter.delete('/tenants/:tenantId/lines/:lineId', controller.removeLine);
+setupRouter.post('/tenants/:tenantId/lines/:lineId/default', controller.setDefaultLine);
 setupRouter.put('/tenants/:tenantId/dialer', v.validate(v.dialerSettingsSchema), controller.saveDialerSettings);
+
+// Tenant Users & Softphone Accounts
+setupRouter.get('/tenants/:tenantId/users', controller.listTenantUsers);
+setupRouter.get('/tenants/:tenantId/users/:userId/softphone', controller.getUserSoftphone);
+setupRouter.put('/tenants/:tenantId/users/:userId/softphone', controller.saveUserSoftphone);
+setupRouter.post('/tenants/:tenantId/users/:userId/lines/:lineId/connect', controller.connectUserLine);
 
 // ── Workspace ────────────────────────────────────────────────────────────────
 
 const canCall = requireTenantNavigationPermission('activities', 'calls', 'create');
 const canView = requireTenantNavigationPermission('activities', 'calls', ['view', 'create']);
+// Auto dialer: its own menu, Communication -> Auto Dialer.
+const canViewDialer = requireTenantNavigationPermission('communication', 'auto_dialer', ['view', 'create']);
+const canRunDialer = requireTenantNavigationPermission('communication', 'auto_dialer', 'create');
 
 const workspaceRouter = express.Router();
 workspaceRouter.get('/status', controller.getStatus);
@@ -60,12 +80,13 @@ workspaceRouter.post('/ready', canCall, v.validate(v.sessionSchema), controller.
 workspaceRouter.post('/availability', canCall, v.validate(v.availabilitySchema), controller.setAvailability);
 
 workspaceRouter.post('/calls', canCall, v.validate(v.dialSchema), controller.dial);
-workspaceRouter.post('/calls/hold', canCall, v.validate(v.sessionSchema), controller.hold);
-workspaceRouter.post('/calls/resume', canCall, v.validate(v.sessionSchema), controller.resume);
+workspaceRouter.post('/calls/hold', canCall, v.validate(v.holdSchema), controller.hold);
+workspaceRouter.post('/calls/resume', canCall, v.validate(v.holdSchema), controller.resume);
 workspaceRouter.post('/calls/keypad', canCall, v.validate(v.keypadSchema), controller.keypad);
 workspaceRouter.post('/calls/hang-up', canCall, v.validate(v.hangUpSchema), controller.hangUp);
 workspaceRouter.patch('/calls/:callId', canCall, v.validate(v.callResultSchema), controller.updateCallResult);
 workspaceRouter.get('/calls/:callId/recording', canView, controller.streamRecording);
+workspaceRouter.get('/calls/:callId/timeline', canView, controller.getCallTimeline);
 workspaceRouter.put('/lines/:lineId/extension', canCall, v.validate(v.extensionSchema), controller.setMyExtension);
 
 // Incoming calls (SIP ring or PBX popup) and auto dialer connects
@@ -86,7 +107,33 @@ workspaceRouter.post('/transfer/conference', canCall, controller.startConference
 workspaceRouter.post('/transfer/forget', canCall, controller.forgetTransfer);
 
 // Auto dialer
-workspaceRouter.post('/auto-dialer', canCall, v.validate(v.dialerPushSchema), controller.pushToDialer);
+// Leads page shortcut: a new auto dialer campaign with the picked leads.
+workspaceRouter.post('/auto-dialer', canRunDialer, v.validate(v.dialerPushSchema), dialerController.addLeadsToNewCampaign);
+
+// Auto dialer campaigns (Communication -> Auto Dialer)
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const requireUuidParam = (req, res, next, value) => (UUID.test(value)
+  ? next()
+  : res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Not found.' } }));
+workspaceRouter.param('campaignId', requireUuidParam);
+workspaceRouter.param('uploadId', requireUuidParam);
+workspaceRouter.get('/dialer/setup', canViewDialer, dialerController.getSetup);
+workspaceRouter.get('/dialer/campaigns', canViewDialer, dialerController.listCampaigns);
+workspaceRouter.post('/dialer/campaigns', canRunDialer, v.validate(v.dialerCampaignSchema), dialerController.createCampaign);
+workspaceRouter.get('/dialer/campaigns/:campaignId', canViewDialer, dialerController.getCampaign);
+workspaceRouter.post('/dialer/campaigns/:campaignId/archive', canRunDialer, dialerController.archiveCampaign);
+workspaceRouter.get('/dialer/campaigns/:campaignId/contacts', canViewDialer,
+  v.validateQuery(v.dialerContactsQuerySchema), dialerController.listContacts);
+workspaceRouter.get('/dialer/campaigns/:campaignId/export', canViewDialer, dialerController.exportContacts);
+workspaceRouter.post('/dialer/campaigns/:campaignId/uploads', canRunDialer, dialerController.readFile, dialerController.readUploadFile);
+workspaceRouter.post('/dialer/campaigns/:campaignId/uploads/:uploadId/confirm', canRunDialer,
+  v.validate(v.dialerConfirmSchema), dialerController.confirmUpload);
+workspaceRouter.post('/dialer/campaigns/:campaignId/leads', canRunDialer, v.validate(v.dialerLeadsSchema), dialerController.addLeads);
+
+// Call Logs (Analytics, 13 Columns, Filters & Bulk Download)
+workspaceRouter.get('/logs', canView, controller.getCallLogs);
+workspaceRouter.get('/logs/filters', canView, controller.getCallLogsFilterOptions);
+workspaceRouter.post('/logs/bulk-download', canView, controller.bulkDownloadRecordings);
 
 // ── Public (TCN) ─────────────────────────────────────────────────────────────
 

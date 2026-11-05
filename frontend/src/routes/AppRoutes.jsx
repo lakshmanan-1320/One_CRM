@@ -42,6 +42,7 @@ import PlatformMailPage from '../pages/platform/mail/PlatformMailPage';
 import PlatformSmsPage from '../features/sms/pages/PlatformSmsPage';
 import PlatformCallingPage from '../features/calling/pages/PlatformCallingPage';
 import SmsMessagesPage from '../features/sms/pages/SmsMessagesPage';
+import AutoDialerPage from '../features/calling/pages/AutoDialerPage';
 import SuperAdminTicketsPage from '../pages/platform/tickets/SuperAdminTicketsPage';
 import ClientTicketsPage from '../pages/support/ClientTicketsPage';
 import CreateTicketPage from '../pages/support/CreateTicketPage';
@@ -175,6 +176,7 @@ export function AppRoutes() {
           <Route path="/module/meetings" element={<TenantMeetingsPage />} />
           <Route path="/module/mail-inbox" element={<MailInboxPage />} />
           <Route path="/module/sms" element={<SmsMessagesPage />} />
+          <Route path="/module/auto-dialer" element={<AutoDialerPage />} />
           <Route path="/module/whatsapp" element={<WhatsAppPage panel="workspace" />} />
           {/* Client Panel ï¿½ User Management */}
           <Route path="/module/users/add" element={<AddTenantUserPage />} />

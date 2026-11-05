@@ -887,7 +887,8 @@ td span {
     box-shadow: 0 0 0 3px #f26b3812
 }
 
-.error {
+.login-card .error,
+.auth-form .error {
     font-size: 11px;
     color: #c43d3d;
     background: #fff0f0;

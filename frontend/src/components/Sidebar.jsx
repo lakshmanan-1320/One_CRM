@@ -32,6 +32,10 @@ import {
   GitFork,
   Clock,
   MessageCircle,
+  ArrowUpRight,
+  ArrowDownLeft,
+  PhoneMissed,
+  Download,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useCompanyProfileStore } from '../features/company/store/useCompanyProfileStore';
@@ -49,6 +53,7 @@ const ICON_MAP = {
   activities: Activity,
   tasks: CheckSquare,
   calls: Phone,
+  call_logs: Phone,
   meetings: Calendar,
   communication: MessageCircle,
   reports: FileText,
@@ -72,6 +77,35 @@ const ICON_MAP = {
   field_sales: Layers,
   pricing_discounts: CreditCard,
 };
+
+function getFlyoutSubIcon(iconType, label) {
+  const l = String(label || '').toLowerCase();
+  if (l.includes('call')) {
+    return <Phone size={15} />;
+  }
+  if (l.includes('mail')) {
+    return <MessageCircle size={15} />;
+  }
+  if (l.includes('whatsapp') || l.includes('sms')) {
+    return <MessageCircle size={15} />;
+  }
+  if (iconType === 'all' || l.includes('all calls')) {
+    return <ArrowUpRight size={15} />;
+  }
+  if (iconType === 'inbound' || l.includes('inbound')) {
+    return <ArrowDownLeft size={15} />;
+  }
+  if (iconType === 'outbound' || l.includes('outbound')) {
+    return <ArrowUpRight size={15} />;
+  }
+  if (iconType === 'missed' || l.includes('missed')) {
+    return <PhoneMissed size={15} />;
+  }
+  if (iconType === 'download' || l.includes('download')) {
+    return <Download size={15} />;
+  }
+  return <ArrowUpRight size={15} />;
+}
 
 const CLIENT_ADMIN_MENU = [
   {
@@ -114,6 +148,8 @@ const CLIENT_ADMIN_MENU = [
     subItems: [
       { label: 'Mail Inbox', path: '/module/mail-inbox' },
       { label: 'WhatsApp', path: '/module/whatsapp' },
+      { label: 'SMS', path: '/module/sms' },
+      { label: 'Call Logs', path: '/module/calls' },
     ],
   },
 ];
@@ -364,6 +400,7 @@ export function Sidebar({
 }) {
   const safeUser = user || {};
   const [expandedItems, setExpandedItems] = useState({});
+  const [hoveredFlyout, setHoveredFlyout] = useState(null);
 
   // Client users see their company's logo + name (Company Profile); Super Admin keeps One CRM.
   const { isTenant } = useAuth();
@@ -407,31 +444,36 @@ export function Sidebar({
         const supplied = Array.isArray(navigation) ? navigation : [];
         const dashboard =
           supplied.find((item) => item.key === 'dashboard') ||
-          CLIENT_ADMIN_MENU[0];
+          CLIENT_ADMIN_MENU.find((i) => i.key === 'dashboard');
         const suppliedUsers =
           supplied.find((item) => item.key === 'users') ||
-          CLIENT_ADMIN_MENU[1];
+          CLIENT_ADMIN_MENU.find((i) => i.key === 'users');
         const suppliedActivities =
-          supplied.find((item) => item.key === 'activities');
-        const suppliedSettings = supplied.find((item) => item.key === 'settings') || CLIENT_ADMIN_MENU[3];
-        // Server adds entitlement-gated entries (e.g. SMS) to Communication.
+          supplied.find((item) => item.key === 'activities') ||
+          CLIENT_ADMIN_MENU.find((i) => i.key === 'activities');
+        const baseSettings = CLIENT_ADMIN_MENU.find((i) => i.key === 'settings');
+        const suppliedSettings = supplied.find((item) => item.key === 'settings') || baseSettings;
+        const baseCommunication = CLIENT_ADMIN_MENU.find((i) => i.key === 'communication');
         const suppliedCommunication = supplied.find((item) => item.key === 'communication');
         const communication = {
-          ...CLIENT_ADMIN_MENU[5],
+          ...baseCommunication,
           subItems: [
-            ...CLIENT_ADMIN_MENU[5].subItems,
+            ...baseCommunication.subItems,
             ...(suppliedCommunication?.subItems || []).filter((item) =>
-              !CLIENT_ADMIN_MENU[5].subItems.some((required) => required.path === item.path)
+              !baseCommunication.subItems.some((required) => required.path === item.path || required.label === item.label)
             ),
           ],
         };
+        if (!communication.subItems.some((s) => s.path === '/module/calls' || String(s.label || '').toLowerCase().includes('call'))) {
+          communication.subItems.push({ label: 'Call Logs', path: '/module/calls' });
+        }
         const userManagement = {
           ...suppliedUsers,
           subItems: [
             ...(suppliedUsers.subItems || []).filter((item) =>
               item.path !== '/module/users/all' && String(item.label || '').toLowerCase() !== 'all users'
             ),
-            ...CLIENT_ADMIN_MENU[1].subItems.filter((required) =>
+            ...CLIENT_ADMIN_MENU.find((i) => i.key === 'users').subItems.filter((required) =>
               !suppliedUsers.subItems?.some((item) => item.path === required.path)
             ),
           ],
@@ -441,15 +483,15 @@ export function Sidebar({
           subItems: [
             ...(suppliedSettings.subItems || []).filter((item) => {
               const label = String((typeof item === 'string' ? item : item.label) || '').toLowerCase();
-              return !CLIENT_ADMIN_MENU[3].subItems.some((required) => required.path === item.path || required.label.toLowerCase() === label);
+              return !baseSettings.subItems.some((required) => required.path === item.path || required.label.toLowerCase() === label);
             }),
-            ...CLIENT_ADMIN_MENU[3].subItems,
+            ...baseSettings.subItems,
           ],
         };
         return [
           dashboard,
           userManagement,
-          suppliedActivities || CLIENT_ADMIN_MENU[2],
+          suppliedActivities,
           communication,
           settings,
           ...supplied.filter(
@@ -457,6 +499,7 @@ export function Sidebar({
               ![
                 'dashboard',
                 'users',
+                'call_logs',
                 'activities',
                 'settings',
                 'communication',
@@ -464,11 +507,20 @@ export function Sidebar({
           ),
           ...(supplied.some((item) => item.key === 'support')
             ? []
-            : [CLIENT_ADMIN_MENU[4]]),
+            : [CLIENT_ADMIN_MENU.find((i) => i.key === 'support')]),
         ].filter(Boolean);
       })()
     : Array.isArray(navigation) && navigation.length > 0
-      ? navigation
+      ? navigation.map((item) => {
+          if (item.key === 'communication' || item.module === 'communication') {
+            const subItems = Array.isArray(item.subItems) ? [...item.subItems] : [];
+            if (!subItems.some((s) => (typeof s === 'object' && s.path === '/module/calls') || String(s.label || s).toLowerCase().includes('call'))) {
+              subItems.push({ label: 'Call Logs', path: '/module/calls' });
+            }
+            return { ...item, subItems };
+          }
+          return item;
+        })
       : isPlatformAdmin
         ? isDelegatedPlatformUser ? [] : PLATFORM_MENU
         : [CLIENT_ADMIN_MENU[0]];
@@ -573,7 +625,13 @@ export function Sidebar({
             <div
               key={itemKey}
               className="nav-group"
-              style={{ marginBottom: '4px' }}
+              style={{ marginBottom: '4px', position: 'relative' }}
+              onMouseEnter={() => {
+                if (collapsed && hasSubItems) setHoveredFlyout(itemKey);
+              }}
+              onMouseLeave={() => {
+                if (collapsed) setHoveredFlyout(null);
+              }}
             >
               <button
                 type="button"
@@ -622,6 +680,94 @@ export function Sidebar({
                   </>
                 )}
               </button>
+
+              {/* Collapsed Mode Dark Flyout (Image 9) */}
+              {collapsed && hasSubItems && hoveredFlyout === itemKey && (
+                <div
+                  className="sidebar-dark-flyout"
+                  style={{
+                    position: 'absolute',
+                    left: 'calc(100% + 12px)',
+                    top: -4,
+                    minWidth: 230,
+                    backgroundColor: '#1E1E1E',
+                    border: '1px solid #333333',
+                    borderRadius: 14,
+                    boxShadow: '0 16px 36px rgba(0, 0, 0, 0.55)',
+                    padding: '14px 12px',
+                    zIndex: 9999,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 3,
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 800,
+                      letterSpacing: '0.8px',
+                      color: '#FF5C00',
+                      textTransform: 'uppercase',
+                      padding: '2px 10px 10px 10px',
+                      borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                      marginBottom: 4,
+                    }}
+                  >
+                    {item.label}
+                  </div>
+                  {item.subItems.map((sub, sIdx) => {
+                    const subLabel = typeof sub === 'string' ? sub : sub.label;
+                    const subPath = typeof sub === 'object' && sub.path ? sub.path : `${item.path}?tab=${subLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+                    const resolvedPath = getSubItemPath(item, sub);
+                    const targetPath = resolvedPath || subPath;
+                    const isSubActive = activePath === targetPath || (sub.path && activePath === sub.path);
+
+                    return (
+                      <button
+                        key={sIdx}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setHoveredFlyout(null);
+                          navigateTo(targetPath);
+                        }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          padding: '9px 12px',
+                          borderRadius: 8,
+                          border: 'none',
+                          background: isSubActive ? 'rgba(255, 92, 0, 0.16)' : 'transparent',
+                          color: isSubActive ? '#FF5C00' : '#E2E8F0',
+                          fontSize: 13,
+                          fontWeight: 600,
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          transition: 'all 0.15s ease',
+                        }}
+                        onMouseEnter={(e) => {
+                          if (!isSubActive) {
+                            e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+                            e.currentTarget.style.color = '#FFFFFF';
+                          }
+                        }}
+                        onMouseLeave={(e) => {
+                          if (!isSubActive) {
+                            e.currentTarget.style.backgroundColor = 'transparent';
+                            e.currentTarget.style.color = '#E2E8F0';
+                          }
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', opacity: 0.9 }}>
+                          {getFlyoutSubIcon(sub.iconType, subLabel)}
+                        </span>
+                        <span>{subLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {!collapsed && hasSubItems && expanded && (
                 <div className="sub-menu">

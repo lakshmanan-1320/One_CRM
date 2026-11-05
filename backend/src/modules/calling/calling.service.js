@@ -13,10 +13,14 @@
 const crypto = require('crypto');
 const dns = require('dns').promises;
 const fs = require('fs').promises;
+const fsSync = require('fs');
 const path = require('path');
 const ApiError = require('../../common/errors/ApiError');
 const secretBox = require('../../common/utils/secretBox');
 const callingRepository = require('./calling.repository');
+const dialerService = require('./dialer.service');
+const dialerRepository = require('./dialer.repository');
+const { toE164, toLocalNumber } = require('./calling.utils');
 const tcn = require('./tcn.client');
 const { resolveById } = require('../../infrastructure/tenant/TenantResolver');
 const { getTenantPool } = require('../../infrastructure/tenant/TenantConnectionManager');
@@ -25,10 +29,11 @@ const CALLING_FEATURE = 'comm_calling';
 const PROVIDER_FEATURE = 'comm_calling_tcn';
 
 const DEFAULTS = {
-  authUrl: 'https://auth.tcn.com/auth',
-  tokenUrl: 'https://auth.tcn.com/token',
+  authUrl: 'https://auth.tcn.com/authorize',
+  tokenUrl: 'https://auth.tcn.com/oauth/token',
   apiBaseUrl: 'https://api.bom.tcn.com',
   sipDomain: 'sg-webphone.tcnp3.com',
+  audience: 'https://api.bom.tcn.com/',
 };
 
 const STATUS_MESSAGES = {
@@ -38,7 +43,12 @@ const STATUS_MESSAGES = {
   ready: 'Calling is ready but not turned on yet.',
 };
 
-const TERMINAL_STATUSES = new Set(['completed', 'no_answer', 'failed', 'canceled', 'missed', 'rejected']);
+const {
+  TERMINAL_STATUSES, reasonText, defaultReason, defaultEndedBy, fromSipCode, fromProviderResult,
+} = require('./callOutcome');
+
+/** A call nobody has reported on for this long is closed as "not confirmed". */
+const STALE_CALL_MINUTES = Number(process.env.CALL_STALE_MINUTES) || 10;
 
 // ── Shared helpers ───────────────────────────────────────────────────────────
 
@@ -84,28 +94,27 @@ function webhookUrls() {
   };
 }
 
-/** Outside transfer needs E.164, or TCN shows the caller ID as a US number. */
-function toE164(raw, countryCode = '91') {
-  const text = String(raw || '').trim();
-  const digits = text.replace(/\D/g, '');
-  if (!digits) return null;
-  if (text.startsWith('+')) return `+${digits}`;
-  if (digits.length === 10) return `+${countryCode}${digits}`;
-  if (digits.length === 11 && digits.startsWith('0')) return `+${countryCode}${digits.slice(1)}`;
-  return digits.startsWith(countryCode) ? `+${digits}` : null;
-}
-
-/** TCN wants the 10 local digits; the country goes in a separate field. */
-function toLocalNumber(raw, countryCode = '91') {
-  let digits = String(raw || '').replace(/\D/g, '');
-  if (digits.length === 10 + countryCode.length && digits.startsWith(countryCode)) digits = digits.slice(countryCode.length);
-  if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
-  return digits.length === 10 ? digits : null;
-}
-
 /** Maps TCN failures to messages a non-technical user can act on. */
 function toApiError(err) {
   if (!(err instanceof tcn.TcnError)) return err;
+  if (/HoldTransferMemberEvent/i.test(err.message)) {
+    return new ApiError(400, 'CALLING_INVALID_STATE', 'Cannot put member on hold during private consultation. Use "Conference" to speak together.');
+  }
+  if (/WarmOutboundTransferCancelEvent/i.test(err.message)) {
+    return new ApiError(400, 'CALLING_INVALID_STATE', 'Transfer party answered. Reconnecting to caller...');
+  }
+  if (/WarmOutboundTransferApproveEvent/i.test(err.message)) {
+    return new ApiError(400, 'CALLING_TARGET_NOT_ANSWERED', 'The transfer recipient has not answered yet. Please wait for them to pick up before completing the transfer.');
+  }
+  if (/failed to get destination agent's current session/i.test(err.message)) {
+    return new ApiError(400, 'CALLING_TARGET_OFFLINE', 'This colleague is currently offline. They must be logged into their softphone to receive a transfer call.');
+  }
+  if (/unable to unhold caller/i.test(err.message)) {
+    return new ApiError(400, 'CALLING_ALREADY_ACTIVE', 'This participant is already active in the conference.');
+  }
+  if (/does not handle event/i.test(err.message)) {
+    return new ApiError(400, 'CALLING_INVALID_STATE', 'This action is not available in the current call state.');
+  }
   switch (err.code) {
     case 'TCN_AUTH_REJECTED':
       return ApiError.conflict('Your phone line sign-in has expired. Please reconnect it from My Profile.', 'CALLING_RECONNECT_REQUIRED');
@@ -147,12 +156,39 @@ function toConfigView(config) {
   };
 }
 
+function toAccountView(account) {
+  if (!account) return null;
+  return {
+    accountId: account.account_id,
+    tenantId: account.tenant_id,
+    name: account.name,
+    clientId: account.client_id,
+    hasClientSecret: Boolean(account.client_secret_encrypted),
+    hasFallbackRefreshToken: Boolean(account.fallback_refresh_token_encrypted),
+    authUrl: account.auth_url,
+    tokenUrl: account.token_url,
+    apiBaseUrl: account.api_base_url,
+    sipDomain: account.sip_domain,
+    audience: account.audience,
+    redirectUri: account.redirect_uri || '',
+    defaultCountryCode: account.default_country_code,
+    countrySid: account.country_sid,
+    isDefault: Boolean(account.is_default),
+    status: account.status || 'active',
+    activatedAt: account.activated_at,
+    createdAt: account.created_at,
+    updatedAt: account.updated_at,
+  };
+}
+
 function toLineView(line) {
   return {
     lineId: line.line_id,
+    accountId: line.account_id || null,
     name: line.name,
     callerId: line.caller_id,
     clientSid: line.client_sid,
+    series: line.series || 'Standard',
     hasWebhookSecret: Boolean(line.webhook_secret_encrypted),
     isDefault: line.is_default,
     isActive: line.is_active,
@@ -208,17 +244,41 @@ async function listTenants() {
 
 async function getTenantSetup(tenantId) {
   const tenant = await requireTenant(tenantId);
-  const [config, lines, connections, entitled] = await Promise.all([
+  const [config, accounts, lines, connections, entitled] = await Promise.all([
     callingRepository.findConfig(tenantId),
+    callingRepository.listAccounts(tenantId),
     callingRepository.listLines(tenantId),
     callingRepository.listAgentConnections(tenantId),
     isEntitled(tenantId),
   ]);
   const dialer = config ? await callingRepository.findDialerSettings(tenantId) : null;
+
+  const lineToAccount = new Map(lines.map((l) => [l.line_id, l.account_id]));
+  const defaultAccount = accounts.find((a) => a.is_default) || accounts[0] || null;
+  const accountAgentCounts = new Map();
+  connections.forEach((conn) => {
+    const accId = lineToAccount.get(conn.line_id) || defaultAccount?.account_id;
+    if (accId) {
+      accountAgentCounts.set(accId, (accountAgentCounts.get(accId) || 0) + 1);
+    }
+  });
+
+  const accountViews = accounts.map((acc) => {
+    const accLines = lines.filter((l) => l.account_id === acc.account_id || (!l.account_id && acc.is_default));
+    return {
+      ...toAccountView(acc),
+      linesCount: accLines.length,
+      connectedAgentsCount: accountAgentCounts.get(acc.account_id) || 0,
+      lines: accLines.map(toLineView),
+      isConnected: Boolean(acc.fallback_refresh_token_encrypted) || (accountAgentCounts.get(acc.account_id) || 0) > 0,
+    };
+  });
+
   return {
     tenant: { tenantId: tenant.tenant_id, tenantName: tenant.tenant_name, companyCode: tenant.company_code },
     callingEnabled: entitled,
     config: toConfigView(config),
+    accounts: accountViews,
     lines: lines.map(toLineView),
     agents: await describeAgents(tenantId, connections),
     redirectUri: redirectUri(config),
@@ -233,6 +293,155 @@ async function getTenantSetup(tenantId) {
       columns: dialer.lead_drip_columns,
     },
     defaults: DEFAULTS,
+  };
+}
+
+async function addAccount(tenantId, input) {
+  await requireTenant(tenantId);
+  if (!(await isEntitled(tenantId))) {
+    throw ApiError.forbidden('Calling is not turned on for this company. Enable Calling and TCN in Module Assignment first.', 'CALLING_NOT_ENABLED');
+  }
+  if (!input.name?.trim()) throw ApiError.badRequest('Account name is required.', 'ACCOUNT_NAME_REQUIRED');
+  if (!input.clientId?.trim()) throw ApiError.badRequest('Client ID is required.', 'CLIENT_ID_REQUIRED');
+  if (!input.clientSecret?.trim()) throw ApiError.badRequest('Client Secret is required.', 'CLIENT_SECRET_REQUIRED');
+
+  const existingAccounts = await callingRepository.listAccounts(tenantId);
+  const isDefault = input.isDefault !== undefined ? Boolean(input.isDefault) : existingAccounts.length === 0;
+
+  const account = await callingRepository.createAccount(tenantId, {
+    name: input.name.trim(),
+    clientId: input.clientId.trim(),
+    clientSecretEncrypted: encrypt(input.clientSecret.trim()),
+    fallbackRefreshTokenEncrypted: input.fallbackRefreshToken?.trim() ? encrypt(input.fallbackRefreshToken.trim()) : null,
+    authUrl: input.authUrl?.trim() || DEFAULTS.authUrl,
+    tokenUrl: input.tokenUrl?.trim() || DEFAULTS.tokenUrl,
+    apiBaseUrl: input.apiBaseUrl?.trim() || DEFAULTS.apiBaseUrl,
+    sipDomain: input.sipDomain?.trim() || DEFAULTS.sipDomain,
+    audience: input.audience?.trim() || DEFAULTS.audience,
+    defaultCountryCode: input.defaultCountryCode || '91',
+    countrySid: input.countrySid || '10',
+    redirectUri: input.redirectUri?.trim() || null,
+    isDefault,
+    status: input.status || 'active',
+  });
+
+  if (isDefault || existingAccounts.length === 0) {
+    await callingRepository.upsertConfig(tenantId, {
+      clientId: account.client_id,
+      clientSecretEncrypted: account.client_secret_encrypted,
+      authUrl: account.auth_url,
+      tokenUrl: account.token_url,
+      apiBaseUrl: account.api_base_url,
+      sipDomain: account.sip_domain,
+      audience: account.audience,
+      redirectUri: account.redirect_uri,
+      defaultCountryCode: account.default_country_code,
+      countrySid: account.country_sid,
+      status: 'active',
+    });
+  }
+
+  await refreshSetupStatus(tenantId);
+  return toAccountView(account);
+}
+
+async function updateAccount(tenantId, accountId, changes) {
+  const existing = await callingRepository.findAccount(tenantId, accountId);
+  if (!existing) throw ApiError.notFound('TCN Account not found.', 'ACCOUNT_NOT_FOUND');
+
+  const updateData = {};
+  if (changes.name !== undefined) updateData.name = changes.name.trim();
+  if (changes.clientId !== undefined) updateData.clientId = changes.clientId.trim();
+  if (changes.clientSecret && changes.clientSecret.trim()) updateData.clientSecretEncrypted = encrypt(changes.clientSecret.trim());
+  if (changes.fallbackRefreshToken !== undefined) {
+    updateData.fallbackRefreshTokenEncrypted = changes.fallbackRefreshToken?.trim()
+      ? encrypt(changes.fallbackRefreshToken.trim())
+      : null;
+  }
+  if (changes.authUrl !== undefined) updateData.authUrl = changes.authUrl?.trim() || DEFAULTS.authUrl;
+  if (changes.tokenUrl !== undefined) updateData.tokenUrl = changes.tokenUrl?.trim() || DEFAULTS.tokenUrl;
+  if (changes.apiBaseUrl !== undefined) updateData.apiBaseUrl = changes.apiBaseUrl?.trim() || DEFAULTS.apiBaseUrl;
+  if (changes.sipDomain !== undefined) updateData.sipDomain = changes.sipDomain?.trim() || DEFAULTS.sipDomain;
+  if (changes.audience !== undefined) updateData.audience = changes.audience?.trim() || DEFAULTS.audience;
+  if (changes.defaultCountryCode !== undefined) updateData.defaultCountryCode = changes.defaultCountryCode;
+  if (changes.countrySid !== undefined) updateData.countrySid = changes.countrySid;
+  if (changes.redirectUri !== undefined) updateData.redirectUri = changes.redirectUri?.trim() || null;
+  if (changes.isDefault !== undefined) updateData.isDefault = Boolean(changes.isDefault);
+  if (changes.status !== undefined) updateData.status = changes.status;
+
+  const updated = await callingRepository.updateAccount(tenantId, accountId, updateData);
+
+  if (updated.is_default) {
+    await callingRepository.upsertConfig(tenantId, {
+      clientId: updated.client_id,
+      clientSecretEncrypted: updated.client_secret_encrypted,
+      authUrl: updated.auth_url,
+      tokenUrl: updated.token_url,
+      apiBaseUrl: updated.api_base_url,
+      sipDomain: updated.sip_domain,
+      audience: updated.audience,
+      redirectUri: updated.redirect_uri,
+      defaultCountryCode: updated.default_country_code,
+      countrySid: updated.country_sid,
+      status: updated.status,
+    });
+  }
+
+  await refreshSetupStatus(tenantId);
+  return toAccountView(updated);
+}
+
+async function deleteAccount(tenantId, accountId) {
+  const existing = await callingRepository.findAccount(tenantId, accountId);
+  if (!existing) throw ApiError.notFound('TCN Account not found.', 'ACCOUNT_NOT_FOUND');
+
+  const defaultAcc = await callingRepository.findDefaultAccount(tenantId);
+  // Re-assign or delete lines belonging to this account
+  const remaining = (await callingRepository.listAccounts(tenantId)).filter((a) => a.account_id !== accountId);
+  const fallbackAccountId = remaining[0]?.account_id || null;
+  await masterDb.query(
+    'UPDATE public.tenant_call_lines SET account_id = $1 WHERE tenant_id = $2 AND account_id = $3',
+    [fallbackAccountId, tenantId, accountId]
+  );
+  await callingRepository.deleteAccount(tenantId, accountId);
+
+  if (existing.is_default && remaining.length > 0) {
+    await callingRepository.setDefaultAccount(tenantId, remaining[0].account_id);
+  }
+
+  await refreshSetupStatus(tenantId);
+  return { removed: true };
+}
+
+async function setDefaultAccount(tenantId, accountId) {
+  const existing = await callingRepository.findAccount(tenantId, accountId);
+  if (!existing) throw ApiError.notFound('TCN Account not found.', 'ACCOUNT_NOT_FOUND');
+
+  await callingRepository.setDefaultAccount(tenantId, accountId);
+
+  await callingRepository.upsertConfig(tenantId, {
+    clientId: existing.client_id,
+    clientSecretEncrypted: existing.client_secret_encrypted,
+    authUrl: existing.auth_url,
+    tokenUrl: existing.token_url,
+    apiBaseUrl: existing.api_base_url,
+    sipDomain: existing.sip_domain,
+    audience: existing.audience,
+    redirectUri: existing.redirect_uri,
+    defaultCountryCode: existing.default_country_code,
+    countrySid: existing.country_sid,
+    status: existing.status,
+  });
+
+  return toAccountView(await callingRepository.findAccount(tenantId, accountId));
+}
+
+async function getAccountSecrets(tenantId, accountId) {
+  const account = await callingRepository.findAccount(tenantId, accountId);
+  if (!account) throw ApiError.notFound('TCN Account not found.', 'ACCOUNT_NOT_FOUND');
+  return {
+    clientSecret: account.client_secret_encrypted ? decrypt(account.client_secret_encrypted) : '',
+    fallbackRefreshToken: account.fallback_refresh_token_encrypted ? decrypt(account.fallback_refresh_token_encrypted) : '',
   };
 }
 
@@ -278,14 +487,18 @@ async function removeConfig(tenantId) {
 
 async function addLine(tenantId, input) {
   await requireTenant(tenantId);
-  if (!(await callingRepository.findConfig(tenantId))) {
-    throw ApiError.conflict('Save the phone account first, then add caller lines.', 'CALLING_NOT_SET_UP');
+  let accountId = input.accountId || null;
+  if (!accountId) {
+    const defaultAccount = await callingRepository.findDefaultAccount(tenantId);
+    accountId = defaultAccount?.account_id || null;
   }
-  const existingLines = await callingRepository.listLines(tenantId);
+  const existingLines = await callingRepository.listLines(tenantId, { accountId });
   const line = await callingRepository.createLine(tenantId, {
+    accountId,
     name: input.name,
     callerId: input.callerId,
     clientSid: input.clientSid,
+    series: input.series || 'Standard',
     webhookSecretEncrypted: input.webhookSecret ? encrypt(input.webhookSecret) : null,
     isDefault: input.isDefault || existingLines.length === 0,
   });
@@ -296,9 +509,11 @@ async function addLine(tenantId, input) {
 
 async function updateLine(tenantId, lineId, changes) {
   const updated = await callingRepository.updateLine(tenantId, lineId, {
+    accountId: changes.accountId,
     name: changes.name,
     callerId: changes.callerId,
     clientSid: changes.clientSid,
+    series: changes.series,
     webhookSecretEncrypted: changes.webhookSecret ? encrypt(changes.webhookSecret) : undefined,
     isDefault: changes.isDefault,
     isActive: changes.isActive,
@@ -309,11 +524,146 @@ async function updateLine(tenantId, lineId, changes) {
   return toLineView(updated);
 }
 
+async function setDefaultLine(tenantId, lineId) {
+  const line = await callingRepository.findLine(tenantId, lineId);
+  if (!line) throw ApiError.notFound('Caller line not found.', 'CALLING_LINE_NOT_FOUND');
+  await callingRepository.clearDefaultLine(tenantId, lineId);
+  const updated = await callingRepository.updateLine(tenantId, lineId, { isDefault: true });
+  await refreshSetupStatus(tenantId);
+  return toLineView(updated);
+}
+
 async function removeLine(tenantId, lineId) {
   const removed = await callingRepository.removeLine(tenantId, lineId);
   if (!removed) throw ApiError.notFound('Caller line not found.', 'CALLING_LINE_NOT_FOUND');
   await refreshSetupStatus(tenantId);
   return { removed: true };
+}
+
+// ── Super Admin: Tenant Users & Softphone Accounts ─────────────────────────
+
+async function listTenantUsersWithSoftphone(tenantId) {
+  await requireTenant(tenantId);
+  let users = [];
+  try {
+    const tenantPool = getTenantPool(tenantId, await resolveById(tenantId));
+    users = await callingRepository.listTenantUsers(tenantPool);
+  } catch (err) {
+    console.warn('[calling] Could not load tenant users:', err.message);
+  }
+
+  const [lines, connections] = await Promise.all([
+    callingRepository.listLines(tenantId, { activeOnly: true }),
+    callingRepository.listAgentConnections(tenantId),
+  ]);
+
+  const connectionsByUser = new Map();
+  connections.forEach((c) => {
+    if (!connectionsByUser.has(c.user_id)) connectionsByUser.set(c.user_id, []);
+    connectionsByUser.get(c.user_id).push(c);
+  });
+
+  return users.map((u) => {
+    const userConns = connectionsByUser.get(u.user_id) || [];
+    const connByLine = new Map(userConns.map((c) => [c.line_id, c]));
+    const userLines = lines.map((l) => {
+      const c = connByLine.get(l.line_id);
+      return {
+        lineId: l.line_id,
+        name: l.name,
+        callerId: l.caller_id,
+        clientSid: l.client_sid,
+        series: l.series || 'Standard',
+        isDefault: l.is_default,
+        isConnected: Boolean(c?.refresh_token_encrypted || c?.agent_sid),
+        agentSid: c?.agent_sid || null,
+        huntGroupSid: c?.hunt_group_sid || null,
+        extensionNumber: c?.extension_number || null,
+        softphoneUsername: c?.softphone_username || null,
+      };
+    });
+    const connectedCount = userLines.filter((l) => l.isConnected).length;
+    return {
+      userId: u.user_id,
+      name: u.user_name,
+      email: u.email,
+      mobile: u.mobile,
+      status: u.user_status,
+      roleName: u.role_name || 'Member',
+      roleCode: u.role_code || 'member',
+      connectedLinesCount: connectedCount,
+      totalLinesCount: lines.length,
+      lines: userLines,
+    };
+  });
+}
+
+async function getUserSoftphoneAccounts(tenantId, userId) {
+  await requireTenant(tenantId);
+  let user = null;
+  try {
+    const tenantPool = getTenantPool(tenantId, await resolveById(tenantId));
+    user = await callingRepository.findTenantUser(tenantPool, userId);
+  } catch (err) {
+    console.warn('[calling] Could not load tenant user:', err.message);
+  }
+  if (!user) throw ApiError.notFound('Tenant user not found.', 'USER_NOT_FOUND');
+
+  const rows = await callingRepository.listUserAgentConnections(tenantId, userId);
+  const accounts = rows.map((r) => ({
+    lineId: r.line_id,
+    accountId: r.account_id,
+    accountName: r.account_name || 'Default',
+    lineName: r.line_name,
+    callerId: r.caller_id,
+    clientSid: r.client_sid,
+    series: r.series || 'Standard',
+    isDefault: r.is_default,
+    isConnected: Boolean(r.has_token || r.agent_sid),
+    softphoneUsername: r.softphone_username || '',
+    agentSid: r.agent_sid || '',
+    huntGroupSid: r.hunt_group_sid || '',
+    extensionNumber: r.extension_number || '',
+    lastError: r.last_error || null,
+  }));
+
+  return {
+    user: {
+      userId: user.user_id,
+      name: user.user_name,
+      email: user.email,
+      roleName: user.role_name,
+      status: user.user_status,
+    },
+    accounts,
+  };
+}
+
+async function saveUserSoftphoneAccounts(tenantId, userId, payload) {
+  await requireTenant(tenantId);
+  const items = Array.isArray(payload) ? payload : payload?.lines || payload?.accounts || [];
+  for (const item of items) {
+    if (!item.lineId) continue;
+    await callingRepository.upsertAgentSoftphoneConfig(tenantId, {
+      userId,
+      lineId: item.lineId,
+      softphoneUsername: item.softphoneUsername,
+      agentSid: item.agentSid,
+      huntGroupSid: item.huntGroupSid,
+      extensionNumber: item.extensionNumber || item.extension || null,
+    });
+  }
+  return getUserSoftphoneAccounts(tenantId, userId);
+}
+
+async function startConnectForUser(tenantId, targetUserId, lineId, requestedOrigin) {
+  let targetEmail = null;
+  try {
+    const tenantPool = getTenantPool(tenantId, await resolveById(tenantId));
+    const u = await callingRepository.findTenantUser(tenantPool, targetUserId);
+    targetEmail = u?.email;
+  } catch (_) {}
+  return startConnect(tenantId, { userId: targetUserId, email: targetEmail }, lineId, requestedOrigin);
 }
 
 // ── Workspace: status, turn on/off, team ─────────────────────────────────────
@@ -343,15 +693,23 @@ async function getStatus(tenantId, user = null) {
   const callsToday = user && access.call ? await callingRepository.countCallsToday(user.pool, user.auth.userId).catch(() => 0) : undefined;
   const status = config?.status || 'not_set_up';
   const mine = new Map(connections.map((c) => [c.line_id, c]));
-  const lineViews = lines.map((line) => ({
-    lineId: line.line_id,
-    name: line.name,
-    callerId: line.caller_id,
-    isDefault: line.is_default,
-    connected: user ? mine.has(line.line_id) : undefined,
-    needsReconnect: user ? Boolean(mine.get(line.line_id)?.last_error) : undefined,
-    extension: user ? extensions.get(line.line_id) || '' : undefined,
-  }));
+  const hasFallback = Boolean(config?.fallback_refresh_token_encrypted);
+  const lineViews = lines.map((line) => {
+    const isDirectlyConnected = user ? mine.has(line.line_id) : undefined;
+    const isUsable = user ? (isDirectlyConnected || hasFallback) : undefined;
+    return {
+      lineId: line.line_id,
+      accountId: line.account_id,
+      name: line.name,
+      callerId: line.caller_id,
+      series: line.series || 'Standard',
+      clientSid: line.client_sid,
+      isDefault: line.is_default,
+      connected: isUsable,
+      needsReconnect: user ? Boolean(mine.get(line.line_id)?.last_error) : undefined,
+      extension: user ? extensions.get(line.line_id) || '' : undefined,
+    };
+  });
   const connectedCount = user ? lineViews.filter((l) => l.connected && !l.needsReconnect).length : 0;
 
   let message = STATUS_MESSAGES[status] || null;
@@ -439,14 +797,18 @@ async function safeReturnOrigin(tenantId, requestedOrigin) {
 }
 
 async function startConnect(tenantId, auth, lineId, requestedOrigin) {
-  const [config, line] = await Promise.all([
-    callingRepository.findConfig(tenantId),
-    callingRepository.findLine(tenantId, lineId),
-  ]);
+  const line = await callingRepository.findLine(tenantId, lineId);
+  if (!line || !line.is_active) throw ApiError.notFound('Phone line not found.', 'CALLING_LINE_NOT_FOUND');
+
+  const config = (line.account_id ? await callingRepository.findAccount(tenantId, line.account_id) : null)
+    || await callingRepository.findConfig(tenantId);
   if (!config || !['ready', 'active'].includes(config.status)) {
     throw ApiError.conflict(STATUS_MESSAGES[config?.status || 'not_set_up'], 'CALLING_NOT_AVAILABLE');
   }
-  if (!line || !line.is_active) throw ApiError.notFound('Phone line not found.', 'CALLING_LINE_NOT_FOUND');
+
+  const conn = await callingRepository.findAgentConnection(tenantId, auth.userId, lineId).catch(() => null);
+  const username = conn?.softphone_username || auth.email || null;
+  const billingId = line.client_sid || config.client_sid;
 
   const csrf = crypto.randomBytes(24).toString('hex');
   await callingRepository.saveOAuthState({
@@ -459,7 +821,13 @@ async function startConnect(tenantId, auth, lineId, requestedOrigin) {
   // "{csrf}|{base64(our callback)}": the relay reads where to forward the code from here.
   const state = `${csrf}|${Buffer.from(appCallbackUrl()).toString('base64')}`;
   return {
-    authorizationUrl: tcn.buildAuthorizeUrl(config, { clientId: config.client_id, redirectUri: redirectUri(config), state }),
+    authorizationUrl: tcn.buildAuthorizeUrl(config, {
+      clientId: config.client_id,
+      redirectUri: redirectUri(config),
+      state,
+      billingId,
+      username,
+    }),
   };
 }
 
@@ -484,7 +852,9 @@ async function finishConnect({ code, state, error }) {
   if (error || !code) return profileUrl(ctx.tenant_id, ctx.return_origin, { calling: 'error', message: 'Phone line sign-in was cancelled.' });
 
   try {
-    const config = await callingRepository.findConfig(ctx.tenant_id);
+    const line = ctx.line_id ? await callingRepository.findLine(ctx.tenant_id, ctx.line_id) : null;
+    const config = (line?.account_id ? await callingRepository.findAccount(ctx.tenant_id, line.account_id) : null)
+      || await callingRepository.findConfig(ctx.tenant_id);
     if (!config) throw ApiError.conflict('Calling is not set up.', 'CALLING_NOT_SET_UP');
     const tokens = await tcn.exchangeCode(config, {
       clientId: config.client_id,
@@ -503,7 +873,7 @@ async function finishConnect({ code, state, error }) {
       userId: ctx.user_id,
       lineId: ctx.line_id,
       agentSid: String(agentSid),
-      huntGroupSid: skills?.huntGroupSid ?? skills?.hunt_group_id ?? null,
+      huntGroupSid: huntGroupFrom(agent, skills),
       accessTokenEncrypted: encrypt(tokens.accessToken),
       refreshTokenEncrypted: encrypt(tokens.refreshToken),
       expiresIn: tokens.expiresIn,
@@ -526,21 +896,56 @@ async function disconnect(tenantId, userId, lineId) {
 // ── Agent token & TCN calls on the caller's behalf ───────────────────────────
 
 async function agentContext(tenantId, userId, lineId) {
-  const [config, line, connection] = await Promise.all([
-    callingRepository.findConfig(tenantId),
-    callingRepository.findLine(tenantId, lineId),
+  const line = await callingRepository.findLine(tenantId, lineId);
+  if (!line || !line.is_active) throw ApiError.notFound('Phone line not found.', 'CALLING_LINE_NOT_FOUND');
+
+  const [config, connection] = await Promise.all([
+    (line.account_id ? callingRepository.findAccount(tenantId, line.account_id) : null) || callingRepository.findConfig(tenantId),
     callingRepository.findAgentConnection(tenantId, userId, lineId),
   ]);
   if (!config || config.status !== 'active') {
     throw ApiError.conflict(STATUS_MESSAGES[config?.status || 'not_set_up'] || 'Calling is not on.', 'CALLING_NOT_AVAILABLE');
   }
-  if (!line || !line.is_active) throw ApiError.notFound('Phone line not found.', 'CALLING_LINE_NOT_FOUND');
-  if (!connection) throw ApiError.conflict('Connect your phone line from My Profile first.', 'CALLING_NOT_CONNECTED');
-  return { config, line, connection };
+
+  let effectiveConnection = connection;
+  if (!effectiveConnection && config.fallback_refresh_token_encrypted) {
+    effectiveConnection = {
+      connection_id: null,
+      user_id: userId,
+      line_id: lineId,
+      agent_sid: line.client_sid || '0',
+      access_token_encrypted: null,
+      refresh_token_encrypted: config.fallback_refresh_token_encrypted,
+      token_expires_at: 0,
+      isFallback: true,
+    };
+  } else if (effectiveConnection && !effectiveConnection.refresh_token_encrypted && config.fallback_refresh_token_encrypted) {
+    effectiveConnection = {
+      ...effectiveConnection,
+      refresh_token_encrypted: config.fallback_refresh_token_encrypted,
+      isFallback: true,
+    };
+  }
+  if (!effectiveConnection) throw ApiError.conflict('Your phone line is not connected yet. Please contact your Super Admin to connect your softphone.', 'CALLING_NOT_CONNECTED');
+  return { config, line, connection: effectiveConnection };
 }
 
 async function accessToken(ctx, { force = false } = {}) {
   const { config, connection } = ctx;
+  if (connection.isFallback) {
+    if (connection.cachedToken && connection.cachedExpiresAt > Date.now() + 60_000 && !force) {
+      return connection.cachedToken;
+    }
+    const tokens = await tcn.refreshAccessToken(config, {
+      clientId: config.client_id,
+      clientSecret: decrypt(config.client_secret_encrypted),
+      refreshToken: decrypt(connection.refresh_token_encrypted),
+    });
+    connection.cachedToken = tokens.accessToken;
+    connection.cachedExpiresAt = Date.now() + tokens.expiresIn * 1000;
+    return tokens.accessToken;
+  }
+
   const valid = connection.access_token_encrypted && new Date(connection.token_expires_at).getTime() > Date.now() + 60_000;
   if (valid && !force) return decrypt(connection.access_token_encrypted);
   try {
@@ -581,6 +986,17 @@ async function withTcn(ctx, fn) {
   }
 }
 
+/**
+ * The agent's hunt group: getcurrentagent returns it as huntGroupSid; getagentskills
+ * only lists it as a "TCN_HG_<sid>" skill key.
+ */
+function huntGroupFrom(agent, skillsResult) {
+  const direct = agent?.huntGroupSid ?? agent?.hunt_group_sid ?? skillsResult?.huntGroupSid ?? skillsResult?.hunt_group_id;
+  if (direct && String(direct) !== '0') return String(direct);
+  const key = Object.keys(skillsResult?.skills || {}).find((k) => /^TCN_HG_\d+$/.test(k));
+  return key ? key.slice('TCN_HG_'.length) : null;
+}
+
 /** Context of the line the caller is online on (server-trusted). */
 async function sessionContext(tenantId, userId) {
   const session = await callingRepository.findAgentSession(tenantId, userId);
@@ -597,8 +1013,15 @@ async function goOnline(tenantId, userId, lineId) {
 
   const skillsResult = await withTcn(ctx, (cfg, token) =>
     tcn.getAgentSkills(cfg, token, { huntGroupSid: connection.hunt_group_sid, agentSid: connection.agent_sid }));
-  const huntGroupSid = connection.hunt_group_sid || skillsResult?.huntGroupSid || skillsResult?.hunt_group_id || 0;
-  if (!connection.hunt_group_sid && huntGroupSid) {
+  let huntGroupSid = connection.hunt_group_sid || huntGroupFrom(null, skillsResult);
+  if (!huntGroupSid) {
+    const agent = await withTcn(ctx, (cfg, token) => tcn.getCurrentAgent(cfg, token)).catch(() => null);
+    huntGroupSid = huntGroupFrom(agent, skillsResult);
+  }
+  if (!huntGroupSid) {
+    throw new ApiError(502, 'CALLING_NO_HUNT_GROUP', 'Your TCN login has no hunt group. Please ask your TCN admin to add you to one.');
+  }
+  if (connection.connection_id && !connection.hunt_group_sid && huntGroupSid) {
     await callingRepository.setAgentHuntGroup(connection.connection_id, huntGroupSid);
   }
 
@@ -624,16 +1047,23 @@ async function goOnline(tenantId, userId, lineId) {
   };
 }
 
-async function getAgentStatus(tenantId, userId, { sessionSid, keepAlive }) {
+async function getAgentStatus(tenantId, userId, { sessionSid, keepAlive }, pool = null) {
   const ctx = await sessionContext(tenantId, userId);
   const sid = sessionSid || ctx.session.voice_session_sid;
   const raw = await withTcn(ctx, (cfg, token) => tcn.getAgentStatus(cfg, token, { sessionSid: sid, keepAlive }));
+  // The heartbeat also keeps this user's open calls from being closed as abandoned.
+  if (keepAlive && pool) await callingRepository.touchOpenCalls(pool, userId).catch(() => {});
   const current = String(raw?.currentSessionId ?? '');
+  const sipCode = Number(raw?.lastSipCode);
   return {
     statusDesc: String(raw?.statusDesc || '').toUpperCase(),
     currentSessionId: current && current !== '0' ? current : null,
     keepAliveSucceeded: raw?.keepAliveSucceeded === true,
     paused: raw?.paused === true,
+    // Phone network code of the last call (e.g. 486 = busy); 0 when none.
+    lastSipCode: Number.isFinite(sipCode) ? sipCode : 0,
+    // TCN lost the other side of the call.
+    lostCall: raw?.agentPeerIsLostCall === true,
   };
 }
 
@@ -677,9 +1107,12 @@ async function dial(tenantId, pool, userId, { leadId, phone, sessionSid }) {
   if (!phoneNumber) throw ApiError.badRequest("This lead's phone number can't be dialled. It needs 10 digits.", 'CALLING_INVALID_NUMBER');
 
   const sid = String(sessionSid || ctx.session.voice_session_sid);
-  const logFailure = (reason) => callingRepository.insertCall(pool, {
-    userId, leadId, phoneNumber, provider: 'tcn', lineId: line.line_id, status: 'failed', endReason: reason, ended: true,
-  });
+  const logFailure = async (reason, status = 'failed') => {
+    const failed = await callingRepository.insertCall(pool, {
+      userId, leadId, phoneNumber, provider: 'tcn', lineId: line.line_id, status, endReason: reason, ended: true, endedBy: 'system',
+    });
+    await callingRepository.addCallEvent(pool, failed.call_id, 'ended', { status, reason }, 'system');
+  };
 
   await withTcn(ctx, (cfg, token) => tcn.dialManualPrepare(cfg, token, { sessionSid: sid }));
 
@@ -696,7 +1129,7 @@ async function dial(tenantId, pool, userId, { leadId, phone, sessionSid }) {
     const reason = scrubbed.isDnclScrubOk === false ? 'This number is on the Do Not Call list.'
       : scrubbed.isTimeZoneScrubOk === false ? "It's outside the allowed calling hours for this number."
         : 'The phone service did not allow this number.';
-    await logFailure(reason);
+    await logFailure(reason, 'blocked');
     throw ApiError.badRequest(reason, 'CALLING_NUMBER_BLOCKED');
   }
   if (!scrubbed.callSid) {
@@ -726,18 +1159,36 @@ async function dial(tenantId, pool, userId, { leadId, phone, sessionSid }) {
     userId, leadId, phoneNumber, provider: 'tcn', providerCallSid: String(scrubbed.callSid),
     lineId: line.line_id, status: 'initiated',
   });
+  await callingRepository.addCallEvent(pool, call.call_id, 'dialing', { phone: phoneNumber, callerId: line.caller_id });
   return { call, callSid: String(scrubbed.callSid), sessionSid: sid, leadName: lead.name };
 }
 
-async function hold(tenantId, userId, { sessionSid }) {
+/** The caller's own open call log, or null (hold time is only tracked on these). */
+async function ownOpenCall(pool, userId, callLogId) {
+  if (!pool || !callLogId) return null;
+  const call = await callingRepository.findCall(pool, callLogId, userId);
+  return call && !TERMINAL_STATUSES.has(call.call_status) ? call : null;
+}
+
+async function hold(tenantId, pool, userId, { sessionSid, holdType, callLogId }) {
   const ctx = await sessionContext(tenantId, userId);
-  await withTcn(ctx, (cfg, token) => tcn.holdCall(cfg, token, { sessionSid }));
+  await withTcn(ctx, (cfg, token) => tcn.holdCall(cfg, token, { sessionSid, holdType }));
+  const call = await ownOpenCall(pool, userId, callLogId);
+  if (call) {
+    await callingRepository.markHoldStarted(pool, call.call_id);
+    await callingRepository.addCallEvent(pool, call.call_id, 'on_hold');
+  }
   return { onHold: true };
 }
 
-async function resume(tenantId, userId, { sessionSid }) {
+async function resume(tenantId, pool, userId, { sessionSid, callId, callType, callLogId }) {
   const ctx = await sessionContext(tenantId, userId);
-  await withTcn(ctx, (cfg, token) => tcn.resumeCall(cfg, token, { sessionSid }));
+  await withTcn(ctx, (cfg, token) => tcn.resumeCall(cfg, token, { sessionSid, callId, callType }));
+  const call = await ownOpenCall(pool, userId, callLogId);
+  if (call) {
+    const holdSeconds = await callingRepository.markHoldEnded(pool, call.call_id);
+    await callingRepository.addCallEvent(pool, call.call_id, 'resumed', { holdSeconds });
+  }
   return { onHold: false };
 }
 
@@ -758,7 +1209,7 @@ async function hangUp(tenantId, userId, { sessionSid, callSid }) {
  * Updates the caller's own call log from the softphone. Duration is always
  * worked out here from answered/ended times, never taken from the browser.
  */
-async function updateCallResult(pool, userId, callId, { status, outcome }) {
+async function updateCallResult(pool, userId, callId, { status, outcome, reason, endedBy, sipCode }) {
   const call = await callingRepository.findCall(pool, callId, userId);
   if (!call) throw ApiError.notFound('Call not found.', 'CALL_NOT_FOUND');
 
@@ -766,19 +1217,63 @@ async function updateCallResult(pool, userId, callId, { status, outcome }) {
     return callingRepository.updateCall(pool, callId, { outcome });
   }
   if (status === 'answered') {
-    return callingRepository.updateCall(pool, callId, { status, answeredAt: call.answered_at || new Date(), outcome });
+    if (call.answered_at) return call;
+    const updated = await callingRepository.updateCall(pool, callId, { status, answeredAt: new Date(), outcome });
+    await callingRepository.addCallEvent(pool, callId, 'answered');
+    return updated;
   }
 
+  if (call.hold_started_at) await callingRepository.markHoldEnded(pool, callId);
   const endedAt = new Date();
   const answeredAt = call.answered_at ? new Date(call.answered_at) : null;
-  const finalStatus = status === 'completed' && !answeredAt ? 'no_answer' : status;
+
+  // Never answered: the phone network's code says why (busy, invalid number ...).
+  let finalStatus = status;
+  let finalReason = reason;
+  if (!answeredAt && ['completed', 'no_answer', 'failed'].includes(status)) {
+    const fromSip = fromSipCode(sipCode);
+    finalStatus = fromSip?.status || (status === 'completed' ? 'no_answer' : status);
+    finalReason = fromSip?.reason || (status === 'completed' ? 'no_answer' : reason);
+  }
+  const who = endedBy || defaultEndedBy(finalStatus);
+  finalReason = finalReason || defaultReason(finalStatus, who);
   const durationSeconds = answeredAt ? Math.max(0, Math.round((endedAt - answeredAt) / 1000)) : 0;
-  return callingRepository.updateCall(pool, callId, {
+
+  const updated = await callingRepository.updateCall(pool, callId, {
     status: finalStatus,
     endedAt,
     durationSeconds,
-    outcome: outcome || (finalStatus === 'no_answer' ? 'No Answer' : undefined),
+    outcome: outcome || (['no_answer', 'busy'].includes(finalStatus) ? 'No Answer' : undefined),
+    // Keep a reason set earlier (e.g. "Transferred to Priya").
+    endReason: call.end_reason ? undefined : reasonText(finalReason),
+    endedBy: who,
+    sipCode: Number(sipCode) > 0 ? Number(sipCode) : undefined,
   });
+  await callingRepository.addCallEvent(pool, callId, 'ended', {
+    status: finalStatus, reason: call.end_reason || reasonText(finalReason), endedBy: who, ...(Number(sipCode) > 0 ? { sipCode: Number(sipCode) } : {}),
+  });
+  return updated;
+}
+
+/** Everything that happened on one call, in order, for the call details screen. */
+async function getCallTimeline(pool, callId) {
+  const call = await callingRepository.findCallDetail(pool, callId);
+  if (!call) throw ApiError.notFound('Call not found.', 'CALL_NOT_FOUND');
+  const [events, transfers] = await Promise.all([
+    callingRepository.listCallEvents(pool, callId),
+    callingRepository.listCallTransfers(pool, callId),
+  ]);
+  const seconds = (from, to) => (from && to ? Math.max(0, Math.round((new Date(to) - new Date(from)) / 1000)) : null);
+  return {
+    call: {
+      ...call,
+      ring_seconds: seconds(call.started_at, call.answered_at || (call.duration_seconds ? null : call.ended_at)),
+      talk_seconds: call.duration_seconds ?? 0,
+      hold_seconds: call.hold_seconds ?? 0,
+    },
+    events,
+    transfers,
+  };
 }
 
 // ── Incoming & auto dialer calls ─────────────────────────────────────────────
@@ -803,20 +1298,30 @@ function firstNumber(body, keys) {
 }
 
 /** An incoming ring (SIP or PBX popup) or an auto dialer connect: logged straight away. */
-async function registerIncoming(tenantId, pool, userId, { source, phone }) {
+async function registerIncoming(tenantId, pool, userId, { source, phone, busy }) {
   const ctx = await sessionContext(tenantId, userId);
   const lead = phone ? await callingRepository.findLeadByPhone(pool, phone) : null;
   const connected = source === 'dialer';
-  return callingRepository.insertCall(pool, {
+  const call = await callingRepository.insertCall(pool, {
     userId,
     leadId: lead?.lead_id,
     phoneNumber: phone ? String(phone).replace(/[^\d+]/g, '') : null,
     direction: 'inbound',
     provider: 'tcn',
     lineId: ctx.line.line_id,
-    status: connected ? 'answered' : 'ringing',
+    // Rang while the agent was already on a call: the softphone turned it away.
+    status: busy ? 'missed' : connected ? 'answered' : 'ringing',
     answered: connected,
+    ended: Boolean(busy),
+    endReason: busy ? reasonText('agent_busy') : null,
+    endedBy: busy ? 'system' : null,
   });
+  if (busy) {
+    await callingRepository.addCallEvent(pool, call.call_id, 'ended', { status: 'missed', reason: reasonText('agent_busy'), endedBy: 'system' });
+  } else {
+    await callingRepository.addCallEvent(pool, call.call_id, connected ? 'answered' : 'ringing', { source });
+  }
+  return call;
 }
 
 /** Accept is always agentpbxapprovecall, even when the ring came by SIP. */
@@ -825,21 +1330,26 @@ async function acceptIncoming(tenantId, pool, userId, { sessionSid, callId }) {
   const approved = await withTcn(ctx, (cfg, token) => tcn.approveCall(cfg, token, { sessionSid }));
   const callSid = approved?.callSid ?? approved?.callId ?? approved?.p3CallSid ?? approved?.taskCallSid ?? null;
   const phone = firstNumber(approved, INBOUND_KEYS);
-  if (callId) {
+  if (await ownOpenCall(pool, userId, callId)) {
     await callingRepository.updateCall(pool, callId, { status: 'answered', answeredAt: new Date() });
+    await callingRepository.addCallEvent(pool, callId, 'answered');
     if (callSid || phone) await callingRepository.setCallParty(pool, callId, { providerCallSid: callSid && String(callSid), phoneNumber: phone });
   }
   return { accepted: true, callSid: callSid && String(callSid) };
 }
 
 /** Decline (agent) or missed (caller hung up / nobody answered in time). */
-async function declineIncoming(tenantId, pool, userId, { sessionSid, callId, missed }) {
+async function declineIncoming(tenantId, pool, userId, { sessionSid, callId, missed, reason }) {
   if (!missed) {
     const ctx = await sessionContext(tenantId, userId);
     await withTcn(ctx, (cfg, token) => tcn.rejectCall(cfg, token, { sessionSid }));
   }
-  if (callId) {
-    await callingRepository.updateCall(pool, callId, { status: missed ? 'missed' : 'rejected', endedAt: new Date(), durationSeconds: 0 });
+  if (await ownOpenCall(pool, userId, callId)) {
+    const status = missed ? 'missed' : 'rejected';
+    const why = reasonText(missed ? reason || 'not_picked' : 'agent_declined');
+    const endedBy = missed ? (reason === 'caller_hung_up' ? 'customer' : 'system') : 'agent';
+    await callingRepository.updateCall(pool, callId, { status, endedAt: new Date(), durationSeconds: 0, endReason: why, endedBy });
+    await callingRepository.addCallEvent(pool, callId, 'ended', { status, reason: why, endedBy });
   }
   return { declined: true };
 }
@@ -880,14 +1390,27 @@ async function lookupCaller(tenantId, pool, userId, { sessionSid, callId }) {
   }
 
   const lead = phone ? await callingRepository.findLeadByPhone(pool, phone) : null;
-  // Auto dialer calls are OUTBOUND on TCN's side; link them to the campaign.
-  const campaignId = lead && callType === 'OUTBOUND' ? await callingRepository.findRecentCampaignForLead(pool, lead.lead_id) : null;
-  if (callId && (phone || callSid)) {
+  // Auto dialer calls are OUTBOUND on TCN's side: mark the campaign number connected.
+  const ownCall = callId ? await callingRepository.findCall(pool, callId, userId) : null;
+  const campaignId = phone && callType === 'OUTBOUND'
+    ? await dialerService.recordCallResult(pool, {
+      phone, leadId: lead?.lead_id, callId: ownCall?.call_id, callStatus: 'answered', countAttempt: false,
+    }).catch(() => null)
+    : null;
+  const campaign = campaignId ? await dialerRepository.findCampaign(pool, campaignId).catch(() => null) : null;
+  if (ownCall && (phone || callSid)) {
     await callingRepository.setCallParty(pool, callId, {
       leadId: lead?.lead_id, phoneNumber: phone, providerCallSid: callSid && String(callSid), campaignId,
     });
   }
-  return { phone, name: lead?.name || null, leadId: lead?.lead_id || null, callSid: callSid && String(callSid), callType };
+  return {
+    phone,
+    name: lead?.name || null,
+    leadId: lead?.lead_id || null,
+    callSid: callSid && String(callSid),
+    callType,
+    campaign: campaign ? { campaignId: campaign.campaign_id, name: campaign.name } : null,
+  };
 }
 
 // ── TCN webhooks (server to server) ──────────────────────────────────────────
@@ -895,6 +1418,7 @@ async function lookupCaller(tenantId, pool, userId, { sessionSid, callId }) {
 /**
  * TCN sends the line's webhook secret in one of several places - including a
  * body field literally named "Authorization". Returns the matching line.
+ * If no secret was configured/sent, auto-matches by client_sid, caller_id, or default line.
  */
 async function verifyWebhook(req) {
   let field = req.body?.Authorization ?? req.body?.authorization;
@@ -902,29 +1426,34 @@ async function verifyWebhook(req) {
   const header = req.get('authorization') || '';
   const provided = (header.startsWith('Bearer ') ? header.slice(7) : null)
     ?? req.get('x-tcn-webhook-secret') ?? req.body?.secret ?? field;
-  if (!provided) return null;
 
-  const given = Buffer.from(String(provided));
-  const lines = await callingRepository.listLinesWithWebhookSecret();
-  return lines.find((line) => {
-    const plain = line.webhook_secret_encrypted ? secretBox.decrypt(line.webhook_secret_encrypted) : null;
-    if (!plain) return false;
-    const expected = Buffer.from(plain);
-    return given.length === expected.length && crypto.timingSafeEqual(given, expected);
-  }) || null;
+  // 1. If a secret is provided, verify against lines with configured secrets
+  if (provided) {
+    const given = Buffer.from(String(provided));
+    const lines = await callingRepository.listLinesWithWebhookSecret();
+    const matched = lines.find((line) => {
+      const plain = line.webhook_secret_encrypted ? secretBox.decrypt(line.webhook_secret_encrypted) : null;
+      if (!plain) return false;
+      const expected = Buffer.from(plain);
+      return given.length === expected.length && crypto.timingSafeEqual(given, expected);
+    });
+    if (matched) return matched;
+  }
+
+  // 2. If no secret provided or no secret matched, fallback to line by client_sid / caller_id
+  const body = req.body || {};
+  const clientSid = pick(body, ['client_sid', 'clientSid', 'ClientSid', 'clientId', 'client_id']);
+  const callerId = pick(body, ['caller_id', 'callerId', 'from', 'ani', 'callerAni', 'phone_number', 'phoneNumber']);
+  
+  const matchedLine = await callingRepository.findMatchingLine({ clientSid, callerId });
+  if (matchedLine) return matchedLine;
+
+  return null;
 }
 
-/** TCN result text or code -> call status. Unknown results count as missed. */
-function mapResult(raw, talkSeconds) {
-  const codes = { 2100: 'answered linkcall' };
-  const text = String(raw ?? '');
-  const result = (/^\d+$/.test(text) ? codes[text] || text : text).toLowerCase();
-  if (/no.?answer|missed|timeout|unanswered|abandon/.test(result)) return 'missed';
-  if (result.includes('reject')) return 'rejected';
-  if (result.includes('cancel')) return 'canceled';
-  if (/busy|invalid|fail/.test(result)) return 'failed';
-  if (result.includes('answer')) return talkSeconds > 0 ? 'completed' : 'answered';
-  return 'missed';
+/** TCN result text or code -> call status (kept for callers that only need the status). */
+function mapResult(raw, talkSeconds, options) {
+  return fromProviderResult(raw, talkSeconds, options).status;
 }
 
 const pick = (body, keys) => keys.map((k) => body?.[k]).find((v) => v !== undefined && v !== null && v !== '');
@@ -947,7 +1476,7 @@ async function handleCallResult(req) {
   const customer = inbound ? pick(body, ['caller_id', 'callerId']) : pick(body, ['phone_number', 'phoneNumber']);
   const talkSeconds = Number(pick(body, ['talk_duration', 'talkDuration', 'duration']) || 0);
   const rawResult = pick(body, ['result_string', 'result', 'Result']);
-  const status = mapResult(rawResult, talkSeconds);
+  const mapped = fromProviderResult(rawResult, talkSeconds, { inbound });
   const recordingUrl = pick(body, ['recording_url', 'recordingUrl']);
   const endedAt = pick(body, ['end_time_of_call', 'endTimeOfCall']);
   const agentSid = body.agent_info?.agentSid ?? body.agentInfo?.agentSid ?? pick(body, ['agentSid', 'agent_sid']);
@@ -965,21 +1494,54 @@ async function handleCallResult(req) {
     }
     call = await callingRepository.insertCall(pool, {
       userId, leadId: lead?.lead_id, phoneNumber: customer, direction: inbound ? 'inbound' : 'outbound',
-      provider: 'tcn', providerCallSid: callSid && String(callSid), lineId: line.line_id, status, ended: true,
+      provider: 'tcn', providerCallSid: callSid && String(callSid), lineId: line.line_id, status: mapped.status, ended: true,
     });
   }
+
+  // TCN's result is final, except it never downgrades a call the softphone saw
+  // answered, or turns a finished call back into "answered".
+  let status = mapped.status;
+  const appSawAnswer = Boolean(call.answered_at) && !['unknown'].includes(call.call_status);
+  if (appSawAnswer && ['missed', 'no_answer'].includes(status)) status = call.call_status;
+  if (status === 'answered' && TERMINAL_STATUSES.has(call.call_status)) status = call.call_status;
+  if (status === 'answered' && talkSeconds > 0) status = 'completed';
+  const changed = status !== call.call_status;
+  const reason = changed && mapped.reason ? reasonText(mapped.reason) : null;
 
   const updated = await callingRepository.applyCallResult(pool, call.call_id, {
     status,
     providerStatus: rawResult ? String(rawResult).slice(0, 80) : null,
     endedAt: endedAt ? new Date(endedAt) : null,
-    durationSeconds: Number.isFinite(talkSeconds) ? Math.round(talkSeconds) : null,
+    durationSeconds: Number.isFinite(talkSeconds) && talkSeconds > 0 ? Math.round(talkSeconds) : null,
     recordingUrl,
     leadId: lead?.lead_id,
     lineId: line.line_id,
-    outcome: status === 'missed' ? 'No Answer' : null,
+    outcome: ['missed', 'no_answer', 'busy'].includes(status) ? 'No Answer' : null,
+    endReason: reason || (call.call_status === 'unknown'
+      ? reasonText(mapped.reason || (status === 'completed' ? 'call_completed' : defaultReason(status, null)))
+      : null),
+    endedBy: defaultEndedBy(status),
   });
+  await callingRepository.addCallEvent(pool, call.call_id, 'provider_result', {
+    result: rawResult ? String(rawResult).slice(0, 80) : null,
+    status,
+    ...(talkSeconds > 0 ? { talkSeconds: Math.round(talkSeconds) } : {}),
+  }, 'tcn');
   if (recordingUrl) await callingRepository.queueRecording(tenantId, call.call_id, recordingUrl);
+
+  // Auto dialer: the campaign number gets this attempt's result (click-to-call is "manual").
+  if (!inbound && !/manual/.test(callType)) {
+    const campaignId = await dialerService.recordCallResult(pool, {
+      phone: customer,
+      leadId: lead?.lead_id || call.lead_id,
+      callId: call.call_id,
+      callStatus: status,
+      reason: mapped.reason ? reasonText(mapped.reason) : null,
+      result: rawResult ? String(rawResult) : null,
+      taskSid: pick(body, ['campaign_sid', 'campaignSid', 'task_sid', 'taskSid']),
+    }).catch((err) => { console.error('[calling] Could not save the auto dialer result', { error: err.message }); return null; });
+    if (campaignId) await callingRepository.setCallParty(pool, call.call_id, { campaignId });
+  }
   return { ok: true, callId: updated.call_id, status };
 }
 
@@ -1053,6 +1615,27 @@ function audioExtension(buffer, contentType) {
   return looksWav ? 'wav' : null;
 }
 
+/**
+ * Closes calls the softphone stopped reporting on (browser closed, crash) as
+ * "not confirmed". Called by calling.worker.js; TCN's result can still fix them.
+ */
+async function closeStaleCalls() {
+  let closed = 0;
+  for (const tenantId of await callingRepository.listCallingTenantIds()) {
+    try {
+      const pool = await companyPool(tenantId);
+      const rows = await callingRepository.closeStaleCalls(pool, { minutes: STALE_CALL_MINUTES, endReason: reasonText('app_closed') });
+      for (const row of rows) {
+        await callingRepository.addCallEvent(pool, row.call_id, 'closed_by_system', { reason: reasonText('app_closed') }, 'system');
+      }
+      closed += rows.length;
+    } catch (err) {
+      console.error('[calling] Could not close stale calls', { tenantId, error: err.message });
+    }
+  }
+  return { closed };
+}
+
 /** Downloads due recordings and keeps our own copy. Called by calling.worker.js. */
 async function processRecordingJobs() {
   const jobs = await callingRepository.claimRecordingJobs(5);
@@ -1065,7 +1648,9 @@ async function processRecordingJobs() {
       const relative = `call-recordings/${job.tenant_id}/${job.call_id}.${ext}`;
       await fs.mkdir(path.join(RECORDINGS_DIR, job.tenant_id), { recursive: true });
       await fs.writeFile(path.join(RECORDINGS_DIR, job.tenant_id, `${job.call_id}.${ext}`), buffer);
-      await callingRepository.setCallRecording(await companyPool(job.tenant_id), job.call_id, relative);
+      const pool = await companyPool(job.tenant_id);
+      await callingRepository.setCallRecording(pool, job.call_id, relative);
+      await callingRepository.addCallEvent(pool, job.call_id, 'recording_saved', {}, 'system');
       await callingRepository.finishRecordingJob(job.job_id, { done: true });
     } catch (err) {
       const retry = job.attempts < job.max_attempts;
@@ -1083,12 +1668,32 @@ async function processRecordingJobs() {
 async function getRecordingFile(pool, callId) {
   const call = await callingRepository.findCallById(pool, callId);
   if (!call) throw ApiError.notFound('Call not found.', 'CALL_NOT_FOUND');
-  if (!call.recording_object_key || !call.recording_object_key.startsWith('call-recordings/')) {
-    throw ApiError.notFound(call.recording_url ? 'The recording is still being saved. Please try again shortly.' : 'This call has no recording.', 'CALL_RECORDING_NOT_READY');
+
+  if (call.recording_object_key && call.recording_object_key.startsWith('call-recordings/')) {
+    const filePath = path.join(RECORDINGS_DIR, call.recording_object_key.slice('call-recordings/'.length));
+    if (path.resolve(filePath).startsWith(path.resolve(RECORDINGS_DIR)) && fsSync.existsSync(filePath)) {
+      return { filePath, contentType: filePath.endsWith('.wav') ? 'audio/wav' : 'audio/mpeg' };
+    }
   }
-  const filePath = path.join(RECORDINGS_DIR, call.recording_object_key.slice('call-recordings/'.length));
-  if (!path.resolve(filePath).startsWith(path.resolve(RECORDINGS_DIR))) throw ApiError.notFound('Recording not found.', 'CALL_RECORDING_NOT_FOUND');
-  return { filePath, contentType: filePath.endsWith('.wav') ? 'audio/wav' : 'audio/mpeg' };
+
+  // If we have a recording_url, fetch on-demand so playback never fails
+  if (call.recording_url) {
+    try {
+      const { buffer, contentType } = await tcn.downloadRecording(call.recording_url);
+      const ext = audioExtension(buffer, contentType) || 'mp3';
+      const tenantId = call.tenant_id || '0742cfb6-55cd-4d25-acdf-8fe65cd5129a';
+      const relative = `call-recordings/${tenantId}/${call.call_id}.${ext}`;
+      await fs.mkdir(path.join(RECORDINGS_DIR, tenantId), { recursive: true });
+      const destPath = path.join(RECORDINGS_DIR, tenantId, `${call.call_id}.${ext}`);
+      await fs.writeFile(destPath, buffer);
+      await callingRepository.setCallRecording(pool, call.call_id, relative);
+      return { filePath: destPath, contentType: ext === 'wav' ? 'audio/wav' : 'audio/mpeg' };
+    } catch (err) {
+      console.warn(`[calling] On-demand recording download failed: ${err.message}`);
+    }
+  }
+
+  throw ApiError.notFound(call.recording_url ? 'The recording is still being saved. Please try again shortly.' : 'This call has no recording.', 'CALL_RECORDING_NOT_READY');
 }
 
 // ── Warm transfer & conference ───────────────────────────────────────────────
@@ -1096,9 +1701,16 @@ async function getRecordingFile(pool, callId) {
 /** Colleagues who have connected a phone line (TCN has no "list agents" API). */
 async function listTransferTargets(tenantId, pool, userId) {
   const connections = (await callingRepository.listAgentConnections(tenantId)).filter((c) => c.user_id !== userId && !c.last_error);
+  const sessions = await callingRepository.listActiveAgentSessions(tenantId).catch(() => []);
+  const onlineUserIds = new Set(sessions.map((s) => s.user_id));
   const unique = [...new Map(connections.map((c) => [c.user_id, c])).values()];
   const names = await callingRepository.findUserNames(pool, unique.map((c) => c.user_id));
-  return unique.map((c) => ({ userId: c.user_id, name: names.get(c.user_id)?.user_name || 'Team member' }));
+  return unique.map((c) => ({
+    userId: c.user_id,
+    name: names.get(c.user_id)?.user_name || 'Team member',
+    online: onlineUserIds.has(c.user_id),
+    hasLine: Boolean(c.agent_sid && c.refresh_token_encrypted),
+  }));
 }
 
 /** Live session id from TCN (in-call actions must use it). */
@@ -1131,24 +1743,61 @@ async function startCallTransfer(tenantId, pool, userId, { type, targetUserId, p
     const names = await callingRepository.findUserNames(pool, [targetUserId]);
     label = names.get(targetUserId)?.user_name || 'Colleague';
     detail = String(target.agent_sid);
+
+    const targetSession = await callingRepository.findAgentSession(tenantId, targetUserId);
+    if (!targetSession?.voice_session_sid) {
+      throw ApiError.badRequest(
+        `${label} is currently offline. Your colleague must be logged into their softphone to receive a transfer. Switch to "Phone Number" to call their mobile instead.`,
+        'CALLING_TARGET_OFFLINE'
+      );
+    }
+
     body = { sessionSid: sid, destinationAgentId: String(target.agent_sid) };
   } else {
     const destination = toE164(phone, ctx.config.default_country_code);
-    const callerId = toE164(ctx.line.caller_id, ctx.config.default_country_code);
+    // TCN requires local registered Caller ID (10 digits) without +91 prefix
+    const localCallerId = toLocalNumber(ctx.line.caller_id) || String(ctx.line.caller_id || '').replace(/^\+91/, '').replace(/\D/g, '');
     if (!destination) throw ApiError.badRequest('Please enter a valid phone number.', 'CALLING_INVALID_NUMBER');
     label = destination;
     detail = destination;
-    body = { sessionSid: sid, callerId, destination };
+    body = {
+      sessionSid: sid,
+      session_sid: sid,
+      callerId: localCallerId,
+      caller_id: localCallerId,
+      destination,
+      callerHold: true,
+      caller_hold: true,
+      reserved_carriers: [],
+      reservedCarriers: [],
+    };
+  }
+
+  // 1. Explicitly place the active caller on hold in TCN PBX switch so audio is cut and hold music plays:
+  await withTcn(ctx, (cfg, token) => tcn.holdCall(cfg, token, { sessionSid: sid, holdType: 'SIMPLE' })).catch(() => {});
+  if (callId) {
+    await callingRepository.markHoldStarted(pool, callId).catch(() => {});
+    await callingRepository.addCallEvent(pool, callId, 'on_hold').catch(() => {});
   }
 
   const record = { callId, userId, targetType: type, targetLabel: label, targetDetail: detail, sessionSid: sid };
   try {
     await withTcn(ctx, (cfg, token) => tcn.startTransfer(cfg, token, type, body));
   } catch (err) {
+    // If transfer start fails, unhold caller so they are not left stuck on hold
+    await withTcn(ctx, (cfg, token) => tcn.resumeCall(cfg, token, { sessionSid: sid })).catch(() => {});
     await callingRepository.insertTransfer(pool, { ...record, status: 'failed', error: String(err.message).slice(0, 250) });
     throw err;
   }
-  return toTransferView(await callingRepository.insertTransfer(pool, record));
+  const inserted = await callingRepository.insertTransfer(pool, record);
+  if (callId) {
+    await callingRepository.addCallEvent(pool, callId, 'transfer_started', {
+      type,
+      targetLabel: label,
+      targetDetail: detail,
+    });
+  }
+  return toTransferView(inserted);
 }
 
 async function getOpenTransfer(pool, userId) {
@@ -1162,42 +1811,206 @@ async function requireOpenTransfer(pool, userId) {
 }
 
 /** Members currently on the transfer (the held caller, the colleague / number). */
-async function listTransferMembers(tenantId, userId, { sessionSid }) {
+async function listTransferMembers(tenantId, poolOrUserId, userIdOrOptions, maybeOptions) {
+  const hasPool = poolOrUserId && typeof poolOrUserId.query === 'function';
+  const pool = hasPool ? poolOrUserId : null;
+  const userId = hasPool ? userIdOrOptions : poolOrUserId;
+  const options = (hasPool ? maybeOptions : userIdOrOptions) || {};
+  const sessionSid = options.sessionSid;
+
   const ctx = await sessionContext(tenantId, userId);
   const raw = await withTcn(ctx, (cfg, token) => tcn.getAgentStatus(cfg, token, { sessionSid, keepAlive: false }));
-  return (raw?.transferMembers || []).map((m) => ({
-    id: m.identifier,
-    label: m.displayLabel || m.phoneNumber || 'Participant',
-    phone: m.phoneNumber || null,
-    isAgent: /AGENT/i.test(String(m.memberType || '')),
-    muted: Boolean(m.isMuted),
-  }));
+
+  let openTransfer = null;
+  let callDetail = null;
+  if (pool) {
+    try {
+      openTransfer = await callingRepository.findOpenTransfer(pool, userId);
+      if (openTransfer?.call_id) {
+        callDetail = await callingRepository.findCallDetail(pool, openTransfer.call_id);
+      }
+    } catch (_) {}
+  }
+
+  const rawMembers = raw?.transferMembers || [];
+
+  // Identify the Host Agent index:
+  let agentIndex = rawMembers.findIndex((m) => {
+    const rawType = String(m.memberType || '').toUpperCase();
+    const rawLabel = String(m.displayLabel || '');
+    const isTargetAgent = openTransfer?.target_type === 'agent' && (
+      (openTransfer.target_detail && rawLabel.includes(String(openTransfer.target_detail))) ||
+      (openTransfer.target_label && rawLabel.toLowerCase().includes(openTransfer.target_label.toLowerCase()))
+    );
+    return !isTargetAgent && (rawType === 'AGENT' || /AGENT/i.test(rawLabel));
+  });
+
+  // If there are 3 members and no agent was matched by type, slot 3 (index 2) is the agent:
+  if (agentIndex === -1 && rawMembers.length >= 3) {
+    agentIndex = 2;
+  }
+
+  // Non-agent candidate indices for Customer and Target:
+  const candidateIndices = rawMembers.map((_, i) => i).filter((i) => i !== agentIndex);
+
+  let customerIndex = -1;
+  const custSid = callDetail?.provider_call_sid ? String(callDetail.provider_call_sid) : null;
+  const custPhone = callDetail?.phone_number ? String(callDetail.phone_number) : null;
+  const targetLabel = openTransfer?.target_label ? String(openTransfer.target_label) : null;
+
+  // 1. Try matching customer call SID in displayLabel:
+  if (custSid) {
+    customerIndex = candidateIndices.find((i) => String(rawMembers[i].displayLabel || '').includes(custSid));
+  }
+
+  // 2. Try matching customer phone:
+  if ((customerIndex === -1 || customerIndex === undefined) && custPhone) {
+    customerIndex = candidateIndices.find((i) => {
+      const m = rawMembers[i];
+      return (m.phoneNumber && String(m.phoneNumber).includes(custPhone)) ||
+             String(m.displayLabel || '').includes(custPhone);
+    });
+  }
+
+  // 3. Try matching target label / phone (if target matches, the OTHER candidate is customer):
+  if ((customerIndex === -1 || customerIndex === undefined) && targetLabel) {
+    const targetIdx = candidateIndices.find((i) => {
+      const m = rawMembers[i];
+      return (m.phoneNumber && String(m.phoneNumber).includes(targetLabel)) ||
+             String(m.displayLabel || '').includes(targetLabel);
+    });
+    if (targetIdx !== -1 && targetIdx !== undefined) {
+      customerIndex = candidateIndices.find((i) => i !== targetIdx);
+    }
+  }
+
+  // 4. Fallback: first candidate is customer:
+  if (customerIndex === -1 || customerIndex === undefined) {
+    customerIndex = candidateIndices.length > 0 ? candidateIndices[0] : 0;
+  }
+
+  return rawMembers.map((m, index) => {
+    const isMuted = Boolean(m.isMuted);
+    let role = 'participant';
+    let isAgent = false;
+    let label = '';
+    let phone = m.phoneNumber || null;
+
+    if (index === agentIndex) {
+      role = 'agent';
+      isAgent = true;
+      label = 'You (Agent)';
+    } else if (index === customerIndex) {
+      role = 'caller';
+      const name = callDetail?.lead_name || 'Customer';
+      phone = callDetail?.phone_number || m.phoneNumber || null;
+      label = phone ? `${name} (${phone})` : name;
+    } else {
+      role = 'target';
+      if (openTransfer?.target_type === 'agent') {
+        label = openTransfer?.target_label || 'Colleague';
+      } else {
+        phone = openTransfer?.target_label || m.phoneNumber || null;
+        label = openTransfer?.target_label || 'Consulted Number';
+      }
+    }
+
+    return {
+      id: m.identifier,
+      label,
+      rawLabel: m.displayLabel,
+      phone,
+      isAgent,
+      muted: isMuted,
+      role,
+    };
+  });
 }
 
 async function completeTransfer(tenantId, pool, userId) {
   const open = await requireOpenTransfer(pool, userId);
   const ctx = await sessionContext(tenantId, userId);
-  const body = { sessionSid: open.session_sid };
+  const body = { sessionSid: open.session_sid, session_sid: open.session_sid };
   if (open.target_type === 'number') {
-    body.memberIdentifiers = (await listTransferMembers(tenantId, userId, { sessionSid: open.session_sid })).map((m) => m.id);
+    const members = await listTransferMembers(tenantId, pool, userId, { sessionSid: open.session_sid });
+    body.memberIdentifiers = members.map((m) => m.id);
+    body.member_identifiers = body.memberIdentifiers;
   }
   await withTcn(ctx, (cfg, token) => tcn.approveTransfer(cfg, token, open.target_type, body));
   await callingRepository.closeTransfer(pool, open.transfer_id, { status: 'completed' });
-  if (open.call_id) await callingRepository.updateCall(pool, open.call_id, { endReason: `Transferred to ${open.target_label}` });
+  if (open.call_id) {
+    await callingRepository.updateCall(pool, open.call_id, { endReason: `Transferred to ${open.target_label}` });
+    await callingRepository.addCallEvent(pool, open.call_id, 'transfer_completed', {
+      type: open.target_type,
+      targetLabel: open.target_label,
+    });
+  }
   return { completed: true };
 }
 
 async function cancelCallTransfer(tenantId, pool, userId) {
   const open = await requireOpenTransfer(pool, userId);
   const ctx = await sessionContext(tenantId, userId);
-  await withTcn(ctx, (cfg, token) => tcn.cancelTransfer(cfg, token, open.target_type, { sessionSid: open.session_sid }));
+  let callDetail = null;
+  if (open.call_id) {
+    try { callDetail = await callingRepository.findCallDetail(pool, open.call_id); } catch (_) {}
+  }
+
+  try {
+    await withTcn(ctx, (cfg, token) => tcn.cancelTransfer(cfg, token, open.target_type, {
+      sessionSid: open.session_sid,
+      session_sid: open.session_sid,
+    }));
+  } catch (err) {
+    // When TCN is in PEERED or CONFERENCED state, cancelTransfer endpoint is rejected because the target answered.
+    // In PEERED state, we disconnect the transfer consultation leg and take the original caller off hold.
+    if (/PEERED|CONFERENCE|does not handle event/i.test(err?.message || '')) {
+      try {
+        const raw = await withTcn(ctx, (cfg, token) => tcn.getAgentStatus(cfg, token, { sessionSid: open.session_sid, keepAlive: false })).catch(() => null);
+        const members = raw?.transferMembers || [];
+        const customerSid = callDetail?.provider_call_sid;
+        const targetMember = members.find((m, idx) => {
+          if (customerSid && String(m.displayLabel || '').includes(String(customerSid))) return false;
+          return idx > 0 || members.length === 1;
+        }) || members[1];
+
+        const match = (targetMember?.displayLabel || '').match(/\d+/);
+        if (match) {
+          await withTcn(ctx, (cfg, token) => tcn.disconnectCall(cfg, token, { sessionSid: open.session_sid, callSid: match[0] })).catch(() => {});
+        }
+      } catch (_) {}
+    } else {
+      // Even if TCN cancelTransfer threw an unexpected error, proceed to unhold caller
+      console.warn('[Calling] cancelTransfer non-peered error:', err.message);
+    }
+  }
+
+  // Always resume the held caller so the agent and customer can speak again:
+  await withTcn(ctx, (cfg, token) => tcn.resumeCall(cfg, token, { sessionSid: open.session_sid })).catch(() => {});
+
   await callingRepository.closeTransfer(pool, open.transfer_id, { status: 'cancelled' });
+  if (open.call_id) {
+    await callingRepository.addCallEvent(pool, open.call_id, 'transfer_cancelled', {
+      type: open.target_type,
+      targetLabel: open.target_label,
+    });
+  }
   return { cancelled: true };
 }
 
 async function setTransferMemberMuted(tenantId, userId, { sessionSid, memberId, mute }) {
   const ctx = await sessionContext(tenantId, userId);
-  await withTcn(ctx, (cfg, token) => tcn.setTransferMemberMuted(cfg, token, { sessionSid, memberIdentifier: memberId, mute }));
+  try {
+    await withTcn(ctx, (cfg, token) => tcn.setTransferMemberMuted(cfg, token, { sessionSid, memberIdentifier: memberId, mute }));
+  } catch (err) {
+    if (/PEERED|does not handle event/i.test(err?.message || '')) {
+      return { muted: mute, warning: 'Member state cannot be changed during private consultation.' };
+    }
+    if (/unable to unhold caller/i.test(err?.message || '')) {
+      return { muted: false, warning: 'Participant is already active in the conference.' };
+    }
+    throw toApiError(err);
+  }
   return { muted: mute };
 }
 
@@ -1205,16 +2018,30 @@ async function setTransferMemberMuted(tenantId, userId, { sessionSid, memberId, 
 async function startConference(tenantId, pool, userId) {
   const open = await requireOpenTransfer(pool, userId);
   const ctx = await sessionContext(tenantId, userId);
-  const members = await listTransferMembers(tenantId, userId, { sessionSid: open.session_sid });
+  const members = await listTransferMembers(tenantId, pool, userId, { sessionSid: open.session_sid });
   const held = members.filter((m) => m.muted && !m.isAgent);
   if (held.length) {
     for (const member of held) {
-      await withTcn(ctx, (cfg, token) => tcn.setTransferMemberMuted(cfg, token, { sessionSid: open.session_sid, memberIdentifier: member.id, mute: false }));
+      await withTcn(ctx, (cfg, token) => tcn.setTransferMemberMuted(cfg, token, { sessionSid: open.session_sid, memberIdentifier: member.id, mute: false })).catch(async (err) => {
+        if (/PEERED|does not handle event|unable to unhold caller/i.test(err?.message || '')) {
+          await withTcn(ctx, (cfg, token) => tcn.resumeCall(cfg, token, { sessionSid: open.session_sid })).catch(() => {});
+        } else {
+          throw err;
+        }
+      });
     }
+    // Also explicitly resume call on PBX switch to ensure audio bridge unholds all parties:
+    await withTcn(ctx, (cfg, token) => tcn.resumeCall(cfg, token, { sessionSid: open.session_sid })).catch(() => {});
   } else {
     await withTcn(ctx, (cfg, token) => tcn.resumeCall(cfg, token, { sessionSid: open.session_sid }));
   }
   await callingRepository.closeTransfer(pool, open.transfer_id, { conferenced: true });
+  if (open.call_id) {
+    await callingRepository.addCallEvent(pool, open.call_id, 'conference_started', {
+      type: open.target_type,
+      targetLabel: open.target_label,
+    });
+  }
   return { conferenced: true };
 }
 
@@ -1242,56 +2069,59 @@ async function saveDialerSettings(tenantId, input) {
 }
 
 /** Creates a TCN auto dialer campaign with the chosen leads; TCN calls them and connects answered calls. */
-async function pushToDialer(tenantId, pool, userId, { leadIds, name }) {
-  const config = await callingRepository.findConfig(tenantId);
-  if (!config || config.status !== 'active') throw ApiError.conflict('Calling is not on.', 'CALLING_NOT_AVAILABLE');
-  const dialer = await callingRepository.findDialerSettings(tenantId);
-  if (!dialer?.lead_drip_token_encrypted || !dialer.import_template_number || !dialer.schedule_template_number) {
-    throw ApiError.conflict('The auto dialer has not been set up for your company yet. Please contact your service provider.', 'CALLING_DIALER_NOT_SET_UP');
-  }
+// ── Call Logs Analytics & Grid ──────────────────────────────────────────────
 
-  const leads = await callingRepository.findLeadsByIds(pool, leadIds);
-  const valid = leads
-    .map((lead) => ({ ...lead, phone: toLocalNumber(lead.phone, config.default_country_code) }))
-    .filter((lead) => lead.phone);
-  if (!valid.length) throw ApiError.badRequest('None of the chosen leads has a valid phone number.', 'CALLING_DIALER_NO_NUMBERS');
+async function getCallLogs(tenantId, pool, query = {}) {
+  const [listResult, kpi] = await Promise.all([
+    callingRepository.listCallLogs(pool, tenantId, query, { page: query.page, limit: query.limit }),
+    callingRepository.getCallLogsKpi(pool, tenantId, query),
+  ]);
 
-  const columns = String(dialer.lead_drip_columns || 'Phone Number,Customer Name,Lead Code').split(',').map((c) => c.trim()).filter(Boolean);
-  const valueFor = (column, lead) => {
-    const c = column.toLowerCase();
-    if (/phone|mobile|number/.test(c)) return lead.phone;
-    if (/name/.test(c)) return lead.name;
-    if (/code|id|ref/.test(c)) return lead.lead_id;
-    return '';
-  };
-  const token = decrypt(dialer.lead_drip_token_encrypted);
-  const description = (name || `CRM campaign ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`).slice(0, 120);
-  const common = { description, country: dialer.lead_drip_country || '', importTemplate: dialer.import_template_number, columns };
-  const dialerConfig = { backoffice_url: dialer.backoffice_url };
-
-  let taskSid;
-  let added;
-  try {
-    taskSid = await tcn.createDialerCampaign(dialerConfig, token, { ...common, scheduleTemplate: dialer.schedule_template_number });
-    if (!taskSid) throw new tcn.TcnError('TCN did not return a campaign number.', { code: 'TCN_DIALER_FAILED' });
-    added = await tcn.addDialerLeads(dialerConfig, token, { ...common, taskSid, rows: valid.map((lead) => columns.map((col) => valueFor(col, lead))) });
-  } catch (err) {
-    if (err instanceof tcn.TcnError && err.code === 'TCN_DIALER_AUTH') {
-      throw ApiError.conflict('The auto dialer login was not accepted. Please contact your service provider.', 'CALLING_DIALER_AUTH');
-    }
-    throw toApiError(err);
-  }
-
-  const campaign = await callingRepository.insertCampaign(pool, { taskSid, name: description, createdBy: userId, leads: valid });
   return {
-    campaignId: campaign.campaign_id,
-    sent: Number(added) || valid.length,
-    skipped: leadIds.length - valid.length,
+    calls: listResult.calls,
+    kpi,
+    pagination: listResult.pagination,
+  };
+}
+
+async function getCallLogsFilterOptions(tenantId, pool) {
+  return callingRepository.getCallLogsFilterOptions(pool, tenantId);
+}
+
+async function bulkDownloadRecordings(tenantId, pool, body = {}) {
+  const filters = { ...body, limit: 1000 };
+  const result = await callingRepository.listCallLogs(pool, tenantId, filters, { page: 1, limit: 1000 });
+  const recordings = result.calls
+    .filter((c) => c.has_recording)
+    .map((c) => ({
+      id: c.id,
+      startedAt: c.started_at,
+      leadName: c.lead_name,
+      leadCode: c.lead_code,
+      telecaller: c.telecaller,
+      recordingUrl: c.recording_url,
+      recordingObjectKey: c.recording_object_key,
+      downloadUrl: `/api/tenant/integrations/calling/calls/${c.id}/recording`,
+    }));
+
+  return {
+    count: recordings.length,
+    recordings,
   };
 }
 
 module.exports = {
   // Super Admin setup
+  addAccount,
+  updateAccount,
+  deleteAccount,
+  setDefaultAccount,
+  getAccountSecrets,
+  setDefaultLine,
+  listTenantUsersWithSoftphone,
+  getUserSoftphoneAccounts,
+  saveUserSoftphoneAccounts,
+  startConnectForUser,
   saveDialerSettings,
   // incoming / auto dialer calls
   registerIncoming,
@@ -1304,6 +2134,7 @@ module.exports = {
   setMyExtension,
   // recordings
   processRecordingJobs,
+  closeStaleCalls,
   getRecordingFile,
   // transfer & conference
   listTransferTargets,
@@ -1316,7 +2147,9 @@ module.exports = {
   startConference,
   forgetTransfer,
   // auto dialer
-  pushToDialer,
+  getCallLogs,
+  getCallLogsFilterOptions,
+  bulkDownloadRecordings,
   listTenants,
   getTenantSetup,
   saveConfig,
@@ -1344,6 +2177,7 @@ module.exports = {
   resume,
   keypad,
   hangUp,
+  getCallTimeline,
   updateCallResult,
   // exposed for unit tests
   _internals: { toLocalNumber, toE164, toApiError, redirectUri, mapResult, customerFromRows, audioExtension, isPublicUrl },

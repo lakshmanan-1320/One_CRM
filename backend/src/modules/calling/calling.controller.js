@@ -19,10 +19,31 @@ const saveConfig = handle(async (req, res) =>
   ok(res, await callingService.saveConfig(req.params.tenantId, req.body, req.auth.platformUserId)));
 const setPaused = handle(async (req, res) => ok(res, await callingService.setPaused(req.params.tenantId, req.body.paused)));
 const removeConfig = handle(async (req, res) => ok(res, await callingService.removeConfig(req.params.tenantId)));
+const addAccount = handle(async (req, res) => created(res, await callingService.addAccount(req.params.tenantId, req.body)));
+const updateAccount = handle(async (req, res) =>
+  ok(res, await callingService.updateAccount(req.params.tenantId, req.params.accountId, req.body)));
+const deleteAccount = handle(async (req, res) => ok(res, await callingService.deleteAccount(req.params.tenantId, req.params.accountId)));
+const setDefaultAccount = handle(async (req, res) =>
+  ok(res, await callingService.setDefaultAccount(req.params.tenantId, req.params.accountId)));
+const revealAccountSecrets = handle(async (req, res) =>
+  ok(res, await callingService.getAccountSecrets(req.params.tenantId, req.params.accountId)));
+
 const addLine = handle(async (req, res) => created(res, await callingService.addLine(req.params.tenantId, req.body)));
 const updateLine = handle(async (req, res) =>
   ok(res, await callingService.updateLine(req.params.tenantId, req.params.lineId, req.body)));
 const removeLine = handle(async (req, res) => ok(res, await callingService.removeLine(req.params.tenantId, req.params.lineId)));
+const setDefaultLine = handle(async (req, res) =>
+  ok(res, await callingService.setDefaultLine(req.params.tenantId, req.params.lineId)));
+
+// Super Admin: Tenant Users & Softphone Accounts
+const listTenantUsers = handle(async (req, res) =>
+  ok(res, await callingService.listTenantUsersWithSoftphone(req.params.tenantId)));
+const getUserSoftphone = handle(async (req, res) =>
+  ok(res, await callingService.getUserSoftphoneAccounts(req.params.tenantId, req.params.userId)));
+const saveUserSoftphone = handle(async (req, res) =>
+  ok(res, await callingService.saveUserSoftphoneAccounts(req.params.tenantId, req.params.userId, req.body)));
+const connectUserLine = handle(async (req, res) =>
+  ok(res, await callingService.startConnectForUser(req.params.tenantId, req.params.userId, req.params.lineId, req.get('origin'))));
 
 // ── Workspace ────────────────────────────────────────────────────────────────
 
@@ -39,15 +60,17 @@ const disconnect = handle(async (req, res) =>
 
 const goOnline = handle(async (req, res) => ok(res, await callingService.goOnline(tenantId(req), userId(req), req.body.lineId)));
 const goOffline = handle(async (req, res) => ok(res, await callingService.goOffline(tenantId(req), userId(req))));
-const getAgentStatus = handle(async (req, res) => ok(res, await callingService.getAgentStatus(tenantId(req), userId(req), req.body)));
+const getAgentStatus = handle(async (req, res) => ok(res, await callingService.getAgentStatus(tenantId(req), userId(req), req.body, req.tenantPool)));
 const setReady = handle(async (req, res) => ok(res, await callingService.setReady(tenantId(req), userId(req), req.body)));
 const setAvailability = handle(async (req, res) => ok(res, await callingService.setAvailability(tenantId(req), userId(req), req.body)));
 
 const dial = handle(async (req, res) => created(res, await callingService.dial(tenantId(req), req.tenantPool, userId(req), req.body)));
-const hold = handle(async (req, res) => ok(res, await callingService.hold(tenantId(req), userId(req), req.body)));
-const resume = handle(async (req, res) => ok(res, await callingService.resume(tenantId(req), userId(req), req.body)));
+const hold = handle(async (req, res) => ok(res, await callingService.hold(tenantId(req), req.tenantPool, userId(req), req.body)));
+const resume = handle(async (req, res) => ok(res, await callingService.resume(tenantId(req), req.tenantPool, userId(req), req.body)));
 const keypad = handle(async (req, res) => ok(res, await callingService.keypad(tenantId(req), userId(req), req.body)));
 const hangUp = handle(async (req, res) => ok(res, await callingService.hangUp(tenantId(req), userId(req), req.body)));
+const getCallTimeline = handle(async (req, res) =>
+  ok(res, await callingService.getCallTimeline(req.tenantPool, req.params.callId)));
 const updateCallResult = handle(async (req, res) =>
   ok(res, await callingService.updateCallResult(req.tenantPool, userId(req), req.params.callId, req.body)));
 
@@ -81,7 +104,7 @@ const startTransfer = handle(async (req, res) =>
   created(res, await callingService.startCallTransfer(tenantId(req), req.tenantPool, userId(req), req.body)));
 const getOpenTransfer = handle(async (req, res) => ok(res, await callingService.getOpenTransfer(req.tenantPool, userId(req))));
 const listTransferMembers = handle(async (req, res) =>
-  ok(res, await callingService.listTransferMembers(tenantId(req), userId(req), req.body)));
+  ok(res, await callingService.listTransferMembers(tenantId(req), req.tenantPool, userId(req), req.body)));
 const completeTransfer = handle(async (req, res) =>
   ok(res, await callingService.completeTransfer(tenantId(req), req.tenantPool, userId(req))));
 const cancelTransfer = handle(async (req, res) =>
@@ -93,12 +116,62 @@ const startConference = handle(async (req, res) =>
 const forgetTransfer = handle(async (req, res) => ok(res, await callingService.forgetTransfer(req.tenantPool, userId(req))));
 
 // Auto dialer
-const pushToDialer = handle(async (req, res) =>
-  created(res, await callingService.pushToDialer(tenantId(req), req.tenantPool, userId(req), req.body)));
+
+// Call Logs
+const getCallLogs = handle(async (req, res) =>
+  ok(res, await callingService.getCallLogs(tenantId(req), req.tenantPool, req.query)));
+
+const getCallLogsFilterOptions = handle(async (req, res) =>
+  ok(res, await callingService.getCallLogsFilterOptions(tenantId(req), req.tenantPool)));
+
+const bulkDownloadRecordings = handle(async (req, res) =>
+  ok(res, await callingService.bulkDownloadRecordings(tenantId(req), req.tenantPool, req.body)));
 
 // ── Public: TCN sign-in callback & webhooks ──────────────────────────────────
 
-const connectCallback = handle(async (req, res) => res.redirect(await callingService.finishConnect(req.query)));
+const connectCallback = handle(async (req, res) => {
+  const targetUrl = await callingService.finishConnect(req.query);
+  const isSuccess = !req.query.error && typeof targetUrl === 'string' && targetUrl.includes('calling=connected');
+  const message = isSuccess
+    ? 'TCN phone line connected successfully!'
+    : (req.query.error_description || req.query.error || 'Connection could not be completed.');
+
+  res.send(`
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="utf-8" />
+        <title>${isSuccess ? 'TCN Connected' : 'Connection Error'}</title>
+        <style>
+          body { font-family: system-ui, -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #f8fafc; color: #0f172a; }
+          .card { background: #fff; padding: 32px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); text-align: center; max-width: 400px; width: 90%; }
+          .icon { width: 50px; height: 50px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 24px; margin: 0 auto 14px; }
+          .icon.ok { background: #dcfce7; color: #16a34a; }
+          .icon.err { background: #fee2e2; color: #dc2626; }
+          h2 { margin: 0 0 8px; font-size: 18px; }
+          p { margin: 0; font-size: 13.5px; color: #64748b; line-height: 1.5; }
+        </style>
+      </head>
+      <body>
+        <div class="card">
+          <div class="icon ${isSuccess ? 'ok' : 'err'}">${isSuccess ? '✓' : '✕'}</div>
+          <h2>${isSuccess ? 'Connected to TCN!' : 'Connection Failed'}</h2>
+          <p>${message}</p>
+        </div>
+        <script>
+          if (window.opener) {
+            try {
+              window.opener.postMessage({ type: 'TCN_CONNECTED', success: ${isSuccess} }, '*');
+            } catch(e) {}
+            setTimeout(() => window.close(), 1200);
+          } else {
+            setTimeout(() => { window.location.href = ${JSON.stringify(targetUrl)}; }, 1500);
+          }
+        </script>
+      </body>
+    </html>
+  `);
+});
 
 /** TCN retries on errors, so only a bad secret gets a non-200 answer. */
 const callResultWebhook = handle(async (req, res) => {
@@ -127,9 +200,19 @@ module.exports = {
   saveConfig,
   setPaused,
   removeConfig,
+  addAccount,
+  updateAccount,
+  deleteAccount,
+  setDefaultAccount,
+  revealAccountSecrets,
   addLine,
   updateLine,
   removeLine,
+  setDefaultLine,
+  listTenantUsers,
+  getUserSoftphone,
+  saveUserSoftphone,
+  connectUserLine,
   getStatus,
   activate,
   deactivate,
@@ -139,6 +222,7 @@ module.exports = {
   goOnline,
   goOffline,
   getAgentStatus,
+  getCallTimeline,
   setReady,
   setAvailability,
   dial,
@@ -163,7 +247,9 @@ module.exports = {
   muteTransferMember,
   startConference,
   forgetTransfer,
-  pushToDialer,
+  getCallLogs,
+  getCallLogsFilterOptions,
+  bulkDownloadRecordings,
   connectCallback,
   callResultWebhook,
   routeWebhook,

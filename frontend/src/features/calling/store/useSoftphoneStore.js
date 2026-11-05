@@ -31,6 +31,8 @@ const WRAPUP_LIMIT_MS = 2 * 60 * 1000;
 const SIP_RING_LIMIT_MS = 15000;
 const PBX_RING_LIMIT_MS = 2 * 60 * 1000;
 const SIP_TIMEOUT_MS = 20000;
+// ~30 s of failed status checks during a call = the call is lost.
+const LOST_CALL_POLL_FAILURES = 15;
 const ON_CALL_STATES = new Set(['INCALL', 'TALKING', 'PEERED']);
 const IDLE_STATES = new Set(['READY', 'AVAILABLE']);
 const DEAD_STATES = new Set(['DISCONNECTED', 'LOGGED_OUT']);
@@ -53,6 +55,9 @@ const engine = {
   timers: { keepAlive: null, callPoll: null, idlePoll: null, wrapUp: null, ring: null },
   keepAliveFailures: 0,
   onCallStreak: 0,
+  pollFailures: 0,
+  // The browser's phone connection broke during the current call.
+  presenceLost: false,
   callStartedAt: 0,
   wrapUpStartedAt: 0,
   readyRequested: false,
@@ -121,44 +126,103 @@ function startSip({ username, password, dialUrl, domain, server }, { onDropped, 
   return new Promise((resolve, reject) => {
     let settled = false;
     const timeout = setTimeout(() => {
-      if (!settled) { settled = true; reject(new Error('The phone connection timed out. Please try again.')); }
+      if (!settled) {
+        settled = true;
+        reject(new Error('The phone connection timed out. Please check your network and try again.'));
+      }
     }, SIP_TIMEOUT_MS);
 
-    engine.ua = new UserAgent({
-      uri: UserAgent.makeURI(`sip:${username}@${domain}`),
-      transportOptions: { server, keepAliveInterval: 20 },
-      authorizationUsername: username,
-      authorizationPassword: password,
-      logLevel: 'error',
-      sessionDescriptionHandlerFactoryOptions: {
-        constraints: { audio: true, video: false },
-        peerConnectionConfiguration: { iceServers: STUN_SERVERS },
-      },
-      delegate: { onInvite },
-    });
-
-    engine.ua.start().then(() => {
-      const inviter = new Inviter(engine.ua, UserAgent.makeURI(`sip:${dialUrl}@${domain}`));
-      engine.presence = inviter;
-      inviter.stateChange.addListener((state) => {
-        if (state === SessionState.Established) {
-          attachRemoteAudio(inviter);
-          if (!settled) { settled = true; clearTimeout(timeout); resolve(); }
-        } else if (state === SessionState.Terminated) {
+    // Pre-flight check for microphone access in browser
+    if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
+      navigator.mediaDevices
+        .getUserMedia({ audio: true })
+        .then((stream) => {
+          // Release initial mic test stream
+          stream.getTracks().forEach((track) => track.stop());
+          connectSip();
+        })
+        .catch((micErr) => {
           if (!settled) {
-            settled = true; clearTimeout(timeout);
-            reject(new Error('The phone service closed the connection. Please try again.'));
-          } else {
-            onDropped();
+            settled = true;
+            clearTimeout(timeout);
+            reject(
+              new Error(
+                'Microphone access is blocked in this browser. Please allow microphone permissions in the URL bar to connect.'
+              )
+            );
           }
-        }
+        });
+    } else if (typeof window !== 'undefined' && !window.isSecureContext) {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timeout);
+        reject(
+          new Error(
+            'Browser audio requires a secure HTTPS or localhost origin. Please allow microphone access or visit via localhost.'
+          )
+        );
+      }
+    } else {
+      connectSip();
+    }
+
+    function connectSip() {
+      engine.ua = new UserAgent({
+        uri: UserAgent.makeURI(`sip:${username}@${domain}`),
+        transportOptions: { server, keepAliveInterval: 20 },
+        authorizationUsername: username,
+        authorizationPassword: password,
+        logLevel: 'error',
+        sessionDescriptionHandlerFactoryOptions: {
+          constraints: { audio: true, video: false },
+          peerConnectionConfiguration: { iceServers: STUN_SERVERS },
+        },
+        delegate: { onInvite },
       });
-      inviter.invite().catch((err) => {
-        if (!settled) { settled = true; clearTimeout(timeout); reject(err); }
-      });
-    }).catch((err) => {
-      if (!settled) { settled = true; clearTimeout(timeout); reject(err); }
-    });
+
+      engine.ua
+        .start()
+        .then(() => {
+          const inviter = new Inviter(engine.ua, UserAgent.makeURI(`sip:${dialUrl}@${domain}`));
+          engine.presence = inviter;
+          inviter.stateChange.addListener((state) => {
+            if (state === SessionState.Established) {
+              attachRemoteAudio(inviter);
+              if (!settled) {
+                settled = true;
+                clearTimeout(timeout);
+                resolve();
+              }
+            } else if (state === SessionState.Terminated) {
+              if (!settled) {
+                settled = true;
+                clearTimeout(timeout);
+                reject(
+                  new Error(
+                    'The TCN phone gateway closed the connection. If TCN Operator is open in another tab, please close it first.'
+                  )
+                );
+              } else {
+                onDropped();
+              }
+            }
+          });
+          inviter.invite().catch((err) => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timeout);
+              reject(err);
+            }
+          });
+        })
+        .catch((err) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timeout);
+            reject(err);
+          }
+        });
+    }
   });
 }
 
@@ -167,6 +231,7 @@ function startSip({ username, password, dialUrl, domain, server }, { onDropped, 
 const initialState = {
   phase: 'offline',
   line: null,
+  selectedLineId: null,
   sessionSid: null,
   currentSessionId: null,
   call: null,
@@ -189,6 +254,7 @@ export const useSoftphoneStore = create((set, get) => {
   }
 
   async function failConnection(message) {
+    try { sessionStorage.removeItem('tcn_agent_online'); } catch (_) {}
     stopAllTimers();
     await stopSip();
     callingService.goOffline().catch(() => {});
@@ -198,6 +264,7 @@ export const useSoftphoneStore = create((set, get) => {
   /** Presence SIP dropped. Never reconnect mid-call: that would cut the audio. */
   function onPresenceDropped() {
     if (get().call) {
+      engine.presenceLost = true;
       set({ error: 'The phone connection dropped. Finish this call, then go online again.' });
       return;
     }
@@ -268,18 +335,39 @@ export const useSoftphoneStore = create((set, get) => {
     }, WRAPUP_POLL_MS);
   }
 
-  /** Records the result, closes the call in the UI and starts wrap-up. */
-  async function finishCall(status) {
+  /**
+   * Records the result, closes the call in the UI and starts wrap-up.
+   * @param {string} status completed | no_answer | canceled | dropped ...
+   * @param {{ endedBy?: 'agent'|'customer'|'system', reason?: string, sipCode?: number }} [how]
+   */
+  async function finishCall(status, how = {}) {
     clearTimer('callPoll');
     const { call, transfer } = get();
     if (!call) return;
     set({
       call: null, transfer: null, muted: false, phase: 'wrap_up',
-      lastCall: call.callId ? { callId: call.callId, leadName: call.leadName || call.phone } : null,
+      lastCall: call.callId ? { callId: call.callId, leadName: call.leadName || call.phone, result: null } : null,
     });
     setMicEnabled(true);
     if (transfer) callingService.forgetTransfer().catch(() => {});
-    if (call.callId) callingService.updateCallResult(call.callId, { status }).catch(() => {});
+    if (call.callId) {
+      const payload = { status, ...how };
+      if (!(payload.sipCode > 0)) delete payload.sipCode;
+      callingService.updateCallResult(call.callId, payload)
+        .then((saved) => {
+          const { lastCall } = get();
+          if (lastCall?.callId === call.callId && saved) {
+            set({ lastCall: { ...lastCall, result: { status: saved.call_status, reason: saved.end_reason } } });
+          }
+        })
+        .catch(() => {});
+    }
+    if (engine.presenceLost) {
+      // The phone connection is gone: no wrap-up, the agent has to go online again.
+      engine.presenceLost = false;
+      failConnection('Your phone connection dropped during the call. Select "Go online" to reconnect.');
+      return;
+    }
     startWrapUpMonitor();
     refreshCallingStatus();
   }
@@ -288,14 +376,23 @@ export const useSoftphoneStore = create((set, get) => {
   function startCallPoll() {
     clearTimer('callPoll');
     engine.onCallStreak = 0;
+    engine.pollFailures = 0;
     engine.callStartedAt = Date.now();
     engine.timers.callPoll = setInterval(async () => {
       const { call } = get();
       if (!call) { clearTimer('callPoll'); return; }
       try {
         const status = await callingService.getAgentStatus(call.sessionSid, false);
+        engine.pollFailures = 0;
         if (status.currentSessionId) set({ currentSessionId: status.currentSessionId });
         const state = status.statusDesc;
+        // How it ended: our connection broke, TCN lost the other side, or the line went idle.
+        const ended = (answered) => {
+          if (engine.presenceLost) return ['dropped', { endedBy: 'system', reason: 'connection_lost' }];
+          if (answered && status.lostCall) return ['dropped', { endedBy: 'system', reason: 'network_error' }];
+          if (answered) return ['completed', { endedBy: 'customer' }];
+          return ['no_answer', { endedBy: 'system', sipCode: status.lastSipCode }];
+        };
         if (ON_CALL_STATES.has(state)) {
           // TCN briefly reports INCALL while an outbound call is still ringing: wait for 2 polls in a row.
           engine.onCallStreak += 1;
@@ -305,12 +402,18 @@ export const useSoftphoneStore = create((set, get) => {
           }
         } else {
           engine.onCallStreak = 0;
-          if (state === 'WRAPUP') finishCall(call.answeredAt ? 'completed' : 'no_answer');
+          if (state === 'WRAPUP') finishCall(...ended(Boolean(call.answeredAt)));
           else if (IDLE_STATES.has(state) && (call.answeredAt || Date.now() - engine.callStartedAt > 10000)) {
-            finishCall(call.answeredAt ? 'completed' : 'no_answer');
+            finishCall(...ended(Boolean(call.answeredAt)));
           }
         }
-      } catch (_) { /* keep polling */ }
+      } catch (_) {
+        // No answer from the server for ~30 s: the network is down, the call is lost.
+        engine.pollFailures = (engine.pollFailures || 0) + 1;
+        if (engine.pollFailures >= LOST_CALL_POLL_FAILURES) {
+          finishCall('dropped', { endedBy: 'system', reason: 'connection_lost' });
+        }
+      }
     }, CALL_POLL_MS);
   }
 
@@ -319,7 +422,14 @@ export const useSoftphoneStore = create((set, get) => {
     try {
       const caller = await callingService.lookupCaller(liveSid(), callId);
       const patch = (item) => (item && item.callId === callId
-        ? { ...item, phone: caller.phone || item.phone, leadName: caller.name || item.leadName, leadId: caller.leadId || item.leadId }
+        ? {
+          ...item,
+          phone: caller.phone || item.phone,
+          leadName: caller.name || item.leadName,
+          leadId: caller.leadId || item.leadId,
+          // Auto dialer call: which campaign it came from.
+          campaignName: caller.campaign?.name || item.campaignName || null,
+        }
         : item);
       set({ incoming: patch(get().incoming), call: patch(get().call) });
     } catch (_) { /* number stays unknown */ }
@@ -347,19 +457,20 @@ export const useSoftphoneStore = create((set, get) => {
         if (Date.now() - incoming.startedAt > PBX_RING_LIMIT_MS) { missIncoming(); return; }
         try {
           const status = await callingService.getAgentStatus(liveSid(), false);
-          if ((IDLE_STATES.has(status.statusDesc) || status.statusDesc === 'WRAPUP') && get().incoming) missIncoming();
+          if ((IDLE_STATES.has(status.statusDesc) || status.statusDesc === 'WRAPUP') && get().incoming) missIncoming('caller_hung_up');
         } catch (_) { /* next tick */ }
       }, CALL_POLL_MS);
     }
   }
 
-  async function missIncoming() {
+  /** @param {'not_picked'|'caller_hung_up'} reason */
+  async function missIncoming(reason = 'not_picked') {
     clearTimer('ring');
     const { incoming } = get();
     if (!incoming) return;
     if (engine.invitation) { engine.invitation.reject().catch(() => {}); engine.invitation = null; }
     set({ incoming: null, phase: 'ready' });
-    callingService.declineIncoming(liveSid(), incoming.callId || undefined, true).catch(() => {});
+    callingService.declineIncoming(liveSid(), incoming.callId || undefined, true, reason).catch(() => {});
     refreshCallingStatus();
   }
 
@@ -381,12 +492,17 @@ export const useSoftphoneStore = create((set, get) => {
   function onInvite(invitation) {
     if (get().call || get().incoming || get().phase !== 'ready') {
       invitation.reject().catch(() => {});
+      // Already on a call: log it as missed so the caller isn't lost.
+      if (get().call || get().incoming) {
+        const phone = callerFromInvitation(invitation);
+        callingService.registerIncoming({ source: 'sip', busy: true, ...(phone ? { phone } : {}) }).catch(() => {});
+      }
       return;
     }
     engine.invitation = invitation;
     invitation.stateChange.addListener((state) => {
       // Caller hung up before we accepted.
-      if (state === SessionState.Terminated && get().incoming && engine.invitation === invitation) missIncoming();
+      if (state === SessionState.Terminated && get().incoming && engine.invitation === invitation) missIncoming('caller_hung_up');
     });
     handleIncoming('sip', callerFromInvitation(invitation));
   }
@@ -397,7 +513,17 @@ export const useSoftphoneStore = create((set, get) => {
     dialNumber: '',
 
     // ── Panel & dial pad ──────────────────────────────────────────────────────
-    openPanel: (number) => set({ panelOpen: true, ...(number ? { dialNumber: String(number) } : {}) }),
+    openPanel: (target) => {
+      const isObj = target && typeof target === 'object';
+      const number = isObj ? (target.phone || target.phoneNumber) : target;
+      const leadId = isObj ? (target.leadId || target.lead_id) : null;
+      const leadName = isObj ? (target.name || target.leadName) : null;
+      set({
+        panelOpen: true,
+        ...(number ? { dialNumber: String(number) } : {}),
+        callLead: (leadId || leadName) ? { leadId, leadName, phone: number } : (get().callLead || null),
+      });
+    },
     closePanel: () => set({ panelOpen: false }),
     togglePanel: () => set({ panelOpen: !get().panelOpen }),
     setDialNumber: (value) => set({ dialNumber: String(value).replace(/[^\d+*#]/g, '').slice(0, 20) }),
@@ -418,32 +544,55 @@ export const useSoftphoneStore = create((set, get) => {
     backspace: () => set({ dialNumber: get().dialNumber.slice(0, -1) }),
 
     // ── Online / offline / pause ──────────────────────────────────────────────
+    setSelectedLineId: (selectedLineId) => set({ selectedLineId }),
+
     goOnline: async (lineId) => {
       if (!['offline', 'error'].includes(get().phase)) return { success: false };
-      set({ ...initialState, panelOpen: get().panelOpen, dialNumber: get().dialNumber, phase: 'connecting' });
+      const targetLineId = lineId || get().selectedLineId;
+      set({ ...initialState, panelOpen: get().panelOpen, dialNumber: get().dialNumber, selectedLineId: targetLineId, phase: 'connecting' });
       try {
-        const data = await callingService.goOnline(lineId);
+        const data = await callingService.goOnline(targetLineId);
+        engine.presenceLost = false;
         await startSip(data.sip, { onDropped: onPresenceDropped, onInvite });
-        set({ phase: 'ready', line: data.line, sessionSid: data.sessionSid, currentSessionId: null });
+        set({
+          phase: 'ready',
+          line: data.line,
+          sessionSid: data.sessionSid,
+          selectedLineId: data.line?.lineId || targetLineId,
+          currentSessionId: null,
+        });
+        try { sessionStorage.setItem('tcn_agent_online', 'true'); } catch (_) {}
         startKeepAlive();
         startIdlePoll();
         return { success: true };
       } catch (err) {
         const message = errorMessage(err, 'Could not go online.');
-        await failConnection(/microphone|permission|NotAllowed/i.test(message)
-          ? 'Please allow microphone access in your browser to make calls.'
-          : message);
+        let friendlyMessage = message;
+        if (/microphone|permission|NotAllowed/i.test(message)) {
+          friendlyMessage = 'Please allow microphone access in your browser to make calls.';
+        } else if (/1006|WebSocket closed/i.test(message)) {
+          friendlyMessage = 'Connection closed (code 1006). Please ensure microphone permission is allowed in your browser and close any open TCN Operator or other CRM softphone tabs.';
+        }
+        await failConnection(friendlyMessage);
         return { success: false, error: get().error };
       }
     },
 
     goOffline: async () => {
       if (get().call) return { success: false, error: 'Finish the current call first.' };
+      try { sessionStorage.removeItem('tcn_agent_online'); } catch (_) {}
       stopAllTimers();
       await stopSip();
       await callingService.goOffline().catch(() => {});
-      set({ ...initialState, panelOpen: get().panelOpen, dialNumber: get().dialNumber });
+      set({ ...initialState, panelOpen: get().panelOpen, dialNumber: get().dialNumber, selectedLineId: get().selectedLineId });
       return { success: true };
+    },
+
+    switchLine: async (newLineId) => {
+      if (get().call) return { success: false, error: 'Finish the current call first.' };
+      set({ selectedLineId: newLineId });
+      await get().goOffline();
+      return await get().goOnline(newLineId);
     },
 
     /** Pause (stop taking calls) or resume. */
@@ -464,20 +613,33 @@ export const useSoftphoneStore = create((set, get) => {
      * Calls a lead ({ leadId, name, phone }) or the typed number (must belong to a lead).
      */
     placeCall: async (target = null) => {
-      if (get().phase !== 'ready') {
-        return { success: false, error: get().phase === 'paused' ? 'Resume first to make a call.' : 'Go online first to make a call.' };
+      const activeLead = target || get().callLead;
+      const phone = activeLead?.phone || get().dialNumber;
+      const leadId = activeLead?.leadId || activeLead?.lead_id || null;
+      const leadName = activeLead?.name || activeLead?.leadName || null;
+
+      if (!leadId && !phone) return { success: false, error: 'Enter a number to call.' };
+
+      if (['offline', 'error'].includes(get().phase)) {
+        set({ phase: 'connecting', panelOpen: true, dialNumber: phone || '' });
+        const onlineRes = await get().goOnline();
+        if (!onlineRes?.success) {
+          return { success: false, error: onlineRes?.error || 'Could not connect to phone service. Check your TCN login.' };
+        }
       }
-      const phone = target?.phone || get().dialNumber;
-      if (!target?.leadId && !phone) return { success: false, error: 'Enter a number to call.' };
+
+      if (get().phase === 'paused') {
+        return { success: false, error: 'Resume first to make a call.' };
+      }
       set({
         phase: 'dialing', panelOpen: true, error: null,
         dialNumber: phone || '',
-        call: { leadId: target?.leadId || null, leadName: target?.name || null, phone, direction: 'outbound' },
+        call: { leadId, leadName, phone, direction: 'outbound' },
       });
       try {
         const status = await callingService.getAgentStatus(liveSid(), false).catch(() => null);
         if (status?.currentSessionId) set({ currentSessionId: status.currentSessionId });
-        const result = await callingService.dial(target?.leadId ? { leadId: target.leadId } : { phone }, liveSid());
+        const result = await callingService.dial(leadId ? { leadId } : { phone }, liveSid());
         set({
           phase: 'on_call',
           call: {
@@ -551,10 +713,10 @@ export const useSoftphoneStore = create((set, get) => {
       clearTimer('callPoll');
       // Disconnecting a held call can leave it stuck: resume first.
       if (call.onHold) {
-        await callingService.resume(call.sessionSid).catch(() => {});
+        await callingService.resume(call.sessionSid, call.callId).catch(() => {});
         await sleep(500);
       }
-      finishCall(call.answeredAt ? 'completed' : 'canceled');
+      finishCall(call.answeredAt ? 'completed' : 'canceled', { endedBy: 'agent' });
       (async () => {
         for (let attempt = 0; attempt < 3; attempt += 1) {
           try { await callingService.hangUp(call.sessionSid, call.callSid); return; } catch (_) { await sleep(1000); }
@@ -568,8 +730,8 @@ export const useSoftphoneStore = create((set, get) => {
       if (!call) return { success: false };
       set({ busy: 'hold' });
       try {
-        if (call.onHold) await callingService.resume(call.sessionSid);
-        else await callingService.hold(call.sessionSid);
+        if (call.onHold) await callingService.resume(call.sessionSid, call.callId);
+        else await callingService.hold(call.sessionSid, call.callId);
         set({ busy: null, call: { ...get().call, onHold: !call.onHold } });
         return { success: true };
       } catch (err) {
@@ -623,6 +785,10 @@ export const useSoftphoneStore = create((set, get) => {
         await get().refreshTransferMembers();
         return { success: true };
       } catch (err) {
+        if (/unable to unhold caller|already active/i.test(err?.response?.data?.error?.message || err?.message || '')) {
+          await get().refreshTransferMembers();
+          return { success: true };
+        }
         return { success: false, error: errorMessage(err, 'Could not change mute.') };
       }
     },
@@ -633,7 +799,7 @@ export const useSoftphoneStore = create((set, get) => {
       try {
         await callingService.completeTransfer();
         set({ busy: null, transfer: null });
-        finishCall('completed');
+        finishCall('completed', { endedBy: 'agent' });
         return { success: true };
       } catch (err) {
         set({ busy: null });

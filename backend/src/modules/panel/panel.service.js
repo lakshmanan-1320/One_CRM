@@ -887,20 +887,24 @@ function withCompanyProfileMenu(navigation) {
 }
 
 /**
- * Communication -> SMS comes from the tenant navigation catalog (Client Admin
- * gets it always, other users when granted in User Management). Hide it when
- * the company does not have the SMS module.
+ * Communication -> SMS and Auto Dialer come from the tenant navigation catalog
+ * (Client Admin gets them always, other users when granted in User Management).
+ * Hide each one when the company does not have its module.
  */
-const SMS_PATH = '/module/sms';
+const MODULE_PAGES = [
+  { path: '/module/sms', feature: 'comm_sms' },
+  { path: '/module/auto-dialer', feature: 'comm_calling' },
+];
 
 function withoutDisabledSms(navigation, enabledFeatureCodes) {
-  if (enabledFeatureCodes.has('comm_sms')) return navigation;
+  const hidden = new Set(MODULE_PAGES.filter((page) => !enabledFeatureCodes.has(page.feature)).map((page) => page.path));
+  if (!hidden.size) return navigation;
   return navigation
     .map((item) => (item.key !== 'communication' ? item : {
       ...item,
-      subItems: (item.subItems || []).filter((sub) => sub.path !== SMS_PATH),
+      subItems: (item.subItems || []).filter((sub) => !hidden.has(sub.path)),
     }))
-    .filter((item) => item.key !== 'communication' || item.subItems.length > 0 || item.path !== SMS_PATH);
+    .filter((item) => item.key !== 'communication' || item.subItems.length > 0 || !hidden.has(item.path));
 }
 
 async function getMe(auth) {

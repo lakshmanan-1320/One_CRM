@@ -150,12 +150,50 @@ test('an expired token and TCN errors are reported clearly', async () => {
 const { mapResult, customerFromRows, toE164, audioExtension, isPublicUrl } = callingService._internals;
 
 test('TCN call results map to statuses (number codes included)', () => {
+  const inbound = { inbound: true };
   assert.equal(mapResult('2100', 42), 'completed');
   assert.equal(mapResult('Answered Linkcall', 0), 'answered');
-  assert.equal(mapResult('No Answer', 0), 'missed');
-  assert.equal(mapResult('Busy', 0), 'failed');
-  assert.equal(mapResult('Rejected', 0), 'rejected');
-  assert.equal(mapResult('9999', 0), 'missed');
+  assert.equal(mapResult('No Answer', 0, inbound), 'missed');
+  assert.equal(mapResult('No Answer', 0), 'no_answer');
+  assert.equal(mapResult('Busy', 0), 'busy');
+  assert.equal(mapResult('Rejected', 0, inbound), 'rejected');
+  assert.equal(mapResult('Rejected', 0), 'no_answer');
+  assert.equal(mapResult('Invalid Number', 0), 'failed');
+  assert.equal(mapResult('DNC Scrubbed', 0), 'blocked');
+  assert.equal(mapResult('9999', 0, inbound), 'missed');
+  assert.equal(mapResult('9999', 0), 'no_answer');
+});
+
+test('call outcomes: SIP codes, reasons and who ended the call', () => {
+  const outcome = require('../src/modules/calling/callOutcome');
+  assert.deepEqual(outcome.fromSipCode(486), { status: 'busy', reason: 'busy' });
+  assert.deepEqual(outcome.fromSipCode('404'), { status: 'failed', reason: 'invalid_number' });
+  assert.deepEqual(outcome.fromSipCode(480), { status: 'no_answer', reason: 'unreachable' });
+  assert.deepEqual(outcome.fromSipCode(603), { status: 'no_answer', reason: 'declined_by_customer' });
+  assert.deepEqual(outcome.fromSipCode(503), { status: 'failed', reason: 'network_error' });
+  assert.equal(outcome.fromSipCode(0), null);
+  assert.equal(outcome.fromSipCode(200), null);
+  assert.equal(outcome.fromProviderResult('Invalid', 0).reason, 'invalid_number');
+
+  assert.equal(outcome.defaultReason('completed', 'agent'), 'agent_hangup');
+  assert.equal(outcome.defaultReason('completed', 'customer'), 'customer_hangup');
+  assert.equal(outcome.defaultReason('canceled'), 'agent_canceled');
+  assert.equal(outcome.defaultEndedBy('canceled'), 'agent');
+  assert.equal(outcome.defaultEndedBy('dropped'), 'system');
+  assert.equal(outcome.reasonText('agent_busy'), 'You were on another call');
+  assert.equal(outcome.reasonText('nope'), null);
+  for (const status of ['busy', 'blocked', 'dropped', 'unknown']) assert.ok(outcome.TERMINAL_STATUSES.has(status));
+});
+
+test('softphone call results accept reason, who ended it and the SIP code', () => {
+  const { callResultSchema, incomingSchema, holdSchema } = require('../src/modules/calling/calling.validation');
+  const ok = callResultSchema.safeParse({ status: 'busy', reason: 'busy', endedBy: 'system', sipCode: '486' });
+  assert.equal(ok.success, true);
+  assert.equal(ok.data.sipCode, 486);
+  assert.equal(callResultSchema.safeParse({ status: 'completed', reason: 'made_up' }).success, false);
+  assert.equal(callResultSchema.safeParse({ status: 'completed', endedBy: 'boss' }).success, false);
+  assert.equal(incomingSchema.safeParse({ source: 'sip', busy: true }).success, true);
+  assert.equal(holdSchema.safeParse({ sessionSid: '123', callLogId: 'not-a-uuid' }).success, false);
 });
 
 test('caller lookup prefers the dialled phone row over callerId/phoneNumber', () => {
@@ -215,4 +253,51 @@ test('incoming caller lookup sends integer ids and the call type', async () => {
   mockFetch(200, { rows: [] });
   await tcn.getClientInfoData(config, 'AT', { callSid: '46688891', callType: 'OUTBOUND', taskSid: '12' });
   assert.deepEqual(JSON.parse(calls[0].options.body), { call_sid: 46688891, call_type: 'OUTBOUND', task_sid: 12 });
+});
+
+// ── Auto dialer ──────────────────────────────────────────────────────────────
+const dialer = require('../src/modules/calling/dialer.service')._internals;
+
+test('auto dialer reads CSV with quotes, commas and a BOM', () => {
+  const rows = dialer.parseCsv('\uFEFFPhone,Name,Note\r\n9876543210,"Rao, K","said ""call later"""\n9123456780,Asha,\n');
+  assert.deepEqual(rows, [
+    ['Phone', 'Name', 'Note'],
+    ['9876543210', 'Rao, K', 'said "call later"'],
+    ['9123456780', 'Asha', ''],
+  ]);
+});
+
+test('auto dialer suggests which file column fills each phone service column', () => {
+  const map = dialer.suggestColumnMap(
+    ['Phone Number', 'Customer Name', 'Emi', 'Due Date'],
+    ['Name', 'Mobile', 'EMI Amount', 'due_date', 'City'],
+  );
+  assert.deepEqual(map, { 'Phone Number': 1, 'Customer Name': 0, Emi: 2, 'Due Date': 3 });
+});
+
+test('auto dialer turns call results into number results', () => {
+  assert.equal(dialer.contactStatusFor('completed'), 'connected');
+  assert.equal(dialer.contactStatusFor('answered'), 'connected');
+  assert.equal(dialer.contactStatusFor('busy'), 'busy');
+  assert.equal(dialer.contactStatusFor('no_answer'), 'no_answer');
+  assert.equal(dialer.contactStatusFor('failed', 'Invalid number'), 'invalid');
+  assert.equal(dialer.contactStatusFor('failed', 'Network error'), 'failed');
+  assert.equal(dialer.contactStatusFor('blocked'), 'blocked');
+  assert.equal(dialer.contactStatusFor('unknown'), null);
+});
+
+test('auto dialer reads Excel cells as plain text', () => {
+  assert.equal(dialer.cellText(9876543210), '9876543210');
+  assert.equal(dialer.cellText({ richText: [{ text: 'Ra' }, { text: 'vi' }] }), 'Ravi');
+  assert.equal(dialer.cellText({ formula: 'A1', result: 42 }), '42');
+  assert.equal(dialer.cellText(new Date(Date.UTC(2026, 5, 25))), '25-06-2026');
+  assert.equal(dialer.cellText(null), '');
+  assert.deepEqual(dialer.templateColumns({ lead_drip_columns: 'Phone Number, Customer Name ,' }), ['Phone Number', 'Customer Name']);
+});
+
+test('auto dialer upload confirmation needs a column map', () => {
+  const { dialerConfirmSchema, dialerCampaignSchema } = require('../src/modules/calling/calling.validation');
+  assert.equal(dialerConfirmSchema.safeParse({ columnMap: { 'Phone Number': 1, Emi: null } }).success, true);
+  assert.equal(dialerConfirmSchema.safeParse({ columnMap: { 'Phone Number': -1 } }).success, false);
+  assert.equal(dialerCampaignSchema.safeParse({ name: ' ' }).success, false);
 });
