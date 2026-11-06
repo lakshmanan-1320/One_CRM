@@ -20,6 +20,10 @@ import {
   Archive,
   Inbox,
   Loader2,
+  PhoneCall,
+  PhoneMissed,
+  PhoneForwarded,
+  Users,
 } from 'lucide-react';
 import useNotificationStore from '../store/useNotificationStore';
 import useAuthStore from '../store/useAuthStore';
@@ -60,6 +64,14 @@ function getNotificationIcon(type) {
       return <RotateCcw size={16} color="#9333ea" />;
     case 'TICKET_CLOSED':
       return <Archive size={16} color="#64748b" />;
+    case 'CALL_MISSED':
+      return <PhoneMissed size={16} color="#ef4444" />;
+    case 'CALL_TRANSFERRED':
+      return <PhoneForwarded size={16} color="#2563eb" />;
+    case 'CALL_CONFERENCE_INVITED':
+      return <Users size={16} color="#16a34a" />;
+    case 'CALL_SYSTEM_ALERT':
+      return <AlertCircle size={16} color="#dc2626" />;
     default:
       return <Bell size={16} color="#64748b" />;
   }
@@ -126,12 +138,14 @@ export function NotificationBell({ isPlatform = false }) {
     }
     setIsOpen(false);
 
-    // Navigate to ticket detail
+    // Navigate to ticket detail or polymorphic action_url
     if (notification.ticket_id) {
       const targetPath = isPlatform
         ? `/platform/tickets?openTicketId=${notification.ticket_id}`
         : `/support/tickets?openTicketId=${notification.ticket_id}`;
       navigate(targetPath);
+    } else if (notification.action_url) {
+      navigate(notification.action_url);
     }
   };
 
@@ -363,7 +377,7 @@ export function NotificationBell({ isPlatform = false }) {
                 <div style={{ fontSize: '12px', color: '#94a3b8' }}>
                   {activeFilter === 'unread'
                     ? "You're all caught up! No unread notifications."
-                    : 'Important ticket events will appear here in real time.'}
+                    : 'Notifications and alerts will appear here in real time.'}
                 </div>
               </div>
             ) : (

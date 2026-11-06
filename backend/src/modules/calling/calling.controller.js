@@ -72,7 +72,7 @@ const hangUp = handle(async (req, res) => ok(res, await callingService.hangUp(te
 const getCallTimeline = handle(async (req, res) =>
   ok(res, await callingService.getCallTimeline(req.tenantPool, req.params.callId)));
 const updateCallResult = handle(async (req, res) =>
-  ok(res, await callingService.updateCallResult(req.tenantPool, userId(req), req.params.callId, req.body)));
+  ok(res, await callingService.updateCallResult(req.tenantPool, userId(req), req.params.callId, req.body, tenantId(req))));
 
 const saveDialerSettings = handle(async (req, res) =>
   ok(res, await callingService.saveDialerSettings(req.params.tenantId, req.body)));

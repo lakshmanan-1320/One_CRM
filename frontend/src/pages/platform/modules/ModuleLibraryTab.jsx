@@ -142,7 +142,18 @@ export default function ModuleLibraryTab() {
   // Group root modules by category for structured layout
   const baseGroup = rootModules.filter((m) => m.category_code === 'BASE');
   const commonGroup = rootModules.filter((m) => m.category_code === 'COMMON');
-  const industryGroup = rootModules.filter((m) => m.category_code === 'INDUSTRY');
+
+  /*
+   * Industry modules — original code kept commented out:
+   * const industryGroup = rootModules.filter((m) => m.category_code === 'INDUSTRY');
+   */
+  // Filter out BFSI and Software / IT Business from UI display:
+  const industryGroup = rootModules.filter(
+    (m) =>
+      m.category_code === 'INDUSTRY' &&
+      m.code !== 'software_it_business' &&
+      m.code !== 'bfsi'
+  );
 
   return (
     <div>
@@ -161,7 +172,8 @@ export default function ModuleLibraryTab() {
             <Boxes size={22} />
           </div>
           <div className="summary-card-content">
-            <span className="summary-card-value">{metrics.totalModules || 0}</span>
+            {/* Original: <span className="summary-card-value">{metrics.totalModules || 0}</span> */}
+            <span className="summary-card-value">{baseGroup.length + commonGroup.length + industryGroup.length}</span>
             <span className="summary-card-label">Total Modules</span>
           </div>
         </div>
@@ -191,7 +203,8 @@ export default function ModuleLibraryTab() {
             <Building2 size={22} />
           </div>
           <div className="summary-card-content">
-            <span className="summary-card-value">{metrics.industryModules || 0}</span>
+            {/* Original: <span className="summary-card-value">{metrics.industryModules || 0}</span> */}
+            <span className="summary-card-value">{industryGroup.length}</span>
             <span className="summary-card-label">Industry Modules</span>
           </div>
         </div>
@@ -201,7 +214,8 @@ export default function ModuleLibraryTab() {
             <CheckCircle2 size={22} />
           </div>
           <div className="summary-card-content">
-            <span className="summary-card-value">{metrics.activeModules || 0}</span>
+            {/* Original: <span className="summary-card-value">{metrics.activeModules || 0}</span> */}
+            <span className="summary-card-value">{[...baseGroup, ...commonGroup, ...industryGroup].filter((m) => m.active).length}</span>
             <span className="summary-card-label">Active Modules</span>
           </div>
         </div>
@@ -211,7 +225,8 @@ export default function ModuleLibraryTab() {
             <XCircle size={22} />
           </div>
           <div className="summary-card-content">
-            <span className="summary-card-value">{metrics.inactiveModules || 0}</span>
+            {/* Original: <span className="summary-card-value">{metrics.inactiveModules || 0}</span> */}
+            <span className="summary-card-value">{[...baseGroup, ...commonGroup, ...industryGroup].filter((m) => !m.active).length}</span>
             <span className="summary-card-label">Inactive Modules</span>
           </div>
         </div>
@@ -261,10 +276,14 @@ export default function ModuleLibraryTab() {
               <option value="sales_operations">Sales Operations</option>
               <option value="field_sales">Field Force Management</option>
               <option value="education">Education Management</option>
+              {/* Commented out per requirement:
               <option value="software">Software / IT Business</option>
+              */}
               <option value="healthcare">Healthcare CRM</option>
               <option value="banking">Banking</option>
+              {/* Commented out per requirement:
               <option value="bfsi">BFSI</option>
+              */}
             </select>
           )}
         </div>
@@ -361,7 +380,7 @@ export default function ModuleLibraryTab() {
           <div className="spinner" />
           <p>Loading master module catalogue...</p>
         </div>
-      ) : rootModules.length === 0 ? (
+      ) : (baseGroup.length === 0 && commonGroup.length === 0 && industryGroup.length === 0) ? (
         <div className="state-container">
           <Boxes size={40} style={{ opacity: 0.4, marginBottom: '12px' }} />
           <h3>No Modules Found</h3>
@@ -419,6 +438,7 @@ export default function ModuleLibraryTab() {
                 </span>
               </div>
               <div className="modules-table-card">
+                {/* Note: BFSI and Software / IT Business are commented out from UI in industryGroup definition */}
                 {industryGroup.map((mod) => renderModuleCard(mod))}
               </div>
             </section>

@@ -334,6 +334,32 @@
   border-radius: 999px;
 }
 
+.cl-btn-refresh-logs {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.cl-btn-refresh-logs:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.cl-btn-refresh-logs:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .cl-btn-pdf {
   display: inline-flex;
   align-items: center;

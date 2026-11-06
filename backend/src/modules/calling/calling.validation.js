@@ -11,7 +11,15 @@ const optionalText = (max) => z.string().trim().max(max).optional().nullable()
   .transform((value) => (value ? value : null));
 const optionalUrl = z.string().trim().url('Enter a full address starting with https://').optional().nullable()
   .or(z.literal('')).transform((value) => (value ? value : null));
-const sessionSid = z.union([z.string(), z.number()]).transform((v) => String(v)).refine((v) => /^\d+$/.test(v), 'Invalid session');
+const sessionSid = z.union([z.string(), z.number()])
+  .optional()
+  .nullable()
+  .transform((v) => {
+    if (v === null || v === undefined || v === '') return undefined;
+    const str = String(v).trim();
+    return str === '0' || str === '' ? undefined : str;
+  })
+  .refine((v) => v === undefined || /^\d+$/.test(v), 'Invalid session');
 
 const saveConfigSchema = z.object({
   clientId: z.string().trim().min(1, 'Client ID is required').max(200),

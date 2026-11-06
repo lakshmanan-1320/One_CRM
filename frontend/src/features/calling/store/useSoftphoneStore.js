@@ -375,6 +375,9 @@ export const useSoftphoneStore = create((set, get) => {
           if (lastCall?.callId === call.callId && saved) {
             set({ lastCall: { ...lastCall, result: { status: saved.call_status, reason: saved.end_reason } } });
           }
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('calling:status-changed'));
+          }
         })
         .catch(() => {});
     }
@@ -636,7 +639,16 @@ export const useSoftphoneStore = create((set, get) => {
 
       if (!leadId && !phone) return { success: false, error: 'Enter a number to call.' };
 
-      if (['offline', 'error'].includes(get().phase)) {
+      // If currently connecting in background (e.g. page load auto-reconnect), wait for it to finish
+      if (get().phase === 'connecting') {
+        const start = Date.now();
+        while (get().phase === 'connecting' && Date.now() - start < 10000) {
+          await sleep(200);
+        }
+      }
+
+      // If offline, in error, or sessionSid is not active yet, connect first
+      if (['offline', 'error'].includes(get().phase) || !get().sessionSid) {
         set({ phase: 'connecting', panelOpen: true, dialNumber: phone || '' });
         const onlineRes = await get().goOnline();
         if (!onlineRes?.success) {
@@ -674,7 +686,7 @@ export const useSoftphoneStore = create((set, get) => {
         startCallPoll();
         return { success: true };
       } catch (err) {
-        set({ phase: 'ready', call: null });
+        set({ phase: get().sessionSid ? 'ready' : 'offline', call: null });
         refreshCallingStatus();
         return { success: false, error: errorMessage(err, 'The call could not be started.') };
       }
@@ -843,6 +855,9 @@ export const useSoftphoneStore = create((set, get) => {
         await callingService.startConference();
         set({ busy: null, transfer: get().transfer && { ...get().transfer, conferenced: true }, call: get().call && { ...get().call, onHold: false } });
         get().refreshTransferMembers();
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('calling:status-changed'));
+        }
         return { success: true };
       } catch (err) {
         set({ busy: null });

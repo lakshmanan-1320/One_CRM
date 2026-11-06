@@ -67,10 +67,22 @@ export const setExtension = async (lineId, extension) => unwrap(await axiosClien
 export const goOnline = async (lineId) => unwrap(await axiosClient.post(T.CALLING_ONLINE, { lineId }));
 export const goOffline = async () => unwrap(await axiosClient.post(T.CALLING_OFFLINE));
 
+const cleanSid = (sessionSid) =>
+  sessionSid && sessionSid !== 'null' && sessionSid !== 'undefined' && String(sessionSid).trim() !== '' && String(sessionSid).trim() !== '0'
+    ? String(sessionSid).trim()
+    : undefined;
+
 /** @returns {Promise<{ statusDesc, currentSessionId, keepAliveSucceeded, paused }>} */
-export const getAgentStatus = async (sessionSid, keepAlive = false) =>
-  unwrap(await axiosClient.post(T.CALLING_AGENT_STATUS, { sessionSid, keepAlive }));
-export const setReady = async (sessionSid) => unwrap(await axiosClient.post(T.CALLING_READY, { sessionSid }));
+export const getAgentStatus = async (sessionSid, keepAlive = false) => {
+  const sid = cleanSid(sessionSid);
+  return unwrap(await axiosClient.post(T.CALLING_AGENT_STATUS, { ...(sid ? { sessionSid: sid } : {}), keepAlive }));
+};
+
+export const setReady = async (sessionSid) => {
+  const sid = cleanSid(sessionSid);
+  return unwrap(await axiosClient.post(T.CALLING_READY, { ...(sid ? { sessionSid: sid } : {}) }));
+};
+
 export const setAvailability = async (available) => unwrap(await axiosClient.post(T.CALLING_AVAILABILITY, { available }));
 
 /**
@@ -78,14 +90,31 @@ export const setAvailability = async (available) => unwrap(await axiosClient.pos
  * @param {{ leadId?: string, phone?: string }} target
  * @returns {Promise<{ call, callSid, sessionSid, leadName }>}
  */
-export const dial = async (target, sessionSid) => unwrap(await axiosClient.post(T.CALLING_CALLS, { ...target, sessionSid }));
+export const dial = async (target, sessionSid) => {
+  const sid = cleanSid(sessionSid);
+  return unwrap(await axiosClient.post(T.CALLING_CALLS, { ...target, ...(sid ? { sessionSid: sid } : {}) }));
+};
+
 /** callLogId (our call log) lets the server add up time on hold. */
-export const hold = async (sessionSid, callLogId) =>
-  unwrap(await axiosClient.post(T.CALLING_HOLD, { sessionSid, ...(callLogId ? { callLogId } : {}) }));
-export const resume = async (sessionSid, callLogId) =>
-  unwrap(await axiosClient.post(T.CALLING_RESUME, { sessionSid, ...(callLogId ? { callLogId } : {}) }));
-export const keypad = async (sessionSid, digit) => unwrap(await axiosClient.post(T.CALLING_KEYPAD, { sessionSid, digit }));
-export const hangUp = async (sessionSid, callSid) => unwrap(await axiosClient.post(T.CALLING_HANG_UP, { sessionSid, callSid }));
+export const hold = async (sessionSid, callLogId) => {
+  const sid = cleanSid(sessionSid);
+  return unwrap(await axiosClient.post(T.CALLING_HOLD, { ...(sid ? { sessionSid: sid } : {}), ...(callLogId ? { callLogId } : {}) }));
+};
+
+export const resume = async (sessionSid, callLogId) => {
+  const sid = cleanSid(sessionSid);
+  return unwrap(await axiosClient.post(T.CALLING_RESUME, { ...(sid ? { sessionSid: sid } : {}), ...(callLogId ? { callLogId } : {}) }));
+};
+
+export const keypad = async (sessionSid, digit) => {
+  const sid = cleanSid(sessionSid);
+  return unwrap(await axiosClient.post(T.CALLING_KEYPAD, { ...(sid ? { sessionSid: sid } : {}), digit }));
+};
+
+export const hangUp = async (sessionSid, callSid) => {
+  const sid = cleanSid(sessionSid);
+  return unwrap(await axiosClient.post(T.CALLING_HANG_UP, { ...(sid ? { sessionSid: sid } : {}), ...(callSid ? { callSid: String(callSid) } : {}) }));
+};
 
 /** @param {{ status?: string, outcome?: string }} result */
 /** @param {{ status?, outcome?, reason?, endedBy?: 'agent'|'customer'|'system', sipCode? }} result */

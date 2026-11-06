@@ -53,19 +53,34 @@ export const callStatusTone = (status) => CALL_STATUS[status]?.tone || 'gray';
 export const callEventLabel = (type) => CALL_EVENT_LABEL[type] || titleCase(type);
 
 /**
- * A call's transfer (from the call log) -> { text, tone }, or null.
+ * A call's transfer (from the call log) -> { text, tone, conferenced }, or null.
  * transfer: { to, type: 'agent'|'number', status: started|completed|cancelled|failed|ended, conferenced }
  */
 export function transferSummary(transfer) {
   if (!transfer?.status) return null;
   const to = transfer.to || (transfer.type === 'number' ? 'a number' : 'a colleague');
-  if (transfer.status === 'completed') return { text: `Transferred to ${to}`, tone: 'green' };
-  if (transfer.conferenced) return { text: `3-way call with ${to}`, tone: 'blue' };
+
+  // 3-Way Conference states
+  if (transfer.conferenced) {
+    if (transfer.status === 'completed') {
+      return { text: `3-Way Conference with ${to}`, tone: 'green', conferenced: true };
+    }
+    if (transfer.status === 'started') {
+      return { text: `3-Way Conference with ${to}`, tone: 'blue', conferenced: true };
+    }
+    if (transfer.status === 'cancelled') {
+      return { text: `Conference with ${to} cancelled`, tone: 'amber', conferenced: true };
+    }
+    return { text: `3-Way Conference with ${to}`, tone: 'green', conferenced: true };
+  }
+
+  // Standard Transfer states
+  if (transfer.status === 'completed') return { text: `Transferred to ${to}`, tone: 'green', conferenced: false };
   switch (transfer.status) {
-    case 'started': return { text: `Transferring to ${to}`, tone: 'blue' };
-    case 'cancelled': return { text: `Transfer to ${to} cancelled`, tone: 'amber' };
-    case 'failed': return { text: `Transfer to ${to} failed`, tone: 'red' };
-    default: return { text: `Transfer to ${to} — call ended`, tone: 'amber' };
+    case 'started': return { text: `Transferring to ${to}`, tone: 'blue', conferenced: false };
+    case 'cancelled': return { text: `Transfer to ${to} cancelled`, tone: 'amber', conferenced: false };
+    case 'failed': return { text: `Transfer to ${to} failed`, tone: 'red', conferenced: false };
+    default: return { text: `Transfer to ${to} — call ended`, tone: 'amber', conferenced: false };
   }
 }
 
