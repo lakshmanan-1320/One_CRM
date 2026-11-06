@@ -26,6 +26,8 @@ import {
   Search,
   X,
   ArrowRightLeft,
+  Users,
+  RefreshCw,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { getCallLogs, getCallLogsFilters, bulkDownloadRecordings, getCallTimeline } from '../features/calling/services/callingService';
@@ -133,6 +135,24 @@ export default function CallsPage() {
     fetchCalls(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeScope, search, fromDate, toDate, managerId, telecallerId, status, campaignId]);
+
+  // Dynamically refresh call statuses on softphone events & poll periodically
+  useEffect(() => {
+    const handleStatusChanged = () => {
+      fetchCalls(pagination.page);
+    };
+    window.addEventListener('calling:status-changed', handleStatusChanged);
+
+    // Dynamic 15s polling so live call progress & outcome show up in real-time
+    const pollInterval = setInterval(() => {
+      fetchCalls(pagination.page);
+    }, 15000);
+
+    return () => {
+      window.removeEventListener('calling:status-changed', handleStatusChanged);
+      clearInterval(pollInterval);
+    };
+  }, [pagination.page]);
 
   const setScope = (scope) => {
     const nextParams = new URLSearchParams(searchParams);
@@ -449,6 +469,16 @@ export default function CallsPage() {
             <div className="cl-content-header-left">
               <h2 className="cl-content-title">{scopeTitle}</h2>
               <span className="cl-badge-records">{pagination.total} records found</span>
+              <button
+                type="button"
+                className="cl-btn-refresh-logs"
+                onClick={() => fetchCalls(pagination.page)}
+                disabled={loading}
+                title="Refresh call statuses"
+              >
+                <RefreshCw size={12} className={loading ? 'call-spin' : ''} />
+                <span>{loading ? 'Refreshing…' : 'Refresh'}</span>
+              </button>
             </div>
             <button
               type="button"
@@ -561,10 +591,10 @@ export default function CallsPage() {
                             </span>
                             {transfer && (
                               <span className={`cl-transfer-chip tone-${transfer.tone}`} title={transfer.text}>
-                                <ArrowRightLeft size={11} /> {transfer.text}
+                                {transfer.conferenced ? <Users size={11} /> : <ArrowRightLeft size={11} />} {transfer.text}
                               </span>
                             )}
-                            {call.end_reason && !(transfer && /^Transferred to /.test(call.end_reason)) && (
+                            {call.end_reason && !(transfer && (/^Transferred to /i.test(call.end_reason) || /^3-Way Conference/i.test(call.end_reason) || /^3-way call/i.test(call.end_reason))) && (
                               <span className="cl-status-reason" title={call.end_reason}>{call.end_reason}</span>
                             )}
                           </div>

@@ -36,6 +36,7 @@ function eventDetail(event) {
     case 'transfer_completed': return d.targetLabel ? `Handed off to ${d.targetLabel}` : '';
     case 'transfer_cancelled': return d.targetLabel ? `Cancelled transfer to ${d.targetLabel}` : '';
     case 'conference_started': return d.targetLabel ? `Joined into conference with ${d.targetLabel}` : '';
+    case 'conference_completed': return d.targetLabel ? `3-Way conference handed off to ${d.targetLabel}` : '';
     default: return '';
   }
 }

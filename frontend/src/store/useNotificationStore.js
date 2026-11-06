@@ -163,6 +163,8 @@ export const useNotificationStore = create((set, get) => ({
                 ? `/platform/tickets?openTicketId=${ticketId}`
                 : `/support/tickets?openTicketId=${ticketId}`;
               window.location.href = targetPath;
+            } else if (notification.action_url) {
+              window.location.href = notification.action_url;
             }
           },
         },

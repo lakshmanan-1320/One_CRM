@@ -20,8 +20,12 @@ async function createNotification(db, data) {
     recipient_type,
     recipient_id,
     tenant_id = null,
-    ticket_id,
-    ticket_number,
+    ticket_id = null,
+    ticket_number = null,
+    module = 'tickets',
+    action_url = null,
+    entity_type = null,
+    entity_id = null,
     notification_type,
     title,
     message,
@@ -35,11 +39,15 @@ async function createNotification(db, data) {
       tenant_id,
       ticket_id,
       ticket_number,
+      module,
+      action_url,
+      entity_type,
+      entity_id,
       notification_type,
       title,
       message,
       metadata
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
     RETURNING *
   `;
 
@@ -49,6 +57,10 @@ async function createNotification(db, data) {
     tenant_id,
     ticket_id,
     ticket_number,
+    module,
+    action_url,
+    entity_type,
+    entity_id,
     notification_type,
     title,
     message,
@@ -86,7 +98,7 @@ async function createBatchNotifications(db, items) {
  * @returns {Promise<{ notifications: Array<object>, total: number, unreadCount: number }>}
  */
 async function findUserNotifications(recipientType, recipientId, tenantId = null, options = {}) {
-  const { limit = 20, offset = 0, unread_only = false } = options;
+  const { limit = 20, offset = 0, unread_only = false, module } = options;
 
   const conditions = ['recipient_type = $1', 'recipient_id = $2'];
   const values = [recipientType, recipientId];
@@ -103,6 +115,11 @@ async function findUserNotifications(recipientType, recipientId, tenantId = null
     conditions.push('is_read = false');
   }
 
+  if (module) {
+    conditions.push(`module = $${pIdx++}`);
+    values.push(module);
+  }
+
   const whereClause = conditions.join(' AND ');
 
   const listQuery = `
@@ -113,6 +130,10 @@ async function findUserNotifications(recipientType, recipientId, tenantId = null
       tenant_id,
       ticket_id,
       ticket_number,
+      module,
+      action_url,
+      entity_type,
+      entity_id,
       notification_type,
       title,
       message,

@@ -500,12 +500,52 @@ async function listUserNotifications(auth, query = {}) {
   const limit = Math.min(Number(query.limit) || 20, 100);
   const offset = Number(query.offset) || 0;
   const unreadOnly = query.unread === 'true' || query.unread === true;
+  const moduleFilter = query.module || undefined;
 
   return notificationsRepository.findUserNotifications(recipientType, recipientId, tenantId, {
     limit,
     offset,
     unread_only: unreadOnly,
+    module: moduleFilter,
   });
+}
+
+/**
+ * Generic notification creator for any CRM module (Calling, SMS, WhatsApp, Tasks, etc.).
+ * Persists to platform_notifications and immediately emits via Socket.IO to the recipient's room.
+ */
+async function createGenericNotification(payload, { dbClient = null } = {}) {
+  const db = dbClient || masterDb;
+  const notification = await notificationsRepository.createNotification(db, payload);
+
+  if (notification) {
+    if (notification.recipient_type === 'platform_user') {
+      const targetRoom = getPlatformUserRoom(notification.recipient_id);
+      socketEmitter.emitToRoom(targetRoom, NOTIFICATION_NEW, notification);
+    } else if (notification.tenant_id && notification.recipient_id) {
+      const targetRoom = getTenantUserRoom(notification.tenant_id, notification.recipient_id);
+      socketEmitter.emitToRoom(targetRoom, NOTIFICATION_NEW, notification);
+    }
+  }
+
+  return notification;
+}
+
+/**
+ * Generic batch notification creator for multiple recipients.
+ */
+async function createBatchGenericNotifications(items, { dbClient = null } = {}) {
+  if (!items || items.length === 0) return [];
+  const db = dbClient || masterDb;
+  const created = await notificationsRepository.createBatchNotifications(db, items);
+  for (const notif of created) {
+    if (notif.recipient_type === 'platform_user') {
+      socketEmitter.emitToRoom(getPlatformUserRoom(notif.recipient_id), NOTIFICATION_NEW, notif);
+    } else if (notif.tenant_id && notif.recipient_id) {
+      socketEmitter.emitToRoom(getTenantUserRoom(notif.tenant_id, notif.recipient_id), NOTIFICATION_NEW, notif);
+    }
+  }
+  return created;
 }
 
 async function getUnreadCount(auth) {
@@ -564,4 +604,6 @@ module.exports = {
   getUnreadCount,
   markNotificationAsRead,
   markAllNotificationsAsRead,
+  createGenericNotification,
+  createBatchGenericNotifications,
 };
