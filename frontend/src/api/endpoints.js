@@ -16,6 +16,8 @@ export const ENDPOINTS = {
   },
   PLATFORM: {
     CLIENTS: '/platform/clients',
+    CATALOG_DEFAULTS: '/platform/catalog-defaults',
+    CATALOG_DEFAULT: (industryKey) => `/platform/catalog-defaults/${industryKey}`,
     CLIENT_LOGO: (id) => `/platform/clients/${id}/logo`,
     PLANS: '/platform/plans',
     USERS: '/platform/users',
@@ -165,6 +167,24 @@ export const ENDPOINTS = {
     UNREAD_COUNT: '/notifications/unread-count',
     MARK_READ: (id) => `/notifications/${id}/read`,
     MARK_ALL_READ: '/notifications/read-all',
+  },
+  CATALOG: {
+    SETTINGS: '/catalog/settings',
+    LOOKUP: (source) => `/catalog/lookups/${source}`,
+    TYPES: '/catalog/types',
+    TYPES_REORDER: '/catalog/types/reorder',
+    TYPE_DETAIL: (id) => `/catalog/types/${id}`,
+    CATEGORIES_REORDER: '/catalog/categories/reorder',
+    CATEGORIES: '/catalog/categories',
+    CATEGORY_DETAIL: (id) => `/catalog/categories/${id}`,
+    ITEMS: '/catalog/items',
+    ITEM_DETAIL: (id) => `/catalog/items/${id}`,
+    ITEM_STATUS: (id) => `/catalog/items/${id}/status`,
+    TEMPLATE: '/catalog/template',
+    EXPORT: '/catalog/export',
+    IMPORT: '/catalog/import',
+    LEAD_ITEMS: (leadId) => `/catalog/leads/${leadId}/items`,
+    LEAD_ITEM_REMOVE: (leadId, itemId) => `/catalog/leads/${leadId}/items/${itemId}`,
   },
 };
 

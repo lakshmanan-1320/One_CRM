@@ -3,6 +3,20 @@ const usersRepository = require('./users.repository');
 const { audit } = require('../../common/services/audit.service');
 const ApiError = require('../../common/errors/ApiError');
 const { isSmsAccessItem, isSmsEnabled } = require('../sms');
+const masterDb = require('../../infrastructure/masterDb');
+
+async function isProductCatalogEnabled(tenantId) {
+  if (!tenantId) return false;
+  try {
+    const res = await masterDb.query(
+      `SELECT enabled FROM tenant_features WHERE tenant_id = $1::uuid AND feature_code = 'product_catalog' LIMIT 1`,
+      [tenantId]
+    );
+    return Boolean(res.rows[0]?.enabled);
+  } catch {
+    return false;
+  }
+}
 
 async function listUsers(auth) {
   const result = await usersRepository.findUsers(auth);
@@ -16,9 +30,14 @@ async function listRoles(auth) {
 
 async function getNavigationCatalog(auth) {
   const result = await usersRepository.findNavigationCatalog(auth);
-  // SMS access can only be granted when the company has the SMS module.
+  // SMS and Catalog access can only be granted when the company has the corresponding module enabled.
   const smsEnabled = await isSmsEnabled(auth.tenantId);
-  const rows = result.rows.filter((row) => smsEnabled || !isSmsAccessItem(row.menu_key, row.submenu_key));
+  const catalogEnabled = await isProductCatalogEnabled(auth.tenantId);
+  const rows = result.rows.filter((row) => {
+    if (!smsEnabled && isSmsAccessItem(row.menu_key, row.submenu_key)) return false;
+    if (!catalogEnabled && row.menu_key === 'catalog') return false;
+    return true;
+  });
   const menus = new Map();
   for (const row of rows) {
     if (!menus.has(row.menu_key)) menus.set(row.menu_key, {

@@ -22,6 +22,7 @@ const mailRoutes = require('./mail/mail.routes');
 const smsModule = require('../sms');
 const whatsappRoutes = require('./whatsapp/whatsapp.routes');
 const callingModule = require('../calling');
+const catalogModule = require('../catalog');
 const { platformTicketsRouter } = require('../tickets');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
 const {
@@ -57,6 +58,8 @@ router.use(auth);
 
 // SMS setup per company (Super Admin only; guarded inside the router).
 router.use('/sms', smsModule.setupRouter);
+// Industry catalogue defaults (Super Admin only; guarded inside the router).
+router.use('/catalog-defaults', catalogModule.defaultsRouter);
 router.use('/calling', callingModule.setupRouter);
 
 // Client endpoints are permission-based for delegated platform users.

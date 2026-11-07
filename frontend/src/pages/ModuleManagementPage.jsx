@@ -4,20 +4,46 @@
  * Super Admin Module Management Page:
  * - Module Library: master catalogue of all platform capabilities
  * - Module Assignment: assign capabilities to individual client workspaces
+ * - Lead Integrations Matrix: configure webhook providers and channel routing across clients
+ * - Catalogue Defaults: each industry's starting Products & Services setup
  */
 
 import React from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Boxes, Sliders } from 'lucide-react';
+import { Boxes, Package, Sliders, Layers } from 'lucide-react';
 import ModuleLibraryTab from './platform/modules/ModuleLibraryTab';
 import ModuleAssignmentTab from './platform/modules/ModuleAssignmentTab';
 import IntegrationsMatrixTab from './platform/integrations/IntegrationsMatrixTab';
-import { Layers } from 'lucide-react';
+import CatalogDefaultsTab from '../features/catalog/pages/CatalogDefaultsTab';
 import './platform/modules/ModuleManagement.css';
+
+const TABS = {
+  library: {
+    label: 'Module Library',
+    icon: Boxes,
+    description: "Manage the platform's available CRM modules and features.",
+  },
+  assignment: {
+    label: 'Module Assignment',
+    icon: Sliders,
+    description: 'Assign platform capabilities and feature entitlements to client workspaces.',
+  },
+  'integrations-matrix': {
+    label: 'Lead Integrations Matrix',
+    icon: Layers,
+    description: 'Manage and configure lead integration providers, webhooks, and channel routing across clients.',
+  },
+  catalog: {
+    label: 'Catalogue Defaults',
+    icon: Package,
+    description: 'What each industry starts with in Products & Services: names, fields, billing types, tax rates and categories.',
+  },
+};
 
 export default function ModuleManagementPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const currentTab = searchParams.get('tab') === 'assignment' ? 'assignment' : 'library';
+  const requested = searchParams.get('tab');
+  const currentTab = TABS[requested] ? requested : 'library';
   const initialTenantId = searchParams.get('tenantId') || '';
 
   const handleTabChange = (tabKey) => {
@@ -31,44 +57,34 @@ export default function ModuleManagementPage() {
       {/* Page Header */}
       <div className="module-header">
         <div className="module-header-title">
-          <h1>
-            {currentTab === 'library' ? 'Module Library' : currentTab === 'integrations-matrix' ? 'Lead Integrations Matrix' : 'Module Assignment'}
-          </h1>
-          <p>
-            {currentTab === 'library'
-              ? "Manage the platform's available CRM modules and features."
-              : 'Assign platform capabilities and feature entitlements to client workspaces.'}
-          </p>
+          <h1>{TABS[currentTab]?.label || 'Module Management'}</h1>
+          <p>{TABS[currentTab]?.description || ''}</p>
         </div>
 
         {/* Segmented Tab Navigation */}
         <div className="module-segmented-nav">
-          <button
-            type="button"
-            className={`module-segmented-tab ${currentTab === 'library' ? 'active' : ''}`}
-            onClick={() => handleTabChange('library')}
-          >
-            <Boxes size={16} />
-            <span>Module Library</span>
-          </button>
-
-          <button
-            type="button"
-            className={`module-segmented-tab ${currentTab === 'assignment' ? 'active' : ''}`}
-            onClick={() => handleTabChange('assignment')}
-          >
-            <Sliders size={16} />
-            <span>Module Assignment</span>
-          </button>
+          {Object.entries(TABS).map(([key, tab]) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={key}
+                type="button"
+                className={`module-segmented-tab ${currentTab === key ? 'active' : ''}`}
+                onClick={() => handleTabChange(key)}
+              >
+                <Icon size={16} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {/* Tab Content */}
-      {currentTab === 'library' ? (
-        <ModuleLibraryTab />
-      ) : (
-        <ModuleAssignmentTab initialTenantId={initialTenantId} />
-      )}
+      {currentTab === 'library' && <ModuleLibraryTab />}
+      {currentTab === 'assignment' && <ModuleAssignmentTab initialTenantId={initialTenantId} />}
+      {currentTab === 'integrations-matrix' && <IntegrationsMatrixTab />}
+      {currentTab === 'catalog' && <CatalogDefaultsTab />}
     </div>
   );
 }

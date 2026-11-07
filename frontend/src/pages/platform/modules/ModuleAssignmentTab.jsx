@@ -899,17 +899,17 @@ export default function ModuleAssignmentTab({ initialTenantId }) {
           <div className="category-group">
             <div className="category-group-header">
               <div className="category-group-title">
-                <h2>INDUSTRY — {tenant.industry ? tenant.industry.toUpperCase() : 'GENERAL'}</h2>
+                <h2>INDUSTRY CAPABILITIES & PACKS</h2>
                 <span className="category-badge industry">Tailored Capabilities</span>
               </div>
-              <span className="text-xs text-slate-500">
-                Matched to tenant's industry sector
+              <span style={{ fontSize: '12.5px', color: '#64748b' }}>
+                Assign tailored industry packs (Education, BFSI, Banking, Healthcare, Field Sales) to this client
               </span>
             </div>
             <div className="modules-table-card">
               {categories.INDUSTRY.length === 0 ? (
-                <div className="p-6 text-center text-slate-500 text-sm">
-                  No industry-specific modules configured for this sector.
+                <div style={{ padding: '24px', textAlign: 'center', color: '#64748b', fontSize: '13.5px' }}>
+                  No industry-specific modules configured.
                 </div>
               ) : (
                 categories.INDUSTRY.map((mod) => renderAssignmentRow(mod))

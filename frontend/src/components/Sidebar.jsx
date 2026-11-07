@@ -60,6 +60,8 @@ const ICON_MAP = {
   team: Users,
   billing: CreditCard,
   modules: Package,
+  package: Package,
+  catalog: Package,
   settings: Settings,
   support: HelpCircle,
   users: Users,
