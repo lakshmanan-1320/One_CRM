@@ -27,6 +27,9 @@ import MailInboxPage from './MailInboxPage';
 import LeadSmsPanel from '../features/sms/components/LeadSmsPanel';
 import CallLeadButton from '../features/calling/components/CallLeadButton';
 import { useSmsStore } from '../features/sms/store/useSmsStore';
+import QuickNoteModal from './leads/components/QuickNoteModal';
+import LogCallModal from './leads/components/LogCallModal';
+import FollowUpModal from './leads/components/FollowUpModal';
 import '../styles/LeadTimelinePage.css';
 
 const EVENT_ICONS = {
@@ -120,6 +123,9 @@ export default function LeadTimelinePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editOpen, setEditOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [callOpen, setCallOpen] = useState(false);
+  const [followUpOpen, setFollowUpOpen] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editForm, setEditForm] = useState({ name: '', email: '', phone: '', source: '', status: '' });
 
@@ -212,6 +218,9 @@ export default function LeadTimelinePage() {
                 <div className="lead-detail-profile-name"><span className="lead-detail-eyebrow">LEAD PROFILE</span><h1>{lead.name}</h1><a href={lead.email ? `mailto:${lead.email}` : undefined}>{lead.email || 'No email address'}</a></div>
                 <span className={`lead-detail-status status-${String(lead.status || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}><i />{pretty(lead.status) || 'Unknown status'}</span>
                 <CallLeadButton lead={{ ...lead, lead_id: lead.lead_id || id }} className="lead-detail-edit-button" label="Call" />
+                <button type="button" className="lead-detail-edit-button" onClick={() => setNoteOpen(true)}><FileText size={14} /> Add note</button>
+                <button type="button" className="lead-detail-edit-button" onClick={() => setCallOpen(true)}><Phone size={14} /> Log call</button>
+                <button type="button" className="lead-detail-edit-button" onClick={() => setFollowUpOpen(true)}><CalendarClock size={14} /> Follow-up</button>
                 <button type="button" className="lead-detail-edit-button" onClick={() => setEditOpen(true)}><Edit3 size={14} /> Edit lead</button>
               </div>
               <div className="lead-detail-profile-facts">
@@ -272,6 +281,9 @@ export default function LeadTimelinePage() {
           </form>
         </div>}
       </>}
-    </main>
+      <QuickNoteModal isOpen={noteOpen} onClose={() => setNoteOpen(false)} leadId={id} onNoteAdded={loadLead} />
+        <LogCallModal isOpen={callOpen} onClose={() => setCallOpen(false)} leadId={id} onCallLogged={loadLead} />
+        <FollowUpModal isOpen={followUpOpen} onClose={() => setFollowUpOpen(false)} leadId={id} onFollowUpCreated={loadLead} />
+      </main>
   );
 }

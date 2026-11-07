@@ -1,3 +1,5 @@
+const integrationStaffService = require('./integrations/integrationStaff.service');
+const providerRegistry = require('./integrations/providerRegistry');
 const crmService = require('./crm.service');
 const { visibleOwnerSql } = require('../../common/middlewares/permissions');
 const { ok, created } = require('../../common/utils/http');
@@ -171,7 +173,145 @@ async function checkDuplicates(req, res, next) {
 
 async function batchImportLeads(req, res, next) {
   try {
-    const data = await crmService.batchImportLeads(req.auth, req.body.leads);
+    const leads = req.body.leads || (Array.isArray(req.body) ? req.body : []);
+    const mapping = req.body.mapping || null;
+    const data = await crmService.batchImportLeads(req.auth, leads, mapping);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function previewCsvImport(req, res, next) {
+  try {
+    const data = await crmService.previewCsvImport(req.auth, req.body);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ── Lead Integrations (Staff Client Admin) ───────────────────────────────────
+async function listIntegrations(req, res, next) {
+  try {
+    const data = await integrationStaffService.listIntegrations(req.auth);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function listIntegrationProviders(req, res, next) {
+  try {
+    const data = await providerRegistry.listProviders(req.auth.tenantId);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getIntegrationById(req, res, next) {
+  try {
+    const data = await integrationStaffService.getIntegrationById(req.auth, req.params.id);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function createIntegration(req, res, next) {
+  try {
+    const data = await integrationStaffService.createIntegration(req.auth, req.body);
+    return created(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateIntegration(req, res, next) {
+  try {
+    const data = await integrationStaffService.updateIntegration(req.auth, req.params.id, req.body);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function connectIntegration(req, res, next) {
+  try {
+    const data = await integrationStaffService.connectExternalAccount(req.auth, req.params.id, req.body);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function deleteIntegration(req, res, next) {
+  try {
+    const data = await integrationStaffService.deleteIntegration(req.auth, req.params.id);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function rotateIntegrationSecret(req, res, next) {
+  try {
+    const data = await integrationStaffService.rotateSecret(req.auth, req.params.id, req.body?.gracePeriodMinutes);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function revokeIntegrationKey(req, res, next) {
+  try {
+    const data = await integrationStaffService.revokeKey(req.auth, req.params.id);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function regenerateIntegrationKey(req, res, next) {
+  try {
+    const data = await integrationStaffService.regenerateKey(req.auth, req.params.id);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function testIntegration(req, res, next) {
+  try {
+    const data = await integrationStaffService.sendTestEvent(req.auth, req.params.id);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getIntegrationSnippet(req, res, next) {
+  try {
+    const data = await integrationStaffService.getSnippet(req.auth, req.params.id);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function listIntegrationEvents(req, res, next) {
+  try {
+    const data = await integrationStaffService.listEvents(req.auth, req.params.id, req.query);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function retryIntegrationEvent(req, res, next) {
+  try {
+    const data = await integrationStaffService.retryEvent(req.auth, req.params.eventId);
     return ok(res, data);
   } catch (err) {
     next(err);
@@ -465,7 +605,242 @@ async function getTeam(req, res, next) {
   }
 }
 
+
+async function getFormSchema(req, res, next) {
+  try {
+    const data = await crmService.getFormSchema(req.auth);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getFormFields(req, res, next) {
+  try {
+    const data = await crmService.getFormFields(req.auth);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function createFormField(req, res, next) {
+  try {
+    const data = await crmService.createFormField(req.auth, req.body);
+    return ok(res, data, 201);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateFormField(req, res, next) {
+  try {
+    const data = await crmService.updateFormField(req.auth, req.params.id, req.body);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function deleteFormField(req, res, next) {
+  try {
+    const data = await crmService.deleteFormField(req.auth, req.params.id);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function reorderFormFields(req, res, next) {
+  try {
+    const data = await crmService.reorderFormFields(req.auth, req.body.order || []);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getFormSettings(req, res, next) {
+  try {
+    const data = await crmService.getFormSettings(req.auth);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateFormSettings(req, res, next) {
+  try {
+    const data = await crmService.updateFormSettings(req.auth, req.body);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+
+// ─── LEAD MANAGEMENT FEATURES CONTROLLER (L2 - L6) ──────────────────────────
+
+async function getLeadCounts(req, res, next) {
+  try {
+    const v = visibleOwnerSql(req, 'owner_user_id', [], 1);
+    const data = await crmService.getLeadCounts(req.auth, v.clause, v.params);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getTeamLeadsProgress(req, res, next) {
+  try {
+    const v = visibleOwnerSql(req, 'owner_user_id', [], 1);
+    const data = await crmService.getTeamLeadsProgress(req.auth, v.clause, v.params);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getMyFollowUps(req, res, next) {
+  try {
+    const filter = req.query.filter || 'all';
+    const data = await crmService.getMyFollowUps(req.auth, filter);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function createLeadFollowUp(req, res, next) {
+  try {
+    const v = visibleOwnerSql(req, 'owner_user_id', [], 2);
+    const data = await crmService.createLeadFollowUp(req.auth, req.params.id, req.body, v.clause, v.params);
+    return created(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateFollowUpStatus(req, res, next) {
+  try {
+    const data = await crmService.updateFollowUpStatus(
+      req.auth,
+      req.params.id,
+      req.body.status
+    );
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function snoozeFollowUp(req, res, next) {
+  try {
+    const data = await crmService.snoozeFollowUp(
+      req.auth,
+      req.params.id,
+      req.body.scheduledAt || req.body.scheduled_at,
+      req.body.reason
+    );
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+async function createLeadNote(req, res, next) {
+  try {
+    const v = visibleOwnerSql(req, 'owner_user_id', [], 2);
+    const body = req.body.body || req.body.note || req.body.notes;
+    const data = await crmService.createLeadNote(req.auth, req.params.id, body, v.clause, v.params);
+    return created(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function createLeadCall(req, res, next) {
+  try {
+    const v = visibleOwnerSql(req, 'owner_user_id', [], 2);
+    const data = await crmService.createLeadCall(req.auth, req.params.id, req.body, v.clause, v.params);
+    return created(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function bulkAssignLeads(req, res, next) {
+  try {
+    const v = visibleOwnerSql(req, 'owner_user_id', [], 1);
+    const { leadIds, userId, reason } = req.body;
+    const data = await crmService.bulkAssignLeads(req.auth, leadIds, userId, reason, v.clause, v.params);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function exportLeadsCsv(req, res, next) {
+  try {
+    const v = visibleOwnerSql(req, 'owner_user_id', [], 1);
+    const csvData = await crmService.exportLeadsCsv(req.auth, req.query, v.clause, v.params);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="leads_export_${Date.now()}.csv"`);
+    return res.status(200).send(csvData);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getRecycleBinLeads(req, res, next) {
+  try {
+    const data = await crmService.getRecycleBinLeads(req.auth, req.query);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function restoreLead(req, res, next) {
+  try {
+    const data = await crmService.restoreLead(req.auth, req.params.id);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function permanentlyDeleteLead(req, res, next) {
+  try {
+    const data = await crmService.permanentlyDeleteLead(req.auth, req.params.id);
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
+  getLeadCounts,
+  getTeamLeadsProgress,
+  getMyFollowUps,
+  createLeadFollowUp,
+  updateFollowUpStatus,
+  snoozeFollowUp,
+  createLeadNote,
+  createLeadCall,
+  bulkAssignLeads,
+  exportLeadsCsv,
+  getRecycleBinLeads,
+  restoreLead,
+  permanentlyDeleteLead,
+  getFormSchema,
+  getFormFields,
+  getFormSettings,
+  updateFormSettings,
+  createFormField,
+  updateFormField,
+  deleteFormField,
+  reorderFormFields,
+
   listEntities,
   listLeads,
   getLeadById,
@@ -486,6 +861,21 @@ module.exports = {
   updateAssignmentRule,
   checkDuplicates,
   batchImportLeads,
+  previewCsvImport,
+  listIntegrations,
+  listIntegrationProviders,
+  getIntegrationById,
+  createIntegration,
+  updateIntegration,
+  connectIntegration,
+  deleteIntegration,
+  rotateIntegrationSecret,
+  revokeIntegrationKey,
+  regenerateIntegrationKey,
+  testIntegration,
+  getIntegrationSnippet,
+  listIntegrationEvents,
+  retryIntegrationEvent,
   intakeLead,
   createContact,
   createAccount,

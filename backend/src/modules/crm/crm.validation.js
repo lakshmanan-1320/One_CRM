@@ -66,17 +66,18 @@ const assignmentRuleSchema = z.object({
 });
 
 const batchImportSchema = z.object({
-  leads: z.array(z.object({
-    name: z.string().min(1, 'Lead name is required'),
-    email: z.string().email().nullable().optional().or(z.literal('')),
-    phone: z.string().nullable().optional(),
-    businessType: z.enum(['B2B', 'B2C']).optional().default('B2C'),
-    companyName: z.string().nullable().optional(),
-    jobTitle: z.string().nullable().optional(),
-    source: z.string().nullable().optional(),
-    status: z.string().optional(),
-    notes: z.string().nullable().optional()
-  }))
+  leads: z.array(z.record(z.any())),
+  mapping: z.record(z.string()).optional(),
+  leadSourceId: z.string().uuid().nullable().optional(),
+  assignmentMode: z.enum(['manual', 'round_robin']).optional()
+}).or(z.array(z.record(z.any())));
+
+const previewImportSchema = z.object({
+  headers: z.array(z.string()).optional(),
+  sampleRows: z.array(z.record(z.any())).optional(),
+  mapping: z.record(z.string()).optional(),
+  leadSourceId: z.string().uuid().nullable().optional(),
+  assignmentMode: z.enum(['manual', 'round_robin']).optional()
 });
 
 const intakeLeadSchema = z.object({
@@ -227,6 +228,7 @@ module.exports = {
   sourceToggleSchema,
   assignmentRuleSchema,
   batchImportSchema,
+  previewImportSchema,
   intakeLeadSchema,
   createContactSchema,
   createAccountSchema,

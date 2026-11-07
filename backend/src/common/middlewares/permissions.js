@@ -48,6 +48,8 @@ function requirePermission(permissionCode) {
   };
 }
 
+const { permissionToNavActionMap } = require('../../config/leads.config');
+
 function requireLeadsPermission(permissionCode) {
   return async (req, res, next) => {
     if (req.auth?.type === 'platform') {
@@ -85,15 +87,7 @@ function requireLeadsPermission(permissionCode) {
       let hasNavView = false;
       if (userNavCountRes.rowCount > 0) {
         const action = permissionCode.split('.')[1];
-        const menuActionMap = {
-          assign: 'edit',
-          convert: 'edit',
-          import: 'create',
-          manage_sources: 'edit',
-          manage_rules: 'edit',
-          update: 'edit'
-        };
-        const navAction = menuActionMap[action] || action;
+        const navAction = permissionToNavActionMap[action] || action;
         const access = await pool.query(
           `SELECT 1 FROM client_user_navigation_permissions
            WHERE user_id = $1 AND menu_key = 'leads' AND action_code = $2 LIMIT 1`,

@@ -254,7 +254,7 @@ const MODULE_META = {
           'All Leads',
           'My Leads',
           'Team Leads',
-          'Lead Conversation',
+          // 'Lead Conversation',
           'Lead Conversion',
         ];
       }
@@ -264,7 +264,7 @@ const MODULE_META = {
           'All Leads',
           'My Leads',
           'Team Leads',
-          'Lead Conversation',
+          // 'Lead Conversation',
         ];
       }
 
@@ -1038,6 +1038,27 @@ async function getMe(auth) {
     }
   );
 
+  let userPermissions = [];
+  if (auth.type === 'platform') {
+    userPermissions = ['*'];
+  } else if (auth.panel === 'client_admin' || auth.user?.is_client_admin) {
+    try {
+      const res = await panelRepository.getAllSystemPermissions(auth);
+      userPermissions = res.rows.map((r) => r.code || r.permission_code).filter(Boolean);
+    } catch (err) {
+      console.error('[getMe] Error fetching client admin permissions:', err.message);
+      userPermissions = [];
+    }
+  } else if (auth.roleId) {
+    try {
+      const res = await panelRepository.getRolePermissions(auth, auth.roleId);
+      userPermissions = res.rows.map((r) => r.code || r.permission_code).filter(Boolean);
+    } catch (err) {
+      console.error('[getMe] Error fetching role permissions:', err.message);
+      userPermissions = [];
+    }
+  }
+
   return {
     user: {
       id: auth.user.id,
@@ -1059,6 +1080,7 @@ async function getMe(auth) {
 
     navigation: withoutDisabledSms(withCompanyProfileMenu(filteredNavigation), enabledFeatureCodes),
     enabledFeatures: f.rows,
+    permissions: userPermissions,
   };
 }
 

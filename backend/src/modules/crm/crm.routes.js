@@ -7,6 +7,26 @@ const {
   requireTenantNavigationPermission
 } = require('../../common/middlewares/permissions');
 const { requireFeature } = require('../../common/middlewares/feature.middleware');
+const providerRegistry = require('./integrations/providerRegistry');
+
+const requireTenantIntegrationsEnabled = async (req, res, next) => {
+  try {
+    const tenantId = req.tenantId || req.tenant?.tenant_id || req.auth?.tenantId;
+    const enabled = await providerRegistry.isTenantIntegrationsMasterEnabled(tenantId);
+    if (!enabled) {
+      return res.status(403).json({
+        success: false,
+        error: {
+          code: 'INTEGRATIONS_DISABLED_FOR_TENANT',
+          message: 'Lead integrations are disabled for this client by the administrator.'
+        }
+      });
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
+};
 
 const {
   createLeadSchema,
@@ -118,6 +138,14 @@ router.post(
   crmController.batchImportLeads
 );
 
+// Preview CSV Import with dynamic mapping
+router.post(
+  '/leads/import/preview',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.import'),
+  crmController.previewCsvImport
+);
+
 // Generic Digital Intake Endpoint
 router.post(
   '/leads/intake',
@@ -126,12 +154,267 @@ router.post(
   crmController.intakeLead
 );
 
+// Lead Tab Counts & Views (L2)
+router.get(
+  '/leads/counts',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.view'),
+  crmController.getLeadCounts
+);
+
+router.get(
+  '/leads/team-progress',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.view'),
+  requirePanel('client_admin', 'manager'),
+  crmController.getTeamLeadsProgress
+);
+
+// Follow-ups & Reminders (L3)
+router.get(
+  '/leads/my-follow-ups',
+  requireFeature('lead_management'),
+  requirePermission('activities.view'),
+  crmController.getMyFollowUps
+);
+
+router.patch(
+  '/leads/follow-ups/:id/status',
+  requireFeature('lead_management'),
+  requirePermission('activities.edit'),
+  crmController.updateFollowUpStatus
+);
+
+router.patch(
+  '/leads/follow-ups/:id/snooze',
+  requireFeature('lead_management'),
+  requirePermission('activities.edit'),
+  crmController.snoozeFollowUp
+);
+
+// Bulk Tools (L5)
+router.post(
+  '/leads/bulk-assign',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.assign'),
+  crmController.bulkAssignLeads
+);
+
+router.get(
+  '/leads/export',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.view'),
+  crmController.exportLeadsCsv
+);
+
+// Recycle Bin & Soft Deletes (L6)
+router.get(
+  '/leads/recycle-bin',
+  requireFeature('lead_management'),
+  requirePermission('leads.delete'),
+  crmController.getRecycleBinLeads
+);
+
+router.post(
+  '/leads/recycle-bin/:id/restore',
+  requireFeature('lead_management'),
+  requirePermission('leads.delete'),
+  crmController.restoreLead
+);
+
+router.delete(
+  '/leads/recycle-bin/:id',
+  requireFeature('lead_management'),
+  requirePermission('leads.delete'),
+  crmController.permanentlyDeleteLead
+);
+
+
+// ── Lead Integrations (Staff Client Admin) ───────────────────────────────────
+router.use('/leads/integrations', requireTenantIntegrationsEnabled);
+router.get(
+  '/leads/integrations',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_integrations'),
+  crmController.listIntegrations
+);
+
+router.get(
+  '/leads/integrations/providers',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_integrations'),
+  crmController.listIntegrationProviders
+);
+
+router.get(
+  '/leads/integrations/:id',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_integrations'),
+  crmController.getIntegrationById
+);
+
+router.post(
+  '/leads/integrations',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_integrations'),
+  crmController.createIntegration
+);
+
+router.put(
+  '/leads/integrations/:id',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_integrations'),
+  crmController.updateIntegration
+);
+
+router.post(
+  '/leads/integrations/:id/connect',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_integrations'),
+  crmController.connectIntegration
+);
+
+router.delete(
+  '/leads/integrations/:id',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_integrations'),
+  crmController.deleteIntegration
+);
+
+router.post(
+  '/leads/integrations/:id/rotate-secret',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_integrations'),
+  crmController.rotateIntegrationSecret
+);
+
+router.post(
+  '/leads/integrations/:id/revoke-key',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_integrations'),
+  crmController.revokeIntegrationKey
+);
+
+router.post(
+  '/leads/integrations/:id/regenerate-key',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_integrations'),
+  crmController.regenerateIntegrationKey
+);
+
+router.post(
+  '/leads/integrations/:id/test',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_integrations'),
+  crmController.testIntegration
+);
+
+router.get(
+  '/leads/integrations/:id/snippet',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_integrations'),
+  crmController.getIntegrationSnippet
+);
+
+router.get(
+  '/leads/integrations/:id/events',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.view_integration_events'),
+  crmController.listIntegrationEvents
+);
+
+router.post(
+  '/leads/integrations/:id/events/:eventId/retry',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_integrations'),
+  crmController.retryIntegrationEvent
+);
+
+// --- Manual Lead Form Configuration & Schema ---
+router.get(
+  '/leads/form/schema',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.view'),
+  crmController.getFormSchema
+);
+
+router.get(
+  '/leads/form/settings',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.view'),
+  crmController.getFormSettings
+);
+
+router.patch(
+  '/leads/form/settings',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_forms'),
+  crmController.updateFormSettings
+);
+
+router.get(
+  '/leads/form/fields',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_forms'),
+  crmController.getFormFields
+);
+
+router.post(
+  '/leads/form/fields',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_forms'),
+  crmController.createFormField
+);
+
+router.put(
+  '/leads/form/fields/:id',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_forms'),
+  crmController.updateFormField
+);
+
+router.delete(
+  '/leads/form/fields/:id',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_forms'),
+  crmController.deleteFormField
+);
+
+router.patch(
+  '/leads/form/reorder',
+  requireFeature('lead_management'),
+  requireLeadsPermission('leads.manage_forms'),
+  crmController.reorderFormFields
+);
+
 // Leads List (Supports search, filter, pagination, backwards compatible)
 router.get(
   '/leads',
   requireFeature('lead_management'),
   requirePermission('leads.view'),
   crmController.listLeads
+);
+
+// Lead Quick Actions (Follow-up, Note, Call)
+router.post(
+  '/leads/:id/follow-ups',
+  requireFeature('lead_management'),
+  requirePermission('activities.create'),
+  crmController.createLeadFollowUp
+);
+
+router.post(
+  '/leads/:id/notes',
+  requireFeature('lead_management'),
+  requirePermission('activities.create'),
+  crmController.createLeadNote
+);
+
+router.post(
+  '/leads/:id/calls',
+  requireFeature('lead_management'),
+  requirePermission('calls.create'),
+  crmController.createLeadCall
 );
 
 // Lead Single Details

@@ -16,7 +16,7 @@ require('dotenv').config({ path: path.join(__dirname, '../.env') });
 // and provide mock URL that satisfies masterDb initialization
 process.env.MASTER_DATABASE_URL = 'postgresql://mock_user:mock_pass@localhost:5432/onecrm_test_db';
 
-const { describe, it, beforeEach, afterEach } = require('node:test');
+const { describe, it, before, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert');
 
 const masterDb = require('../src/infrastructure/masterDb');
@@ -24,6 +24,9 @@ const coreModulesService = require('../src/common/services/coreModules.service')
 const { requireFeature } = require('../src/common/middlewares/feature.middleware');
 
 describe('Module Entitlements - Characterization & Enforcement Tests', () => {
+  before(() => {
+    console.log('[TEST DB BANNER - module-entitlements] Database: in-memory mock stubs (no master DB connection)');
+  });
   let originalMasterDbQuery;
 
   beforeEach(() => {

@@ -1,5 +1,6 @@
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '../.env') });
+require('./helpers/disposableDatabaseGuard').assertDisposableMasterUrl(process.env.MASTER_DATABASE_URL);
 /**
  * backend/test/real-db-leads.test.js
  *
@@ -25,6 +26,7 @@ const TEST_DB_CONFIG = {
   password: process.env.TENANT_DB_DEFAULT_PASS || 'OneCRM123',
   database: 'tenant_test_leads'
 };
+require('./helpers/disposableDatabaseGuard').assertDisposableTenantName(TEST_DB_CONFIG.database);
 
 describe('Real Database Leads Concurrency & Integrity Tests', () => {
   let pool;
@@ -37,6 +39,38 @@ describe('Real Database Leads Concurrency & Integrity Tests', () => {
       throw new Error(
         `SAFETY VIOLATION: Refusing to run tests against non-test database "${TEST_DB_CONFIG.database}".`
       );
+    }
+
+    const masterDb = require('../src/infrastructure/masterDb');
+    const { printTestDbBanner } = require('../src/infrastructure/tenant/assertTestTenant');
+    await printTestDbBanner('real-db-leads', masterDb);
+    const { createClientTenant } = require('../src/modules/tenant/tenantProvisioning.service');
+
+    const dbCheck = await masterDb.query(
+      `SELECT 1 FROM pg_database WHERE datname = $1`,
+      [TEST_DB_CONFIG.database]
+    );
+
+    if (dbCheck.rowCount === 0) {
+      await masterDb.query(`DELETE FROM tenant_databases WHERE database_name = $1`, [TEST_DB_CONFIG.database]).catch(() => {});
+      await masterDb.query(`DELETE FROM tenants WHERE company_code LIKE 'realdbtest%'`).catch(() => {});
+      await createClientTenant({
+        company_name: 'Real DB Test Tenant',
+        company_code: 'realdbtest' + Date.now().toString(36).slice(0, 5),
+        industry: 'technology',
+        company_email: 'realdbtest@example.com',
+        company_phone: '+1 555-0999',
+        country: 'India',
+        timezone: 'Asia/Kolkata',
+        currency: 'INR',
+        domain: 'realdbtest.localhost',
+        admin_first_name: 'RealDb',
+        admin_last_name: 'Admin',
+        admin_email: 'admin@realdbtest.com',
+        admin_password: 'Password123!',
+        isTest: true,
+        databaseName: TEST_DB_CONFIG.database
+      });
     }
 
     pool = new Pool(TEST_DB_CONFIG);
@@ -572,5 +606,103 @@ describe('Real Database Leads Concurrency & Integrity Tests', () => {
         return true;
       }
     );
+  });
+  it('9. Visibility Scope: Client Admin lists ALL leads and Manager lists only their team leads', async () => {
+    const crmService = require('../src/modules/crm/crm.service');
+    const { visibleOwnerSql } = require('../src/common/middlewares/permissions');
+
+    const rolesRes = await pool.query("SELECT role_id, role_code FROM roles WHERE role_code IN ('client_admin', 'manager', 'employee')");
+    const mgrRoleId = rolesRes.rows.find(r => r.role_code === 'manager')?.role_id;
+    const empRoleId = rolesRes.rows.find(r => r.role_code === 'employee')?.role_id;
+    const adminRoleId = rolesRes.rows.find(r => r.role_code === 'client_admin')?.role_id;
+
+    // 1. Create Manager Y and Subordinate Y1
+    const mgrYRes = await pool.query(`
+      INSERT INTO users (user_name, email, password_hash, user_status, role_id)
+      VALUES ('Mgr Y', $1, 'hashed', 'active', $2) RETURNING user_id
+    `, [`mgry_${Date.now()}@test.com`, mgrRoleId]);
+    const mgrYId = mgrYRes.rows[0].user_id;
+
+    const empY1Res = await pool.query(`
+      INSERT INTO users (user_name, email, password_hash, user_status, role_id, reports_to_user_id)
+      VALUES ('Emp Y1', $1, 'hashed', 'active', $2, $3) RETURNING user_id
+    `, [`empy1_${Date.now()}@test.com`, empRoleId, mgrYId]);
+    const empY1Id = empY1Res.rows[0].user_id;
+
+    // 2. Create Outsider Manager Z and Subordinate Z1
+    const mgrZRes = await pool.query(`
+      INSERT INTO users (user_name, email, password_hash, user_status, role_id)
+      VALUES ('Mgr Z', $1, 'hashed', 'active', $2) RETURNING user_id
+    `, [`mgrz_${Date.now()}@test.com`, mgrRoleId]);
+    const mgrZId = mgrZRes.rows[0].user_id;
+
+    const empZ1Res = await pool.query(`
+      INSERT INTO users (user_name, email, password_hash, user_status, role_id, reports_to_user_id)
+      VALUES ('Emp Z1', $1, 'hashed', 'active', $2, $3) RETURNING user_id
+    `, [`empz1_${Date.now()}@test.com`, empRoleId, mgrZId]);
+    const empZ1Id = empZ1Res.rows[0].user_id;
+
+    // 3. Create Lead 1 (in Mgr Y team) and Lead 2 (in Mgr Z team)
+    const lead1Res = await pool.query(`
+      INSERT INTO leads (name, email, status, business_type, owner_user_id)
+      VALUES ('Team Y Lead', $1, 'new', 'B2C', $2) RETURNING lead_id
+    `, [`lead1_${Date.now()}@test.com`, empY1Id]);
+    const lead1Id = lead1Res.rows[0].lead_id;
+
+    const lead2Res = await pool.query(`
+      INSERT INTO leads (name, email, status, business_type, owner_user_id)
+      VALUES ('Team Z Lead', $1, 'new', 'B2C', $2) RETURNING lead_id
+    `, [`lead2_${Date.now()}@test.com`, empZ1Id]);
+    const lead2Id = lead2Res.rows[0].lead_id;
+
+    // Test Client Admin visibility: scope "all" (clause: TRUE)
+    const adminReq = {
+      auth: {
+        userId: testAdminAuth.userId,
+        panel: 'client_admin',
+        roleId: adminRoleId,
+        user: { is_client_admin: true },
+        tenantPool: pool
+      }
+    };
+    const adminVis = visibleOwnerSql(adminReq, 'owner_user_id', [], 1);
+    assert.strictEqual(adminVis.clause, 'TRUE');
+    const adminList = await crmService.listLeads(adminReq.auth, {}, adminVis.clause, adminVis.params);
+    const adminLeadIds = adminList.leads.map(l => l.id || l.lead_id);
+    assert.ok(adminLeadIds.includes(lead1Id), 'Client Admin must see Team Y lead');
+    assert.ok(adminLeadIds.includes(lead2Id), 'Client Admin must see Team Z lead');
+
+    // Test Manager Y visibility: scope "team" (recursive CTE)
+    const mgrYReq = {
+      auth: {
+        userId: mgrYId,
+        panel: 'manager',
+        roleId: mgrRoleId,
+        user: { is_client_admin: false },
+        tenantPool: pool
+      },
+      permission: { scope: 'team' }
+    };
+    const mgrYVis = visibleOwnerSql(mgrYReq, 'owner_user_id', [], 1);
+    assert.ok(mgrYVis.clause.includes('WITH RECURSIVE team'));
+    const mgrYList = await crmService.listLeads(mgrYReq.auth, {}, mgrYVis.clause, mgrYVis.params);
+    const mgrYLeadIds = mgrYList.leads.map(l => l.id || l.lead_id);
+    assert.ok(mgrYLeadIds.includes(lead1Id), 'Manager Y must see subordinate Y1 lead');
+    assert.strictEqual(mgrYLeadIds.includes(lead2Id), false, 'Manager Y must NOT see Team Z lead');
+  });
+
+  after(async () => {
+    if (pool) {
+      await pool.end().catch(() => {});
+    }
+    const masterDb = require('../src/infrastructure/masterDb');
+    await masterDb.query(
+      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`,
+      [TEST_DB_CONFIG.database]
+    ).catch(() => {});
+    await masterDb.query(`DROP DATABASE IF EXISTS "${TEST_DB_CONFIG.database}"`).catch(() => {});
+    await masterDb.query(`DELETE FROM tenant_databases WHERE database_name = $1`, [TEST_DB_CONFIG.database]).catch(() => {});
+    await masterDb.query(`DELETE FROM tenants WHERE company_code LIKE 'realdbtest%'`).catch(() => {});
+    await masterDb.shutdown().catch(() => {});
   });
 });

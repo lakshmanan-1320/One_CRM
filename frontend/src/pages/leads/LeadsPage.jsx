@@ -1,14 +1,36 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
+import ConfirmDialog from './components/ConfirmDialog';
+import LeadRulesTab from './components/LeadRulesTab';
+import LeadSourcesTab from './components/LeadSourcesTab';
+
+const IntegrationsTab = lazy(() => import('./components/IntegrationsTab'));
+import MyFollowUpsPanel from './components/MyFollowUpsPanel';
+import RecycleBinModal from './components/RecycleBinModal';
+import BulkAssignModal from './components/BulkAssignModal';
+import TeamProgressView from './components/TeamProgressView';
+const LeadFormTab = lazy(() => import('./components/LeadFormTab'));
+const CsvImportWizardModal = lazy(() => import('./components/CsvImportWizardModal'));
+
+function TabLoadingFallback() {
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 p-8 space-y-4 animate-pulse">
+      <div className="h-5 bg-gray-200 rounded w-1/3"></div>
+      <div className="h-4 bg-gray-200 rounded w-1/2"></div>
+      <div className="h-40 bg-gray-100 rounded-xl"></div>
+    </div>
+  );
+}
 import {
   Users, UserCheck, Shuffle, ArrowRightLeft, UserPlus, Filter,
   Search, RefreshCw, Upload, AlertCircle, CheckCircle2, XCircle,
   Building2, Briefcase, Mail, Phone, Calendar, Clock, ChevronDown,
   Edit2, Trash2, Check, X, ShieldAlert, Sparkles, Layers, Sliders, ChevronLeft, ChevronRight,
-  MessageSquareText, Activity
+  MessageSquareText, Activity, ArrowUp, ArrowDown, Lock, Eye, Plus, DollarSign
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../hooks/useAuth';
+import { usePermissions } from '../../hooks/usePermissions';
 import leadService from '../../services/leadService';
 import SendSmsDialog from '../../features/sms/components/SendSmsDialog';
 import CallLeadButton from '../../features/calling/components/CallLeadButton';
@@ -42,10 +64,39 @@ const emptyLead = {
   notes: '',
 };
 
-export default function LeadsPage() {
-    const { user, panel, me, permissions: ctxPermissions } = useAuth();
+export function getCurrencySymbol(currencyCode) {
+  if (!currencyCode) return '';
+  try {
+    const parts = new Intl.NumberFormat(undefined, {
+      style: 'currency',
+      currency: currencyCode,
+      currencyDisplay: 'narrowSymbol',
+    }).formatToParts(0);
+    const symbolPart = parts.find((p) => p.type === 'currency');
+    return symbolPart ? symbolPart.value : currencyCode;
+  } catch (err) {
+    return currencyCode;
+  }
+}
 
-  // SMS: the row action shows only when SMS is on and this user may send.
+export default function LeadsPage() {
+  const { user, panel } = useAuth();
+  const { hasPermission, isClientAdmin } = usePermissions();
+
+  // Tenant database permissions. Client admins retain the admin bypass used by staging.
+  const canAssign = isClientAdmin || hasPermission('leads.assign');
+  const canConvert = isClientAdmin || hasPermission('leads.convert');
+  const canManageSources = isClientAdmin || hasPermission('leads.manage_sources');
+  const canManageRules = isClientAdmin || hasPermission('leads.manage_rules');
+  const canManageForms = isClientAdmin || hasPermission('leads.manage_forms');
+  const canManageIntegrations = isClientAdmin || hasPermission('leads.manage_integrations');
+  const canImport = isClientAdmin || hasPermission('leads.import') || hasPermission('leads.assign');
+  const canExport = isClientAdmin || hasPermission('leads.export');
+  const canRecycleBin = isClientAdmin || hasPermission('leads.recycle_bin');
+  const [recycleBinOpen, setRecycleBinOpen] = useState(false);
+  const [bulkAssignOpen, setBulkAssignOpen] = useState(false);
+
+  // SMS and calling features from staging.
   const smsStatus = useSmsStore((state) => state.status);
   const fetchSmsStatus = useSmsStore((state) => state.fetchStatus);
   const [smsLead, setSmsLead] = useState(null);
@@ -70,24 +121,40 @@ export default function LeadsPage() {
       setSelectedLeadIds(new Set(leads.map((l) => l.lead_id || l.id)));
     }
   };
+
   useEffect(() => { fetchSmsStatus({ force: true }); }, [fetchSmsStatus]);
 
-  // Role permissions: dynamic, governed by tenant role permissions
-  const permissionsList = ctxPermissions || me?.permissions || user?.permissions || [];
-  const isClientAdmin = panel === 'client_admin' || user?.is_client_admin;
-  const canAssign = isClientAdmin || permissionsList.includes('leads.assign');
-  const canConvert = isClientAdmin || permissionsList.includes('leads.convert');
-  const canManageSources = isClientAdmin || permissionsList.includes('leads.manage_sources');
-  const canManageRules = isClientAdmin || permissionsList.includes('leads.manage_rules');
   const isEmployee = !canAssign && !canConvert && panel === 'employee';
 
 
 
 
   // Navigation tabs
+  // Navigation tabs
+  const [searchParams] = useSearchParams();
+  const urlTab = searchParams.get('tab');
 
-   // Navigation tabs
-  const [activeTab, setActiveTab] = useState('all');
+const tabMap = {
+  'all-leads': 'all',
+  'my-leads': 'my',
+  'team-leads': 'team',
+  'unassigned-leads': 'unassigned',
+  'lead-sources': 'sources',
+  'round-robin-rules': 'rules',
+  'lead-form': 'form',
+  integrations: 'integrations',
+
+  // Lead Conversion uses the existing Leads Management workspace
+  'lead-conversion': 'all',
+};
+
+  const [activeTab, setActiveTab] = useState(
+    tabMap[urlTab] || urlTab || 'all'
+  );
+
+  useEffect(() => {
+    setActiveTab(tabMap[urlTab] || urlTab || 'all');
+  }, [urlTab]);
   const [leadMeta, setLeadMeta] = useState(null);
 
   // Dynamic statuses with fallback defaults
@@ -111,6 +178,10 @@ export default function LeadsPage() {
   const [leadTypes, setLeadTypes] = useState([]);
   const [assignees, setAssignees] = useState([]);
   const [rules, setRules] = useState([]);
+  const [formSchema, setFormSchema] = useState([]);
+  const [canCustomizeForm, setCanCustomizeForm] = useState(false);
+  // Currency resolution: 1. field.config.currency_code -> 2. tenant_settings lead_form_settings.currency_code -> 3. NO symbol (null)
+  const [leadFormCurrencyCode, setLeadFormCurrencyCode] = useState(null);
 
 
 
@@ -134,12 +205,14 @@ export default function LeadsPage() {
   const [targetUserId, setTargetUserId] = useState('');
   const [assignReason, setAssignReason] = useState('');
 
-  // Conversion Modal
-  const [convertModalOpen, setConvertModalOpen] = useState(false);
-  const [leadToConvert, setLeadToConvert] = useState(null);
-  const [convertCompanyName, setConvertCompanyName] = useState('');
-  const [convertDealName, setConvertDealName] = useState('');
-  const [convertDealAmount, setConvertDealAmount] = useState('');
+
+// Conversion Modal
+const [convertModalOpen, setConvertModalOpen] = useState(false);
+const [leadToConvert, setLeadToConvert] = useState(null);
+const [convertCompanyName, setConvertCompanyName] = useState('');
+const [convertDealName, setConvertDealName] = useState('');
+const [convertDealAmount, setConvertDealAmount] = useState('');
+const [createAccount, setCreateAccount] = useState(false);
 
   // Reason Modal (for status change to lost or disqualified)
   const [reasonModalOpen, setReasonModalOpen] = useState(false);
@@ -149,9 +222,28 @@ export default function LeadsPage() {
 
   // CSV Import Modal
   const [importModalOpen, setImportModalOpen] = useState(false);
-  const [importFile, setImportFile] = useState(null);
-  const [importPreview, setImportPreview] = useState([]);
-  const [importing, setImporting] = useState(false);
+
+  // Destructive Delete Confirmation Dialog
+  const [deleteConfirm, setDeleteConfirm] = useState({
+    isOpen: false,
+    lead: null,
+    loading: false,
+  });
+
+  // Keyboard accessibility: Escape key closes top modals
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (createModalOpen) setCreateModalOpen(false);
+        else if (assignModalOpen) setAssignModalOpen(false);
+        else if (convertModalOpen) setConvertModalOpen(false);
+        else if (reasonModalOpen) setReasonModalOpen(false);
+        else if (importModalOpen) setImportModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [createModalOpen, assignModalOpen, convertModalOpen, reasonModalOpen, importModalOpen]);
 
   // Load Metadata (Sources, Types, Assignees, Rules, Metrics)
   const loadMetadata = useCallback(async () => {
@@ -165,6 +257,12 @@ export default function LeadsPage() {
       if (metricsRes.data?.data) setMetrics(metricsRes.data.data);
       if (sourcesRes.data?.data) setSources(sourcesRes.data.data);
       if (typesRes.data?.data) setLeadTypes(typesRes.data.data);
+      const schemaRes = await leadService.getFormSchema().catch(() => ({ data: { data: { fields: [] } } }));
+      if (schemaRes.data?.data) {
+        setFormSchema(schemaRes.data.data.fields || []);
+        setCanCustomizeForm(Boolean(schemaRes.data.data.can_customize_lead_form));
+        setLeadFormCurrencyCode(schemaRes.data.data.currency_code || null);
+      }
 
       if (canAssign) {
         const assigneesRes = await leadService.getEligibleAssignees().catch(() => ({ data: { data: [] } }));
@@ -237,6 +335,8 @@ export default function LeadsPage() {
     }
   }, [loadLeads, activeTab]);
 
+
+
   // Live duplicate check on create/edit form
   useEffect(() => {
     if (!createModalOpen) {
@@ -280,7 +380,7 @@ export default function LeadsPage() {
   // Open Create Drawer
   const openCreateModal = () => {
     setEditingLead(null);
-    setForm(emptyLead);
+    setForm({ ...emptyLead, customFields: {} });
     setDuplicateWarning(null);
     setCreateModalOpen(true);
   };
@@ -300,6 +400,7 @@ export default function LeadsPage() {
       status: lead.status || 'new',
       nextFollowUpAt: lead.next_follow_up_at ? lead.next_follow_up_at.slice(0, 16) : '',
       notes: lead.notes || '',
+      customFields: lead.custom_fields || {},
     });
     setDuplicateWarning(null);
     setCreateModalOpen(true);
@@ -322,6 +423,7 @@ export default function LeadsPage() {
         sourceId: form.sourceId || null,
         leadTypeId: form.leadTypeId || null,
         nextFollowUpAt: form.nextFollowUpAt ? new Date(form.nextFollowUpAt).toISOString() : null,
+        customFields: form.customFields || {},
       };
 
       if (editingLead) {
@@ -378,45 +480,65 @@ export default function LeadsPage() {
     }
   };
 
-  // Open Convert Modal
-  const openConvertModal = (lead) => {
-    if (lead.status === 'converted') {
-      toast.info('This lead is already converted.');
-      return;
-    }
-    setLeadToConvert(lead);
-    setConvertCompanyName(lead.company_name || '');
-    setConvertDealName(lead.company_name ? `${lead.company_name} Opportunity` : `${lead.name} Deal`);
-    setConvertDealAmount('');
-    setConvertModalOpen(true);
-  };
+// Open Convert Modal
+const openConvertModal = (lead) => {
+  if (lead.status === 'converted') {
+    toast.info('This lead is already converted.');
+    return;
+  }
 
-  // Submit Lead Conversion
-  const handleConvertLead = async () => {
-    if (!leadToConvert) return;
-    setSubmitting(true);
-    try {
-      const payload = {
-        companyName: convertCompanyName.trim() || undefined,
-        dealName: convertDealName.trim() || undefined,
-        dealAmount: convertDealAmount ? parseFloat(convertDealAmount) : undefined,
-      };
+  setLeadToConvert(lead);
+  setConvertCompanyName(lead.company_name || '');
+  setConvertDealName('');
+  setConvertDealAmount('');
+  setCreateAccount(false);
+  setConvertModalOpen(true);
+};
 
-      const res = await leadService.convertLead(leadToConvert.lead_id || leadToConvert.id, payload);
-      if (res.data?.data?.alreadyConverted) {
-        toast.info('Lead was already converted.');
-      } else {
-        toast.success(`Lead successfully converted to Contact: ${leadToConvert.name}!`);
-      }
-      setConvertModalOpen(false);
-      loadLeads();
-      loadMetadata();
-    } catch (err) {
-      toast.error(err.response?.data?.error?.message || 'Failed to convert lead.');
-    } finally {
-      setSubmitting(false);
+// Submit Lead Conversion
+const handleConvertLead = async () => {
+  if (!leadToConvert) return;
+
+  setSubmitting(true);
+
+  try {
+    const payload = {
+      createAccount,
+      companyName: createAccount
+        ? convertCompanyName.trim() || undefined
+        : undefined,
+      dealName: convertDealName.trim() || undefined,
+      dealAmount: convertDealName.trim()
+        ? (convertDealAmount ? parseFloat(convertDealAmount) : 0)
+        : undefined,
+    };
+
+    const res = await leadService.convertLead(
+      leadToConvert.lead_id || leadToConvert.id,
+      payload
+    );
+
+    if (res.data?.data?.alreadyConverted) {
+      toast.info('Lead was already converted.');
+    } else {
+      toast.success(
+        `Lead successfully converted to Contact: ${leadToConvert.name}!`
+      );
     }
-  };
+
+    setConvertModalOpen(false);
+    setLeadToConvert(null);
+    loadLeads();
+    loadMetadata();
+
+  } catch (err) {
+    toast.error(
+      err.response?.data?.error?.message || 'Failed to convert lead.'
+    );
+  } finally {
+    setSubmitting(false);
+  }
+};
 
   // Handle Quick Status Change
   const handleStatusChange = async (lead, newStatus) => {
@@ -466,14 +588,26 @@ export default function LeadsPage() {
   };
 
   // Delete Lead
-  const handleDeleteLead = async (lead) => {
-    if (!window.confirm(`Are you sure you want to delete lead "${lead.name}"?`)) return;
+  const handleDeleteLead = (lead) => {
+    setDeleteConfirm({
+      isOpen: true,
+      lead,
+      loading: false,
+    });
+  };
+
+  const confirmDeleteLead = async () => {
+    const lead = deleteConfirm.lead;
+    if (!lead) return;
+    setDeleteConfirm((prev) => ({ ...prev, loading: true }));
     try {
       await leadService.deleteLead(lead.lead_id || lead.id);
+      setDeleteConfirm({ isOpen: false, lead: null, loading: false });
       toast.success('Lead deleted successfully.');
       loadLeads();
       loadMetadata();
     } catch (err) {
+      setDeleteConfirm((prev) => ({ ...prev, loading: false }));
       toast.error(err.response?.data?.error?.message || 'Failed to delete lead.');
     }
   };
@@ -504,67 +638,32 @@ export default function LeadsPage() {
     }
   };
 
-  // Handle CSV file selection and parsing
-  const handleFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImportFile(file);
-
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      const text = evt.target?.result;
-      if (typeof text !== 'string') return;
-      const lines = text.split(/\r?\n/).filter(Boolean);
-      if (lines.length < 2) return;
-
-      const headers = lines[0].split(',').map((h) => h.trim().toLowerCase());
-      const parsedRows = [];
-
-      for (let i = 1; i < lines.length; i++) {
-        const values = lines[i].split(',').map((v) => v.trim().replace(/^"|"$/g, ''));
-        if (values.length < 1 || !values[0]) continue;
-
-        const rowObj = {
-          name: values[headers.indexOf('name')] || values[0],
-          email: values[headers.indexOf('email')] || '',
-          phone: values[headers.indexOf('phone')] || '',
-          businessType: (values[headers.indexOf('businesstype')] || values[headers.indexOf('business_type')] || 'B2C').toUpperCase() === 'B2B' ? 'B2B' : 'B2C',
-          companyName: values[headers.indexOf('companyname')] || values[headers.indexOf('company_name')] || '',
-          jobTitle: values[headers.indexOf('jobtitle')] || values[headers.indexOf('job_title')] || '',
-          source: values[headers.indexOf('source')] || 'manual',
-          notes: values[headers.indexOf('notes')] || '',
-        };
-        parsedRows.push(rowObj);
-      }
-      setImportPreview(parsedRows);
-    };
-    reader.readAsText(file);
-  };
-
-  // Execute Batch CSV Import
-  const handleExecuteImport = async () => {
-    if (importPreview.length === 0) {
-      toast.error('No rows to import.');
-      return;
-    }
-    setImporting(true);
-    try {
-      const res = await leadService.importLeads(importPreview);
-      const result = res.data?.data || res.data;
-      toast.success(`Import completed: ${result.imported} leads added, ${result.skipped} skipped.`);
-      setImportModalOpen(false);
-      setImportFile(null);
-      setImportPreview([]);
-      loadLeads();
-      loadMetadata();
-    } catch (err) {
-      toast.error(err.response?.data?.error?.message || 'Failed to import CSV.');
-    } finally {
-      setImporting(false);
-    }
-  };
 
   // Clear all filters
+  // Export Leads to CSV
+  const handleExportCsv = async () => {
+    try {
+      const res = await leadService.exportLeads({
+        scope: activeTab,
+        status: statusFilter || undefined,
+        source_id: sourceFilter || undefined,
+        search: searchTerm || undefined,
+      });
+      const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `leads_export_${new Date().toISOString().split('T')[0]}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode.removeChild(link);
+      window.URL.revokeObjectURL(url);
+      toast.success('Leads exported successfully.');
+    } catch (err) {
+      toast.error(err.response?.data?.error?.message || 'Failed to export leads.');
+    }
+  };
+
   const resetFilters = () => {
     setSearchTerm('');
     setStatusFilter('');
@@ -609,6 +708,7 @@ export default function LeadsPage() {
 
           {canCall && (
             <button
+              type="button"
               onClick={() => {
                 if (selectedLeadIds.size === 0 && leads.length > 0) {
                   setSelectedLeadIds(new Set(leads.map((l) => l.lead_id || l.id)));
@@ -623,9 +723,38 @@ export default function LeadsPage() {
             </button>
           )}
 
-          {canAssign && (
+          {selectedLeadIds.size > 0 && canAssign && (
             <button
-              onClick={() => { setImportModalOpen(true); setImportPreview([]); setImportFile(null); }}
+              onClick={() => setBulkAssignOpen(true)}
+              className="flex items-center gap-2 px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 shadow-sm transition"
+            >
+              Bulk Assign ({selectedLeadIds.size})
+            </button>
+          )}
+
+          {canExport && (
+            <button
+              onClick={handleExportCsv}
+              className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50 shadow-sm transition"
+              title="Export CSV"
+            >
+              Export CSV
+            </button>
+          )}
+
+          {canRecycleBin && (
+            <button
+              onClick={() => setRecycleBinOpen(true)}
+              className="flex items-center gap-2 px-3 py-2 bg-white border border-red-200 text-red-600 rounded-lg text-sm font-medium hover:bg-red-50 shadow-sm transition"
+              title="Recycle Bin"
+            >
+              Recycle Bin
+            </button>
+          )}
+
+          {canImport && (
+            <button
+              onClick={() => setImportModalOpen(true)}
               className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 shadow-sm transition"
             >
               <Upload size={16} />
@@ -727,6 +856,13 @@ export default function LeadsPage() {
           )}
         </button>
 
+        <button
+          onClick={() => { setActiveTab('team'); }}
+          className={`pb-3 border-b-2 transition ${activeTab === 'team' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+        >
+          Team Leads
+        </button>
+
         {canManageSources && (
           <button
             onClick={() => setActiveTab('sources')}
@@ -742,6 +878,24 @@ export default function LeadsPage() {
             className={`pb-3 border-b-2 transition ${activeTab === 'rules' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
           >
             Round Robin Rules
+          </button>
+        )}
+
+        {canManageForms && (
+          <button
+            onClick={() => setActiveTab('form')}
+            className={`pb-3 border-b-2 transition ${activeTab === 'form' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+          >
+            Lead Form
+          </button>
+        )}
+
+        {canManageIntegrations && (
+          <button
+            onClick={() => setActiveTab('integrations')}
+            className={`pb-3 border-b-2 transition ${activeTab === 'integrations' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+          >
+            Integrations
           </button>
         )}
       </div>
@@ -1114,72 +1268,45 @@ export default function LeadsPage() {
         </div>
       )}
 
+      {/* Tab: Team Leads Progress & Manager Overview */}
+      {activeTab === 'team' && (
+        <TeamProgressView />
+      )}
+
       {/* Tab: Configurable Lead Sources */}
       {activeTab === 'sources' && canManageSources && (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 space-y-4">
-          <div>
-            <h2 className="text-lg font-bold text-gray-900">Lead Sources Management</h2>
-            <p className="text-sm text-gray-500">Enable or disable digital, social, paid ads, and direct lead sources for your workspace.</p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {sources.map((src) => (
-              <div key={src.lead_source_id} className="p-4 border border-gray-200 rounded-xl flex items-center justify-between hover:border-gray-300 transition">
-                <div>
-                  <div className="font-semibold text-gray-800">{src.name}</div>
-                  <div className="text-xs text-gray-400 mt-0.5">{src.source_code} · {src.source_type}</div>
-                </div>
-                <button
-                  onClick={() => handleToggleSource(src.lead_source_id, src.active)}
-                  className={`w-11 h-6 flex items-center rounded-full p-1 transition duration-300 ${src.active ? 'bg-blue-600 justify-end' : 'bg-gray-300 justify-start'}`}
-                >
-                  <div className="bg-white w-4 h-4 rounded-full shadow-md transform transition" />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
+        <LeadSourcesTab
+          sources={sources}
+          onToggleSource={handleToggleSource}
+        />
       )}
 
       {/* Tab: Round Robin Configuration */}
       {activeTab === 'rules' && canManageRules && (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 space-y-6">
-          <div>
-            <h2 className="text-lg font-bold text-gray-900">Round Robin Auto-Assignment Settings</h2>
-            <p className="text-sm text-gray-500">Configure deterministic, shift-aware rotation across active team members with concurrency locking.</p>
-          </div>
+        <LeadRulesTab
+          rules={rules}
+          onToggleRule={handleToggleRule}
+        />
+      )}
 
-          {rules.length === 0 ? (
-            <p className="text-sm text-gray-500">No active assignment rules found.</p>
-          ) : (
-            rules.map((rule) => (
-              <div key={rule.rule_id} className="border border-gray-200 rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h3 className="text-base font-semibold text-gray-800">{rule.rule_name}</h3>
-                    <p className="text-xs text-gray-500">Type: {rule.rule_type} · Assignments completed: {rule.assignment_count}</p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs font-medium text-gray-600">Active Status</span>
-                    <button
-                      onClick={() => handleToggleRule(rule.rule_id, rule.is_active)}
-                      className={`w-11 h-6 flex items-center rounded-full p-1 transition duration-300 ${rule.is_active ? 'bg-blue-600 justify-end' : 'bg-gray-300 justify-start'}`}
-                    >
-                      <div className="bg-white w-4 h-4 rounded-full shadow-md transform transition" />
-                    </button>
-                  </div>
-                </div>
+      {/* Tab: Lead Form Configuration & Settings */}
 
-                <div className="bg-gray-50 p-4 rounded-lg text-xs space-y-1.5 text-gray-600 border border-gray-200">
-                  <div className="font-semibold text-gray-700">Rotation Policy:</div>
-                  <p>• Only active users with role matching ({JSON.stringify(rule.eligible_role_codes)}) are eligible.</p>
-                  <p>• Cursor advances deterministically after each assignment to eliminate agent starvation.</p>
-                  <p>• Uses PostgreSQL <code className="bg-gray-200 px-1 py-0.5 rounded">SELECT ... FOR UPDATE</code> row-level locking to prevent race conditions during concurrent intake.</p>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
+      {/* Tab: Lead Intake & Ingestion Integrations */}
+      {activeTab === 'integrations' && canManageIntegrations && (
+        <Suspense fallback={<TabLoadingFallback />}>
+          <IntegrationsTab leadSources={sources} />
+        </Suspense>
+      )}
+
+      {/* Tab: Lead Form Configuration & Settings */}
+      {activeTab === 'form' && canManageForms && (
+        <Suspense fallback={<TabLoadingFallback />}>
+          <LeadFormTab
+            canCustomizeForm={canCustomizeForm}
+            leadFormCurrencyCode={leadFormCurrencyCode}
+            onSchemaChanged={loadMetadata}
+          />
+        </Suspense>
       )}
 
       {/* --- MODAL: Create / Edit Lead --- */}
@@ -1377,6 +1504,87 @@ export default function LeadsPage() {
                 />
               </div>
 
+
+              {/* Dynamic Custom Fields */}
+              {formSchema.filter(f => !f.is_fixed && !f.is_system && f.active).length > 0 && (
+                <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 space-y-3">
+                  <div className="text-xs font-bold text-gray-700 uppercase tracking-wider">Custom Fields</div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {formSchema.filter(f => !f.is_fixed && !f.is_system && f.active).map(f => (
+                      <div key={f.field_key} className={f.field_type === 'textarea' ? 'md:col-span-2' : ''}>
+                        <label className="block text-xs font-semibold text-gray-700 mb-1">
+                          {f.label} {f.required && <span className="text-red-500">*</span>}
+                        </label>
+                        {f.field_type === 'select' ? (
+                          <select
+                            value={form.customFields?.[f.field_key] || ''}
+                            onChange={(e) => setForm(p => ({ ...p, customFields: { ...p.customFields, [f.field_key]: e.target.value } }))}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                            required={f.required}
+                          >
+                            <option value="">{f.placeholder || 'Select option...'}</option>
+                            {(f.options || []).map((opt, idx) => {
+                              const val = typeof opt === 'object' && opt !== null ? (opt.value ?? opt.label) : opt;
+                              const lbl = typeof opt === 'object' && opt !== null ? (opt.label ?? opt.value) : opt;
+                              return <option key={idx} value={val}>{lbl}</option>;
+                            })}
+                          </select>
+                        ) : f.field_type === 'boolean' ? (
+                          <div className="flex items-center gap-2 pt-2">
+                            <input
+                              type="checkbox"
+                              id={`cf_${f.field_key}`}
+                              checked={Boolean(form.customFields?.[f.field_key])}
+                              onChange={(e) => setForm(p => ({ ...p, customFields: { ...p.customFields, [f.field_key]: e.target.checked } }))}
+                              className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-gray-300"
+                            />
+                            <label htmlFor={`cf_${f.field_key}`} className="text-xs text-gray-600">
+                              {f.placeholder || f.label}
+                            </label>
+                          </div>
+                        ) : f.field_type === 'textarea' ? (
+                          <textarea
+                            rows={2}
+                            value={form.customFields?.[f.field_key] || ''}
+                            onChange={(e) => setForm(p => ({ ...p, customFields: { ...p.customFields, [f.field_key]: e.target.value } }))}
+                            placeholder={f.placeholder || ''}
+                            required={f.required}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                          />
+                        ) : f.field_type === 'currency' ? (
+                          <div className="relative">
+                            {getCurrencySymbol(f.config?.currency_code || leadFormCurrencyCode) ? (
+                              <span className="absolute left-3 top-2 text-gray-500 text-sm font-medium">
+                                {getCurrencySymbol(f.config?.currency_code || leadFormCurrencyCode)}
+                              </span>
+                            ) : null}
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={form.customFields?.[f.field_key] || ''}
+                              onChange={(e) => setForm(p => ({ ...p, customFields: { ...p.customFields, [f.field_key]: e.target.value } }))}
+                              placeholder={f.placeholder || '0.00'}
+                              required={f.required}
+                              className={`w-full ${getCurrencySymbol(f.config?.currency_code || leadFormCurrencyCode) ? 'pl-7 pr-3' : 'px-3'} py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none`}
+                            />
+                          </div>
+                        ) : (
+                          <input
+                            type={f.field_type === 'number' ? 'number' : f.field_type === 'date' ? 'date' : f.field_type === 'url' ? 'url' : 'text'}
+                            value={form.customFields?.[f.field_key] || ''}
+                            onChange={(e) => setForm(p => ({ ...p, customFields: { ...p.customFields, [f.field_key]: e.target.value } }))}
+                            placeholder={f.placeholder || ''}
+                            required={f.required}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                          />
+                        )}
+                        {f.help_text && <p className="text-[10px] text-gray-400 mt-0.5">{f.help_text}</p>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Buttons */}
               <div className="flex justify-end gap-3 pt-3 border-t">
                 <button
@@ -1489,88 +1697,162 @@ export default function LeadsPage() {
       )}
 
       {/* --- MODAL: Convert Lead --- */}
-      {convertModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl p-6 space-y-5">
-            <div className="flex items-center justify-between border-b pb-3">
-              <h2 className="text-lg font-bold text-gray-900">Convert Lead to Contact</h2>
-              <button onClick={() => setConvertModalOpen(false)} className="text-gray-400 hover:text-gray-600">
-                <X size={20} />
-              </button>
-            </div>
 
-            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800">
-              Converting this lead will create a verified CRM Contact linked to an Account, mark the lead as Converted, and record conversion history.
-            </div>
+{convertModalOpen && (
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="w-full max-w-lg rounded-xl bg-white shadow-xl">
 
-            <div className="space-y-3 text-sm">
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Contact Name</label>
-                <input
-                  type="text"
-                  disabled
-                  value={leadToConvert?.name || ''}
-                  className="w-full px-3 py-2 border border-gray-200 bg-gray-50 rounded-lg text-sm text-gray-600"
-                />
-              </div>
-
-              {leadToConvert?.business_type === 'B2B' && (
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Company Account Name</label>
-                  <input
-                    type="text"
-                    value={convertCompanyName}
-                    onChange={(e) => setConvertCompanyName(e.target.value)}
-                    placeholder="Company name for account"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Opportunity / Deal Name (optional)</label>
-                <input
-                  type="text"
-                  value={convertDealName}
-                  onChange={(e) => setConvertDealName(e.target.value)}
-                  placeholder="Deal name"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Expected Deal Amount (optional)</label>
-                <input
-                  type="number"
-                  min="0"
-                  value={convertDealAmount}
-                  onChange={(e) => setConvertDealAmount(e.target.value)}
-                  placeholder="e.g. 50000"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-3 pt-3 border-t">
-              <button
-                type="button"
-                onClick={() => setConvertModalOpen(false)}
-                className="px-4 py-2 text-sm text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleConvertLead}
-                className="px-4 py-2 text-sm text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition disabled:opacity-50"
-              >
-                {submitting ? 'Converting...' : 'Convert to Contact'}
-              </button>
-            </div>
-          </div>
+      <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
+        <div>
+          <h2 className="text-lg font-semibold text-gray-900">
+            Convert Lead
+          </h2>
+          <p className="mt-1 text-sm text-gray-500">
+            Create a Contact and optionally associate an Account or Deal.
+          </p>
         </div>
-      )}
+
+        <button
+          type="button"
+          onClick={() => setConvertModalOpen(false)}
+          className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+          disabled={submitting}
+        >
+          <X size={20} />
+        </button>
+      </div>
+
+      <div className="space-y-5 px-6 py-5">
+
+        <div className="rounded-lg bg-blue-50 p-3">
+          <p className="text-xs font-medium uppercase text-blue-600">
+            Converting Lead
+          </p>
+          <p className="mt-1 font-semibold text-gray-900">
+            {leadToConvert?.name}
+          </p>
+          <p className="text-sm text-gray-600">
+            {leadToConvert?.email || 'No email'}
+            {leadToConvert?.phone ? ` · ${leadToConvert.phone}` : ''}
+          </p>
+        </div>
+
+        <div className="rounded-lg border border-gray-200 p-4">
+          <div className="flex items-center gap-2">
+            <UserCheck size={18} className="text-blue-600" />
+            <p className="font-semibold text-gray-900">
+              Contact
+            </p>
+            <span className="ml-auto rounded-full bg-green-100 px-2 py-1 text-xs font-medium text-green-700">
+              Required
+            </span>
+          </div>
+
+          <p className="mt-2 text-sm text-gray-500">
+            A Contact will always be created using the Lead's details.
+          </p>
+        </div>
+
+        <div className="space-y-3 rounded-lg border border-gray-200 p-4">
+          <label className="flex cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={createAccount}
+              onChange={(e) => setCreateAccount(e.target.checked)}
+              className="h-4 w-4 rounded border-gray-300 text-blue-600"
+            />
+            <Building2 size={18} className="text-blue-600" />
+            <span className="text-sm font-semibold text-gray-800">
+              Create or link an Account
+            </span>
+            <span className="ml-auto text-xs text-gray-400">
+              Optional
+            </span>
+          </label>
+
+          {createAccount && (
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-gray-700">
+                Company Name
+              </label>
+              <input
+                type="text"
+                value={convertCompanyName}
+                onChange={(e) => setConvertCompanyName(e.target.value)}
+                placeholder="Enter company name"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-3 rounded-lg border border-gray-200 p-4">
+          <div className="flex items-center gap-2">
+            <Briefcase size={18} className="text-blue-600" />
+            <span className="text-sm font-semibold text-gray-800">
+              Create a Deal
+            </span>
+            <span className="ml-auto text-xs text-gray-400">
+              Optional
+            </span>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-gray-700">
+              Deal Name
+            </label>
+            <input
+              type="text"
+              value={convertDealName}
+              onChange={(e) => setConvertDealName(e.target.value)}
+              placeholder="Leave blank to skip Deal creation"
+              className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          {convertDealName.trim() && (
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-gray-700">
+                Expected Deal Amount
+              </label>
+              <input
+                type="number"
+                min="0"
+                value={convertDealAmount}
+                onChange={(e) => setConvertDealAmount(e.target.value)}
+                placeholder="e.g. 50000"
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          )}
+        </div>
+
+      </div>
+
+      <div className="flex justify-end gap-3 border-t border-gray-200 px-6 py-4">
+        <button
+          type="button"
+          onClick={() => setConvertModalOpen(false)}
+          disabled={submitting}
+          className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+        >
+          Cancel
+        </button>
+
+        <button
+          type="button"
+          onClick={handleConvertLead}
+          disabled={submitting}
+          className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {submitting ? 'Converting...' : 'Convert Lead'}
+        </button>
+      </div>
+
+    </div>
+  </div>
+)}
+
 
       {/* --- MODAL: Reason (Lost or Disqualified) --- */}
       {reasonModalOpen && (
@@ -1621,82 +1903,20 @@ export default function LeadsPage() {
         </div>
       )}
 
-      {/* --- MODAL: CSV Import --- */}
-      {importModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl p-6 space-y-5">
-            <div className="flex items-center justify-between border-b pb-3">
-              <h2 className="text-lg font-bold text-gray-900">Import Leads from CSV</h2>
-              <button onClick={() => setImportModalOpen(false)} className="text-gray-400 hover:text-gray-600">
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-800">
-              Expected CSV columns: <code className="bg-blue-100 px-1 py-0.5 rounded font-mono">Name, Email, Phone, BusinessType (B2B/B2C), CompanyName, JobTitle, Source, Notes</code>.
-            </div>
-
-            <div>
-              <input
-                type="file"
-                accept=".csv"
-                onChange={handleFileChange}
-                className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
-              />
-            </div>
-
-            {importPreview.length > 0 && (
-              <div className="space-y-2">
-                <div className="text-xs font-semibold text-gray-700">
-                  Preview ({importPreview.length} leads detected):
-                </div>
-                <div className="border border-gray-200 rounded-xl overflow-x-auto max-h-48 text-xs">
-                  <table className="w-full text-left">
-                    <thead className="bg-gray-50 border-b">
-                      <tr>
-                        <th className="p-2">Name</th>
-                        <th className="p-2">Type</th>
-                        <th className="p-2">Company</th>
-                        <th className="p-2">Email</th>
-                        <th className="p-2">Phone</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {importPreview.slice(0, 5).map((row, idx) => (
-                        <tr key={idx}>
-                          <td className="p-2 font-medium">{row.name}</td>
-                          <td className="p-2">{row.businessType}</td>
-                          <td className="p-2">{row.companyName || '—'}</td>
-                          <td className="p-2">{row.email || '—'}</td>
-                          <td className="p-2">{row.phone || '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            <div className="flex justify-end gap-3 pt-3 border-t">
-              <button
-                type="button"
-                onClick={() => setImportModalOpen(false)}
-                className="px-4 py-2 text-sm text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={importing || importPreview.length === 0}
-                onClick={handleExecuteImport}
-                className="px-4 py-2 text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition disabled:opacity-50"
-              >
-                {importing ? 'Importing...' : `Import ${importPreview.length} Leads`}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* --- MODAL: CSV Import Wizard --- */}
+      <Suspense fallback={null}>
+        {importModalOpen && (
+          <CsvImportWizardModal
+            isOpen={importModalOpen}
+            onClose={() => setImportModalOpen(false)}
+            sources={sources}
+            onSuccess={() => {
+              loadLeads();
+              loadMetadata();
+            }}
+          />
+        )}
+      </Suspense>
 
       <SendSmsDialog
         open={Boolean(smsLead)}
@@ -1720,6 +1940,18 @@ export default function LeadsPage() {
           setSelectedLeadIds(new Set());
           loadLeads();
         }}
+      />
+
+      {/* Destructive confirmation for lead deletion */}
+      <ConfirmDialog
+        isOpen={deleteConfirm.isOpen}
+        title="Delete Lead"
+        message={`Are you sure you want to delete lead "${deleteConfirm.lead?.name}"? This action cannot be undone.`}
+        confirmText="Delete Lead"
+        confirmVariant="danger"
+        loading={deleteConfirm.loading}
+        onConfirm={confirmDeleteLead}
+        onCancel={() => setDeleteConfirm({ isOpen: false, lead: null, loading: false })}
       />
     </div>
   );

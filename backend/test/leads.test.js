@@ -22,7 +22,7 @@ require('dotenv').config({ path: path.join(__dirname, '../.env') });
 // and provide mock URL if not set
 process.env.MASTER_DATABASE_URL = 'postgresql://mock_user:mock_pass@localhost:5432/onecrm_test_db';
 
-const { describe, it, beforeEach } = require('node:test');
+const { describe, it, before, beforeEach } = require('node:test');
 const assert = require('node:assert');
 
 const crmService = require('../src/modules/crm/crm.service');
@@ -32,6 +32,9 @@ const { requirePanel } = require('../src/common/middlewares/auth');
 const { requirePermission, visibleOwnerSql } = require('../src/common/middlewares/permissions');
 
 describe('Leads Management Module Tests', () => {
+  before(() => {
+    console.log('[TEST DB BANNER - leads] Database: in-memory mock stubs (no master DB connection)');
+  });
   beforeEach(() => {
     const currentUrl = process.env.MASTER_DATABASE_URL || '';
     if (!currentUrl.toLowerCase().includes('test')) {
@@ -521,15 +524,23 @@ describe('Leads Management Module Tests', () => {
       const batch = [
         { name: 'Lead One', email: 'one@test.com', businessType: 'B2C' },
         { name: '', email: 'missing-name@test.com' }, // Invalid!
+        { name: 'No Contact Lead' }, // Invalid (no email or phone)!
         { name: 'Lead Two', email: 'two@test.com', businessType: 'B2C' }
       ];
 
       const res = await crmService.batchImportLeads(auth, batch);
-      assert.strictEqual(res.total, 3);
-      assert.strictEqual(res.imported, 2);
-      assert.strictEqual(res.skipped, 1);
-      assert.strictEqual(res.errors.length, 1);
+      assert.strictEqual(res.total, 4);
+      assert.strictEqual(res.skipped, 2);
+      assert.strictEqual(res.errors.length, 2);
+
       assert.strictEqual(res.errors[0].row, 2);
+      assert.strictEqual(res.errors[0].error, 'Name is required');
+      assert.strictEqual(res.errors[1].row, 3);
+      assert.strictEqual(res.errors[1].error, 'Either email or phone number is required');
+      assert.strictEqual(res.imported, 2);
+
+
+
     });
 
     it('intakeLead should validate B2B requirement and flag duplicates in sourceDetails', async () => {

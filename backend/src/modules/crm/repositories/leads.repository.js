@@ -19,6 +19,50 @@ const leadsLifecycle = require('../../../config/leads.lifecycle');
 
 // Schema cache per tenant database to prevent redundant queries
 const schemaSupportCache = new Map();
+const schema050SupportCache = new Map();
+const schema053SupportCache = new Map();
+
+function _clearSchemaCache() {
+  schemaSupportCache.clear();
+  schema050SupportCache.clear();
+  schema053SupportCache.clear();
+}
+
+async function check053Schema(pool) {
+  if (!pool) return false;
+  const dbKey = pool.options?.database || 'unknown';
+  if (schema053SupportCache.has(dbKey)) {
+    return schema053SupportCache.get(dbKey);
+  }
+  try {
+    const res = await pool.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'leads' AND column_name = 'deleted_at' LIMIT 1"
+    );
+    const has053 = res.rows.some(r => r.column_name === "deleted_at");
+    schema053SupportCache.set(dbKey, has053);
+    return has053;
+  } catch (err) {
+    return false;
+  }
+}
+
+async function check050Schema(pool) {
+  if (!pool) return false;
+  const dbKey = pool.options?.database || 'unknown';
+  if (schema050SupportCache.has(dbKey)) {
+    return schema050SupportCache.get(dbKey);
+  }
+  try {
+    const res = await pool.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'leads' AND column_name = 'external_id' LIMIT 1`
+    );
+    const has050 = res.rows.some(r => r.column_name === "external_id");
+    schema050SupportCache.set(dbKey, has050);
+    return has050;
+  } catch (err) {
+    return false;
+  }
+}
 
 async function checkLeadsSchema(pool) {
   if (!pool) return false;
@@ -320,7 +364,7 @@ async function createLead(auth, data, { client } = {}) {
       owner,
       data.contactId || null,
       data.accountId || null,
-      JSON.stringify(data.customFields || {})
+      JSON.stringify(data.customFields || data.custom_fields || {})
     ];
     return pool.query(legacySql, params);
   }
@@ -328,6 +372,50 @@ async function createLead(auth, data, { client } = {}) {
   const businessType = data.businessType === 'B2B' ? 'B2B' : 'B2C';
   const companyName = businessType === 'B2B' ? (data.companyName || null) : null;
   const captureMethod = data.captureMethod || 'manual';
+
+  const has050 = await check050Schema(pool);
+
+  if (has050) {
+    const sql = `
+      INSERT INTO leads(
+        name, email, phone, source_id, source, status, owner_user_id,
+        lead_type_id, business_type, company_name, job_title, capture_method,
+        source_details, next_follow_up_at, notes, created_by, custom_fields, captured_at,
+        external_id, integration_id
+      )
+      VALUES(
+        $1, $2, $3, $4, $5, COALESCE($6, 'new'), $7,
+        $8, $9, $10, $11, $12,
+        $13, $14, $15, $16, $17, now(),
+        $18, $19
+      )
+      RETURNING *, lead_id AS id
+    `;
+
+    const params = [
+      data.name,
+      data.email || null,
+      data.phone || null,
+      data.sourceId || null,
+      data.source || null,
+      data.status || 'new',
+      data.ownerUserId || null,
+      data.leadTypeId || null,
+      businessType,
+      companyName,
+      data.jobTitle || null,
+      captureMethod,
+      JSON.stringify(data.sourceDetails || {}),
+      data.nextFollowUpAt || null,
+      data.notes || null,
+      auth.userId || null,
+      JSON.stringify(data.customFields || data.custom_fields || {}),
+      data.externalId || data.external_id || null,
+      data.integrationId || data.integration_id || null
+    ];
+
+    return pool.query(sql, params);
+  }
 
   const sql = `
     INSERT INTO leads(
@@ -360,7 +448,7 @@ async function createLead(auth, data, { client } = {}) {
     data.nextFollowUpAt || null,
     data.notes || null,
     auth.userId || null,
-    JSON.stringify(data.customFields || {})
+    JSON.stringify(data.customFields || data.custom_fields || {})
   ];
 
   return pool.query(sql, params);
@@ -382,7 +470,7 @@ async function updateLead(auth, id, data, visibleClause = 'TRUE', visibleParams 
       data.source ?? null,
       data.status ?? null,
       data.ownerUserId ?? null,
-      data.customFields ? JSON.stringify(data.customFields) : null
+      (data.customFields || data.custom_fields) ? JSON.stringify(data.customFields || data.custom_fields) : null
     ];
 
     const legacySql = `
@@ -419,7 +507,7 @@ async function updateLead(auth, id, data, visibleClause = 'TRUE', visibleParams 
     data.notes !== undefined ? data.notes : null,
     data.lostReason !== undefined ? data.lostReason : null,
     data.disqualificationReason !== undefined ? data.disqualificationReason : null,
-    data.customFields ? JSON.stringify(data.customFields) : null
+    (data.customFields || data.custom_fields) ? JSON.stringify(data.customFields || data.custom_fields) : null
   ];
 
   const sql = `
@@ -454,6 +542,13 @@ async function updateLead(auth, id, data, visibleClause = 'TRUE', visibleParams 
  */
 async function deleteLead(auth, id, visibleClause = 'TRUE', visibleParams = [], { client } = {}) {
   const pool = client || auth.tenantPool;
+  const has053 = await check053Schema(pool);
+  if (has053) {
+    const sql = `UPDATE leads SET deleted_at = NOW(), deleted_by = $2, updated_at = NOW()
+                 WHERE lead_id = $1 AND deleted_at IS NULL AND (${visibleClause.replaceAll('owner_user_id', 'leads.owner_user_id')})
+                 RETURNING lead_id AS id`;
+    return pool.query(sql, [id, auth?.userId || null, ...visibleParams]);
+  }
   const sql = `DELETE FROM leads WHERE lead_id = $1 AND (${visibleClause.replaceAll('owner_user_id', 'leads.owner_user_id')}) RETURNING lead_id AS id`;
   const params = [id, ...visibleParams];
   return pool.query(sql, params);
@@ -478,6 +573,54 @@ async function getLeadTimeline(auth, id, visibility) {
     [id, ...visibility.params]
   );
   if (!lead.rowCount) return null;
+
+  const has041 = await checkLeadsSchema(auth.tenantPool);
+  const has050 = await check050Schema(auth.tenantPool);
+
+  const systemUnions = [
+    `SELECT CONCAT('sys_create_', l.lead_id)::text AS id, 'system_created'::text AS event_type,
+            'Lead Created'::text AS title,
+            CONCAT('Captured via ', COALESCE(l.capture_method, l.source, 'manual form')) AS description,
+            l.created_at AS occurred_at, u.user_name AS actor_name, l.status AS status
+       FROM leads l LEFT JOIN users u ON u.user_id = l.created_by
+      WHERE l.lead_id = $1`
+  ];
+
+  if (has041) {
+systemUnions.push(`
+  SELECT lah.history_id::text AS id, 'system_assigned'::text AS event_type,
+         CASE WHEN lah.previous_owner_id IS NULL THEN 'Lead Assigned' ELSE 'Lead Reassigned' END AS title,
+         CONCAT('Assigned to ', COALESCE(to_u.user_name, 'user'), CASE WHEN lah.reason IS NOT NULL AND lah.reason <> '' THEN CONCAT(' - ', lah.reason) ELSE '' END) AS description,
+         lah.created_at AS occurred_at, by_u.user_name AS actor_name, lah.assignment_method AS status
+    FROM lead_assignment_history lah
+    LEFT JOIN users to_u ON to_u.user_id = lah.new_owner_id
+    LEFT JOIN users by_u ON by_u.user_id = lah.assigned_by
+   WHERE lah.lead_id = $1
+`);
+    systemUnions.push(`
+      SELECT CONCAT('sys_conv_', l.lead_id)::text AS id, 'system_converted'::text AS event_type,
+             'Lead Converted'::text AS title,
+             'Lead successfully converted to Contact, Account, and Deal'::text AS description,
+             COALESCE(l.converted_at, l.updated_at) AS occurred_at, u.user_name AS actor_name, 'converted'::text AS status
+        FROM leads l LEFT JOIN users u ON u.user_id = l.owner_user_id
+       WHERE l.lead_id = $1 AND l.status = 'converted'
+    `);
+  }
+
+  if (has050) {
+    systemUnions.push(`
+      SELECT ie.event_id::text AS id, 'system_integration'::text AS event_type,
+             CONCAT('Integration Ingestion (', li.provider_code, ')') AS title,
+             COALESCE(ie.error_message, 'Payload received and verified') AS description,
+             ie.received_at AS occurred_at, li.name AS actor_name, ie.status AS status
+        FROM integration_events ie
+JOIN integrations li ON li.integration_id = ie.integration_id
+       WHERE (ie.payload_redacted->>'leadId' = $1::text OR ie.payload_redacted->>'lead_id' = $1::text OR ie.lead_id = $1)
+    `);
+  }
+
+  const systemSql = systemUnions.length > 0 ? `UNION ALL ${systemUnions.join(' UNION ALL ')}` : '';
+
   const [events, documents] = await Promise.all([auth.tenantPool.query(
     `SELECT * FROM (
        SELECT a.activity_id::text AS id, 'activity'::text AS event_type,
@@ -514,6 +657,7 @@ async function getLeadTimeline(auth, id, visibility) {
        SELECT msg.message_id::text,'message',COALESCE(msg.channel,'Message'),msg.body,msg.sent_at,u.user_name,msg.direction
          FROM messages msg LEFT JOIN users u ON u.user_id=msg.user_id
         WHERE msg.lead_id=$1
+       ${systemSql}
      ) timeline
      ORDER BY occurred_at DESC NULLS LAST LIMIT 1000`, [id]
   ), auth.tenantPool.query(
@@ -544,7 +688,10 @@ async function getLeadMetrics(auth, visibleClause = 'TRUE', visibleParams = [], 
   const hasSchema = await checkLeadsSchema(pool);
   ensureSchema(hasSchema);
 
-  const whereSql = visibleClause ? `WHERE (${visibleClause.replaceAll('owner_user_id', 'l.owner_user_id')})` : '';
+  const has053 = await check053Schema(pool);
+  const softDel = has053 ? 'l.deleted_at IS NULL' : 'TRUE';
+  const baseCond = visibleClause ? `(${visibleClause.replaceAll('owner_user_id', 'l.owner_user_id')})` : 'TRUE';
+  const whereSql = `WHERE ${baseCond} AND ${softDel}`;
 
   const sql = `
     SELECT
@@ -659,7 +806,9 @@ async function assignLeadManual(auth, leadId, newOwnerId, reason = null) {
   try {
     await client.query('BEGIN');
 
-    const leadRes = await client.query('SELECT * FROM leads WHERE lead_id = $1 FOR UPDATE', [leadId]);
+    const has053 = await check053Schema(pool);
+    const softDelClause = has053 ? 'AND deleted_at IS NULL' : '';
+    const leadRes = await client.query(has053 ? "SELECT * FROM leads WHERE lead_id = $1 AND deleted_at IS NULL FOR UPDATE" : "SELECT * FROM leads WHERE lead_id = $1 FOR UPDATE", [leadId]);
     if (!leadRes.rowCount) {
       throw ApiError.notFound('Lead not found', 'LEAD_NOT_FOUND');
     }
@@ -909,66 +1058,107 @@ async function updateAssignmentRule(auth, ruleId, data) {
 /**
  * Transactional and idempotent lead conversion to Contact & Account. Requires 041 schema.
  */
+
 async function convertLead(auth, leadId, options = {}) {
   const pool = auth.tenantPool;
   const hasSchema = await checkLeadsSchema(pool);
   ensureSchema(hasSchema);
 
   const client = await pool.connect();
+
   try {
     await client.query('BEGIN');
 
-    const leadRes = await client.query('SELECT * FROM leads WHERE lead_id = $1 FOR UPDATE', [leadId]);
+    const leadRes = await client.query(
+      'SELECT * FROM leads WHERE lead_id = $1 FOR UPDATE',
+      [leadId]
+    );
+
     if (!leadRes.rowCount) {
       throw ApiError.notFound('Lead not found', 'LEAD_NOT_FOUND');
     }
+
     const lead = leadRes.rows[0];
 
-    // Idempotency check: if already converted, return existing conversion details without creating new records
+    // Prevent duplicate conversion
     if (lead.status === 'converted' && lead.contact_id) {
       const existingConvRes = await client.query(
-        'SELECT * FROM lead_conversions WHERE lead_id = $1 ORDER BY converted_at DESC LIMIT 1',
+        `SELECT *
+         FROM lead_conversions
+         WHERE lead_id = $1
+         ORDER BY converted_at DESC
+         LIMIT 1`,
         [leadId]
       );
+
       await client.query('COMMIT');
+
       return {
         alreadyConverted: true,
         leadId,
         contactId: lead.contact_id,
         accountId: lead.account_id,
+        dealId: existingConvRes.rows[0]?.deal_id || null,
         conversion: existingConvRes.rows[0] || null
       };
     }
 
+    // Resolve Account: existing Lead account or explicitly selected Account
     let resolvedAccountId = options.accountId || lead.account_id || null;
 
-    const isB2B = lead.business_type === 'B2B';
-    const targetCompanyName = options.companyName || lead.company_name;
+    if (options.accountId) {
+      const accountCheck = await client.query(
+        'SELECT account_id FROM accounts WHERE account_id = $1',
+        [options.accountId]
+      );
 
-    if (isB2B && targetCompanyName && !resolvedAccountId) {
+      if (!accountCheck.rowCount) {
+        throw ApiError.notFound('Selected account not found', 'ACCOUNT_NOT_FOUND');
+      }
+    }
+
+    // Create Account only when explicitly requested
+    const targetCompanyName = options.companyName?.trim() || lead.company_name;
+
+    if (
+      !resolvedAccountId &&
+      options.createAccount === true &&
+      targetCompanyName
+    ) {
       const accMatch = await client.query(
-        'SELECT account_id FROM accounts WHERE LOWER(company_name) = LOWER($1) LIMIT 1',
-        [targetCompanyName.trim()]
+        `SELECT account_id
+         FROM accounts
+         WHERE LOWER(company_name) = LOWER($1)
+         LIMIT 1`,
+        [targetCompanyName]
       );
 
       if (accMatch.rowCount) {
         resolvedAccountId = accMatch.rows[0].account_id;
       } else {
         const newAccRes = await client.query(
-          `INSERT INTO accounts (company_name, email, phone, owner_user_id, status)
-           VALUES ($1, $2, $3, $4, 'active')
-           RETURNING account_id, company_name`,
+          `INSERT INTO accounts (
+            company_name,
+            email,
+            phone,
+            owner_user_id,
+            status
+          )
+          VALUES ($1, $2, $3, $4, 'active')
+          RETURNING account_id, company_name`,
           [
-            targetCompanyName.trim(),
+            targetCompanyName,
             lead.email || null,
             lead.phone || null,
             lead.owner_user_id || auth.userId
           ]
         );
+
         resolvedAccountId = newAccRes.rows[0].account_id;
       }
     }
 
+    // Always create Contact
     const contactCustomFields = {
       job_title: lead.job_title || null,
       converted_from_lead_id: lead.lead_id,
@@ -976,9 +1166,17 @@ async function convertLead(auth, leadId, options = {}) {
     };
 
     const contactRes = await client.query(
-      `INSERT INTO contacts (name, email, phone, account_id, owner_user_id, status, custom_fields)
-       VALUES ($1, $2, $3, $4, $5, 'active', $6)
-       RETURNING *`,
+      `INSERT INTO contacts (
+        name,
+        email,
+        phone,
+        account_id,
+        owner_user_id,
+        status,
+        custom_fields
+      )
+      VALUES ($1, $2, $3, $4, $5, 'active', $6)
+      RETURNING *`,
       [
         lead.name,
         lead.email || null,
@@ -988,8 +1186,68 @@ async function convertLead(auth, leadId, options = {}) {
         JSON.stringify(contactCustomFields)
       ]
     );
+
     const contact = contactRes.rows[0];
 
+    // Maintain Account-Contact relationship
+    if (resolvedAccountId) {
+      await client.query(
+        `INSERT INTO account_contacts (
+          tenant_id,
+          account_id,
+          contact_id,
+          is_primary
+        )
+        VALUES ($1, $2, $3, TRUE)
+        ON CONFLICT (account_id, contact_id) DO NOTHING`,
+        [
+          auth.tenantId,
+          resolvedAccountId,
+          contact.contact_id
+        ]
+      );
+    }
+
+    // Create Deal only when a Deal name is provided
+    let deal = null;
+
+    const dealName = options.dealName?.trim();
+
+    if (dealName) {
+      const dealAmount = options.dealAmount === undefined ||
+        options.dealAmount === null ||
+        options.dealAmount === ''
+        ? 0
+        : Number(options.dealAmount);
+
+      if (!Number.isFinite(dealAmount) || dealAmount < 0) {
+        throw new Error('Deal amount must be a valid non-negative number');
+      }
+
+      const dealRes = await client.query(
+        `INSERT INTO deals (
+          name,
+          amount,
+          account_id,
+          contact_id,
+          owner_user_id,
+          status
+        )
+        VALUES ($1, $2, $3, $4, $5, 'open')
+        RETURNING *`,
+        [
+          dealName,
+          dealAmount,
+          resolvedAccountId,
+          contact.contact_id,
+          lead.owner_user_id || auth.userId
+        ]
+      );
+
+      deal = dealRes.rows[0];
+    }
+
+    // Preserve original Lead and update conversion details
     await client.query(
       `UPDATE leads
        SET status = 'converted',
@@ -1001,40 +1259,68 @@ async function convertLead(auth, leadId, options = {}) {
       [leadId, contact.contact_id, resolvedAccountId]
     );
 
+    // Record conversion history
     const mappingSnapshot = {
       lead_id: lead.lead_id,
       lead_name: lead.name,
       lead_email: lead.email,
       business_type: lead.business_type,
-      company_name: targetCompanyName,
+      company_name: targetCompanyName || null,
       created_contact_id: contact.contact_id,
-      linked_account_id: resolvedAccountId
+      linked_account_id: resolvedAccountId,
+      created_deal_id: deal?.deal_id || null
     };
 
     const convRes = await client.query(
       `INSERT INTO lead_conversions (
-        lead_id, contact_id, account_id, converted_by, converted_at, mapping_snapshot
-      ) VALUES ($1, $2, $3, $4, NOW(), $5)
+        lead_id,
+        contact_id,
+        account_id,
+        deal_id,
+        converted_by,
+        converted_at,
+        mapping_snapshot
+      )
+      VALUES ($1, $2, $3, $4, $5, NOW(), $6)
       RETURNING *`,
-      [leadId, contact.contact_id, resolvedAccountId, auth.userId, JSON.stringify(mappingSnapshot)]
+      [
+        leadId,
+        contact.contact_id,
+        resolvedAccountId,
+        deal?.deal_id || null,
+        auth.userId,
+        JSON.stringify(mappingSnapshot)
+      ]
     );
 
+    // Preserve assignment history
     await client.query(
       `INSERT INTO lead_assignment_history (
-        lead_id, previous_owner_id, new_owner_id, assigned_by, assignment_method, reason
-      ) VALUES ($1, $2, $2, $3, 'conversion', 'Converted to Contact')`,
+        lead_id,
+        previous_owner_id,
+        new_owner_id,
+        assigned_by,
+        assignment_method,
+        reason
+      )
+      VALUES ($1, $2, $2, $3, 'conversion', 'Converted to Contact')`,
       [leadId, lead.owner_user_id, auth.userId]
     );
 
     await client.query('COMMIT');
+
     return {
       success: true,
+      alreadyConverted: false,
       leadId,
       contact,
       contactId: contact.contact_id,
       accountId: resolvedAccountId,
+      deal,
+      dealId: deal?.deal_id || null,
       conversion: convRes.rows[0]
     };
+
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -1042,6 +1328,7 @@ async function convertLead(auth, leadId, options = {}) {
     client.release();
   }
 }
+
 
 /**
  * Check for duplicate leads within tenant. Never auto-merges; returns matches.
@@ -1069,9 +1356,14 @@ async function checkDuplicateLeads(auth, { email, phone, excludeLeadId = null })
     return { hasDuplicates: false, matches: [] };
   }
 
+  const has053 = await check053Schema(pool);
+  const recycleBinProjection = has053
+    ? '(l.deleted_at IS NOT NULL) AS is_deleted'
+    : 'false AS is_deleted';
+
   let sql = `
     SELECT l.lead_id, l.name, l.email, l.phone, l.status, l.created_at,
-           u.user_name AS owner_name
+           u.user_name AS owner_name, ${recycleBinProjection}
     FROM leads l
     LEFT JOIN users u ON u.user_id = l.owner_user_id
     WHERE (${conditions.join(' OR ')})
@@ -1120,16 +1412,771 @@ async function getLeadMeta(auth) {
     sources = [];
   }
 
+  const defaults = {
+    lead_call_outcomes: leadsConfig.callOutcomes,
+    lead_interaction_types: leadsConfig.interactionTypes,
+    lead_followup_priorities: leadsConfig.followupPriorities,
+    lead_snooze_reasons: leadsConfig.snoozeReasons,
+    lead_snooze_presets: leadsConfig.snoozePresets
+  };
+  let operationalSettings = {};
+  try {
+    const settingsRes = await pool.query(
+      'SELECT setting_key, setting_value FROM tenant_settings WHERE setting_key = ANY($1::text[])',
+      [Object.keys(defaults)]
+    );
+    operationalSettings = Object.fromEntries(settingsRes.rows.map((row) => [row.setting_key, row.setting_value]));
+  } catch (err) {
+    operationalSettings = {};
+  }
+
   return {
     statuses: leadsLifecycle.LEAD_STATUSES,
     businessTypes: leadsLifecycle.BUSINESS_TYPES,
     captureMethods: leadsLifecycle.CAPTURE_METHODS,
     sources,
+    callOutcomes: operationalSettings.lead_call_outcomes || defaults.lead_call_outcomes,
+    interactionTypes: operationalSettings.lead_interaction_types || defaults.lead_interaction_types,
+    followupPriorities: operationalSettings.lead_followup_priorities || defaults.lead_followup_priorities,
+    snoozeReasons: operationalSettings.lead_snooze_reasons || defaults.lead_snooze_reasons,
+    snoozePresets: operationalSettings.lead_snooze_presets || defaults.lead_snooze_presets,
+    reminderOptions: leadsConfig.reminderOptions,
     isLegacySchema: false
   };
 }
 
+
+/**
+ * Get active form schema for manual lead form (ordered by display_order).
+ */
+async function getFormSchema(auth) {
+  const pool = auth.tenantPool;
+  const hasSchema = await checkLeadsSchema(pool);
+  if (!hasSchema) {
+    return [
+      { field_key: 'name', label: 'Lead Name', field_type: 'text', required: true, is_system: true, is_fixed: true, display_order: 1, active: true },
+      { field_key: 'email', label: 'Email Address', field_type: 'text', required: false, is_system: true, is_fixed: true, display_order: 2, active: true },
+      { field_key: 'phone', label: 'Phone Number', field_type: 'text', required: false, is_system: true, is_fixed: true, display_order: 3, active: true }
+    ];
+  }
+  const { rows } = await pool.query(
+    `SELECT field_id, module_code, entity_type, field_key, label, field_type,
+            required, is_system, is_fixed, is_platform_locked, display_order, placeholder, help_text,
+            options, default_value, validation_rules, active
+     FROM field_definitions
+     WHERE entity_type = 'leads' AND active = true
+     ORDER BY display_order ASC, created_at ASC`
+  );
+  return rows.map(mapFieldRow);
+}
+
+function mapFieldRow(row) {
+  if (!row) return row;
+  const config = (row.validation_rules && typeof row.validation_rules === 'object') ? row.validation_rules : {};
+  return {
+    ...row,
+    config
+  };
+}
+
+/**
+ * Get all lead form fields for admin management (active and inactive).
+ */
+async function getFormFields(auth) {
+  const pool = auth.tenantPool;
+  const { rows } = await pool.query(
+    `SELECT field_id, module_code, entity_type, field_key, label, field_type,
+            required, is_system, is_fixed, is_platform_locked, display_order, placeholder, help_text,
+            options, default_value, validation_rules, active
+     FROM field_definitions
+     WHERE entity_type = 'leads'
+     ORDER BY display_order ASC, created_at ASC`
+  );
+  return rows.map(mapFieldRow);
+}
+
+async function getFieldDefinitionById(auth, fieldId) {
+  const pool = auth.tenantPool;
+  const { rows } = await pool.query(
+    `SELECT * FROM field_definitions WHERE field_id = $1 AND entity_type = 'leads'`,
+    [fieldId]
+  );
+  return mapFieldRow(rows[0]) || null;
+}
+
+async function getFieldDefinitionByKey(auth, fieldKey) {
+  const pool = auth.tenantPool;
+  const { rows } = await pool.query(
+    `SELECT * FROM field_definitions WHERE field_key = $1 AND entity_type = 'leads'`,
+    [fieldKey]
+  );
+  return mapFieldRow(rows[0]) || null;
+}
+
+async function createFormField(auth, fieldData) {
+  const pool = auth.tenantPool;
+  const maxOrderRes = await pool.query(
+    `SELECT COALESCE(MAX(display_order), 0) AS max_order FROM field_definitions WHERE entity_type = 'leads'`
+  );
+  const nextOrder = (maxOrderRes.rows[0]?.max_order || 0) + 1;
+  const displayOrder = fieldData.display_order !== undefined ? Number(fieldData.display_order) : nextOrder;
+
+  const config = fieldData.config || (fieldData.options && typeof fieldData.options === 'object' && !Array.isArray(fieldData.options) ? fieldData.options : {});
+  const validationRules = { ...(fieldData.validation_rules || {}), ...config };
+
+  const sql = `
+    INSERT INTO field_definitions(
+      module_code, entity_type, field_key, label, field_type,
+      required, is_system, is_fixed, display_order, placeholder,
+      help_text, options, default_value, validation_rules, active
+    )
+    VALUES(
+      'leads', 'leads', $1, $2, $3,
+      $4, false, false, $5, $6,
+      $7, $8, $9, $10, $11
+    )
+    RETURNING *
+  `;
+  const params = [
+    fieldData.field_key,
+    fieldData.label,
+    fieldData.field_type,
+    Boolean(fieldData.required),
+    displayOrder,
+    fieldData.placeholder || null,
+    fieldData.help_text || null,
+    JSON.stringify(fieldData.options || []),
+    fieldData.default_value !== undefined ? JSON.stringify(fieldData.default_value) : null,
+    JSON.stringify(validationRules),
+    fieldData.active !== undefined ? Boolean(fieldData.active) : true
+  ];
+  const { rows } = await pool.query(sql, params);
+  return mapFieldRow(rows[0]);
+}
+
+async function updateFormField(auth, fieldId, fieldData) {
+  const pool = auth.tenantPool;
+  const config = fieldData.config || (fieldData.options && typeof fieldData.options === 'object' && !Array.isArray(fieldData.options) ? fieldData.options : undefined);
+  const validationRules = (config !== undefined || fieldData.validation_rules !== undefined)
+    ? JSON.stringify({ ...(fieldData.validation_rules || {}), ...(config || {}) })
+    : null;
+
+  const sql = `
+    UPDATE field_definitions
+    SET label = COALESCE($2, label),
+        placeholder = CASE WHEN $3::varchar IS NOT NULL THEN $3::varchar ELSE placeholder END,
+        help_text = CASE WHEN $4::text IS NOT NULL THEN $4::text ELSE help_text END,
+        options = CASE WHEN $5::jsonb IS NOT NULL THEN $5::jsonb ELSE options END,
+        default_value = CASE WHEN $6::jsonb IS NOT NULL THEN $6::jsonb ELSE default_value END,
+        display_order = COALESCE($7, display_order),
+        active = COALESCE($8, active),
+        required = COALESCE($9, required),
+        field_type = COALESCE($10, field_type),
+        validation_rules = CASE WHEN $11::jsonb IS NOT NULL THEN $11::jsonb ELSE validation_rules END,
+        updated_at = NOW()
+    WHERE field_id = $1 AND entity_type = 'leads'
+    RETURNING *
+  `;
+  const params = [
+    fieldId,
+    fieldData.label !== undefined ? fieldData.label : null,
+    fieldData.placeholder !== undefined ? fieldData.placeholder : null,
+    fieldData.help_text !== undefined ? fieldData.help_text : null,
+    fieldData.options !== undefined ? JSON.stringify(fieldData.options) : null,
+    fieldData.default_value !== undefined ? JSON.stringify(fieldData.default_value) : null,
+    fieldData.display_order !== undefined ? Number(fieldData.display_order) : null,
+    fieldData.active !== undefined ? Boolean(fieldData.active) : null,
+    fieldData.required !== undefined ? Boolean(fieldData.required) : null,
+    fieldData.field_type !== undefined ? fieldData.field_type : null,
+    validationRules
+  ];
+  const { rows } = await pool.query(sql, params);
+  return mapFieldRow(rows[0]) || null;
+}
+
+async function deleteFormField(auth, fieldId) {
+  const pool = auth.tenantPool;
+  const { rows } = await pool.query(
+    `DELETE FROM field_definitions WHERE field_id = $1 AND entity_type = 'leads' RETURNING *`,
+    [fieldId]
+  );
+  return rows[0] || null;
+}
+
+async function reorderFormFields(auth, orderItems) {
+  const pool = auth.tenantPool;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    for (const item of orderItems) {
+      if (item.field_id && typeof item.display_order === 'number') {
+        await client.query(
+          `UPDATE field_definitions SET display_order = $2, updated_at = NOW()
+           WHERE field_id = $1 AND entity_type = 'leads'`,
+          [item.field_id, item.display_order]
+        );
+      }
+    }
+    await client.query('COMMIT');
+    const { rows } = await client.query(
+      `SELECT * FROM field_definitions WHERE entity_type = 'leads' ORDER BY display_order ASC`
+    );
+    return rows.map(mapFieldRow);
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function getFormSettings(auth) {
+  const pool = auth.tenantPool;
+  try {
+    const res = await pool.query(
+      `SELECT setting_value FROM tenant_settings WHERE setting_key = 'lead_form_settings'`
+    );
+    let formSettings = { active: true };
+    if (res.rows.length > 0 && res.rows[0].setting_value) {
+      formSettings = { ...formSettings, ...res.rows[0].setting_value };
+    }
+    return formSettings;
+  } catch (err) {
+    return { active: true };
+  }
+}
+
+async function updateFormSettings(auth, settings) {
+  const pool = auth.tenantPool;
+  const current = await getFormSettings(auth);
+  const updated = { ...current, ...settings };
+  const res = await pool.query(
+    `INSERT INTO tenant_settings (setting_key, setting_value, updated_at)
+     VALUES ('lead_form_settings', $1::jsonb, NOW())
+     ON CONFLICT (setting_key) DO UPDATE
+     SET setting_value = EXCLUDED.setting_value, updated_at = NOW()
+     RETURNING setting_value`,
+    [JSON.stringify(updated)]
+  );
+  return res.rows[0].setting_value;
+}
+
+
+// ─── LEAD MANAGEMENT FEATURES (L2 - L6) ────────────────────────────────────
+
+/**
+ * L2: Get counts for scopes: all, my, unassigned, team
+ */
+async function getLeadCounts(auth, visibleClause = 'TRUE', visibleParams = []) {
+  const pool = auth.tenantPool;
+  if (!pool) return { all: 0, my: 0, unassigned: 0, team: 0 };
+  const has053 = await check053Schema(pool);
+  const softDel = has053 ? 'AND l.deleted_at IS NULL' : '';
+  const userId = auth.userId;
+
+  const sql = `
+    SELECT
+      COUNT(*)::int AS all_count,
+      COUNT(*) FILTER (WHERE l.owner_user_id = $1)::int AS my_count,
+      COUNT(*) FILTER (WHERE l.owner_user_id IS NULL)::int AS unassigned_count,
+      COUNT(*) FILTER (WHERE l.owner_user_id IS NOT NULL AND l.owner_user_id != $1)::int AS team_count
+    FROM leads l
+    WHERE (${visibleClause.replaceAll('owner_user_id', 'l.owner_user_id')}) ${softDel}
+  `;
+  const res = await pool.query(sql, [userId, ...visibleParams]);
+  const row = res.rows[0] || {};
+  return {
+    all: row.all_count || 0,
+    my: row.my_count || 0,
+    unassigned: row.unassigned_count || 0,
+    team: row.team_count || 0
+  };
+}
+
+/**
+ * L2: Team Leads view: group by team member with per-member status counts
+ */
+async function getTeamLeadsProgress(auth, visibleClause = 'TRUE', visibleParams = []) {
+  const pool = auth.tenantPool;
+  if (!pool) return [];
+  const has053 = await check053Schema(pool);
+  const softDel = has053 ? 'AND l.deleted_at IS NULL' : '';
+
+  const whereClause = visibleClause && visibleClause !== 'TRUE'
+    ? `WHERE u.user_status = 'active' AND (${visibleClause.replaceAll('owner_user_id', 'u.user_id')})`
+    : `WHERE u.user_status = 'active'`;
+
+  const sql = `
+    SELECT
+      u.user_id,
+      u.user_name,
+      u.email,
+      u.reports_to_user_id,
+      mgr.user_name AS manager_name,
+      mgr.email AS manager_email,
+      COUNT(l.lead_id)::int AS total_leads,
+      COUNT(l.lead_id) FILTER (WHERE l.status = 'new')::int AS new_count,
+      COUNT(l.lead_id) FILTER (WHERE l.status = 'contacted')::int AS contacted_count,
+      COUNT(l.lead_id) FILTER (WHERE l.status = 'in_progress')::int AS in_progress_count,
+      COUNT(l.lead_id) FILTER (WHERE l.status = 'qualified')::int AS qualified_count,
+      COUNT(l.lead_id) FILTER (WHERE l.status = 'disqualified')::int AS disqualified_count,
+      COUNT(l.lead_id) FILTER (WHERE l.status = 'won')::int AS won_count,
+      COUNT(l.lead_id) FILTER (WHERE l.status = 'lost')::int AS lost_count
+    FROM users u
+    LEFT JOIN users mgr ON mgr.user_id = u.reports_to_user_id
+    LEFT JOIN leads l ON l.owner_user_id = u.user_id ${softDel}
+    ${whereClause}
+    GROUP BY u.user_id, u.user_name, u.email, u.reports_to_user_id, mgr.user_name, mgr.email
+    ORDER BY total_leads DESC, u.user_name ASC
+  `;
+  const paramsToPass = whereClause.includes('$1') ? visibleParams : [];
+  const res = await pool.query(sql, paramsToPass);
+  return res.rows.map(r => ({
+    userId: r.user_id,
+    userName: r.user_name,
+    email: r.email,
+    reportsToUserId: r.reports_to_user_id,
+    managerName: r.manager_name || 'Unassigned / Top Level',
+    managerEmail: r.manager_email,
+    totalLeads: r.total_leads,
+    statusCounts: {
+      new: r.new_count,
+      contacted: r.contacted_count,
+      in_progress: r.in_progress_count,
+      qualified: r.qualified_count,
+      disqualified: r.disqualified_count,
+      won: r.won_count,
+      lost: r.lost_count
+    }
+  }));
+}
+
+/**
+ * Helper: Recomputes next_followup_at on a lead
+ */
+async function recomputeLeadNextFollowup(pool, leadId) {
+  const has053 = await check053Schema(pool);
+  if (!has053) return null;
+  const sql = `
+    UPDATE leads
+    SET next_followup_at = (
+      SELECT MIN(scheduled_at)
+      FROM follow_ups
+      WHERE entity_type = 'lead'
+        AND entity_id = $1
+        AND status IN ('pending', 'scheduled', 'open', 'in_progress')
+        AND is_active = true
+    )
+    WHERE lead_id = $1
+    RETURNING next_followup_at
+  `;
+  const res = await pool.query(sql, [leadId]);
+  return res.rows[0]?.next_followup_at || null;
+}
+
+/**
+ * L3: My follow-ups list
+ */
+async function getMyFollowUps(auth, filter = 'all') {
+  const pool = auth.tenantPool;
+  if (!pool) return [];
+  const params = [auth.userId];
+  const conditions = [
+    "f.owner_user_id = $1",
+    "f.entity_type = 'lead'",
+    "f.is_active = true"
+  ];
+
+  if (filter === 'today' || filter === 'due_today' || filter === 'due-today') {
+    conditions.push("f.scheduled_at >= CURRENT_DATE AND f.scheduled_at < CURRENT_DATE + INTERVAL '1 day'");
+  } else if (filter === 'overdue') {
+    conditions.push("f.scheduled_at < NOW() AND f.status IN ('pending', 'scheduled', 'open')");
+  } else if (filter === 'upcoming') {
+    conditions.push("f.scheduled_at >= NOW() AND f.status IN ('pending', 'scheduled', 'open')");
+  }
+
+  const sql = `
+    SELECT
+      f.*,
+      l.name AS lead_name,
+      l.email AS lead_email,
+      l.phone AS lead_phone,
+      l.status AS lead_status,
+      l.company_name AS lead_company_name
+    FROM follow_ups f
+    JOIN leads l ON l.lead_id = f.entity_id
+    WHERE ${conditions.join(' AND ')}
+    ORDER BY f.scheduled_at ASC
+    LIMIT 100
+  `;
+  const res = await pool.query(sql, params);
+  return res.rows;
+}
+
+/**
+ * L3: Create follow-up on a lead
+ */
+async function createLeadFollowUp(auth, leadId, data) {
+  const pool = auth.tenantPool;
+  const scheduledAt = data.scheduledAt || data.scheduled_at;
+  if (!scheduledAt) throw ApiError.badRequest('Scheduled time is required', 'SCHEDULED_AT_REQUIRED');
+
+  const sql = `
+    INSERT INTO follow_ups (
+      owner_user_id, entity_type, entity_id, scheduled_at, status, notes, channel, priority, is_active
+    )
+    VALUES ($1, 'lead', $2, $3, 'pending', $4, $5, $6, true)
+    RETURNING *
+  `;
+  const res = await pool.query(sql, [
+    data.ownerUserId || auth.userId,
+    leadId,
+    scheduledAt,
+    data.notes || '',
+    data.channel || 'call',
+    data.priority || 'medium'
+  ]);
+  const followUp = res.rows[0];
+  await recomputeLeadNextFollowup(pool, leadId);
+  return followUp;
+}
+
+/**
+ * L3: Update follow-up status (e.g. mark completed)
+ */
+async function updateFollowUpStatus(auth, followUpId, status) {
+  const pool = auth.tenantPool;
+  const isCompleted = status === 'completed' || status === 'done';
+  const newStatus = isCompleted ? 'completed' : status;
+
+  const sql = `
+    UPDATE follow_ups
+    SET status = $2,
+        completed_at = CASE WHEN $2 = 'completed' THEN NOW() ELSE completed_at END
+    WHERE follow_up_id = $1
+    RETURNING *
+  `;
+  const res = await pool.query(sql, [followUpId, newStatus]);
+  if (!res.rowCount) throw ApiError.notFound('Follow-up not found', 'FOLLOW_UP_NOT_FOUND');
+  const followUp = res.rows[0];
+  await recomputeLeadNextFollowup(pool, followUp.entity_id);
+  return followUp;
+}
+
+/**
+ * L3: Snooze follow-up with reason
+ */
+async function snoozeFollowUp(auth, followUpId, newScheduledAt, reason) {
+  const pool = auth.tenantPool;
+  if (!newScheduledAt) throw ApiError.badRequest('New scheduled time is required', 'SCHEDULED_AT_REQUIRED');
+
+  const noteAddition = reason ? ` [Snoozed: ${reason}]` : ' [Snoozed]';
+  const sql = `
+    UPDATE follow_ups
+    SET scheduled_at = $2,
+        notes = COALESCE(notes, '') || $3,
+        status = 'pending'
+    WHERE follow_up_id = $1
+    RETURNING *
+  `;
+  const res = await pool.query(sql, [followUpId, newScheduledAt, noteAddition]);
+  if (!res.rowCount) throw ApiError.notFound('Follow-up not found', 'FOLLOW_UP_NOT_FOUND');
+  const followUp = res.rows[0];
+  await recomputeLeadNextFollowup(pool, followUp.entity_id);
+  return followUp;
+}
+
+/**
+ * L4: Quick Action: Add note on a lead
+ */
+async function createLeadNote(auth, leadId, body) {
+  const pool = auth.tenantPool;
+  if (!body || !body.trim()) throw ApiError.badRequest('Note body is required', 'NOTE_BODY_REQUIRED');
+  const sql = `
+    INSERT INTO notes (created_by, entity_type, entity_id, body)
+    VALUES ($1, 'lead', $2, $3)
+    RETURNING note_id AS id, created_by, entity_type, entity_id, body, created_at
+  `;
+  const res = await pool.query(sql, [auth.userId || null, leadId, body.trim()]);
+  return res.rows[0];
+}
+
+/**
+ * L4: Quick Action: Log call on a lead
+ */
+async function createLeadCall(auth, leadId, data) {
+  const pool = auth.tenantPool;
+  const sql = `
+    INSERT INTO calls (user_id, lead_id, entity_type, entity_id, direction, outcome, notes, started_at)
+    VALUES ($1, $2, 'lead', $2, $3, $4, $5, $6)
+    RETURNING call_id AS id, user_id, lead_id, direction, outcome, notes, started_at, created_at
+  `;
+  const res = await pool.query(sql, [
+    auth.userId || null,
+    leadId,
+    data.direction || 'outbound',
+    data.outcome || 'Connected',
+    data.notes || '',
+    data.startedAt || new Date()
+  ]);
+  return res.rows[0];
+}
+
+/**
+ * L5: Bulk Assign Leads with 1 audit entry per lead
+ */
+async function bulkAssignLeads(auth, leadIds = [], newOwnerId, reason = 'Bulk assignment', visibleClause = 'TRUE', visibleParams = []) {
+  const pool = auth.tenantPool;
+  if (!Array.isArray(leadIds) || leadIds.length === 0) {
+    throw ApiError.badRequest('leadIds array is required', 'LEAD_IDS_REQUIRED');
+  }
+  if (!newOwnerId) {
+    throw ApiError.badRequest('newOwnerId is required', 'NEW_OWNER_REQUIRED');
+  }
+
+  const client = await pool.connect();
+  const assigned = [];
+  try {
+    await client.query('BEGIN');
+
+    // A manager may only reassign leads to an active user in the same visible subtree.
+    const targetScope = visibleClause.replaceAll('owner_user_id', 'users.user_id');
+    const targetRes = await client.query(
+      `SELECT user_id FROM users WHERE user_id = $1 AND user_status = 'active' AND (${targetScope})`,
+      [newOwnerId, ...visibleParams]
+    );
+    if (!targetRes.rowCount) {
+      throw ApiError.badRequest('New assignee must be an active user in your team scope', 'INVALID_ASSIGNEE');
+    }
+
+    for (const id of leadIds) {
+      const checkSql = `
+        SELECT lead_id, owner_user_id
+        FROM leads
+        WHERE lead_id = $1 AND (${visibleClause.replaceAll('owner_user_id', 'leads.owner_user_id')})
+        FOR UPDATE
+      `;
+      const leadRes = await client.query(checkSql, [id, ...visibleParams]);
+      if (!leadRes.rowCount) continue;
+
+      const prevOwner = leadRes.rows[0].owner_user_id;
+      await client.query(
+        'UPDATE leads SET owner_user_id = $2, updated_at = NOW() WHERE lead_id = $1',
+        [id, newOwnerId]
+      );
+
+      await client.query(
+        `INSERT INTO lead_assignment_history (lead_id, previous_owner_id, new_owner_id, assigned_by, assignment_method, reason)
+         VALUES ($1, $2, $3, $4, 'bulk', $5)`,
+        [id, prevOwner, newOwnerId, auth.userId || null, reason]
+      );
+      assigned.push(id);
+    }
+    await client.query('COMMIT');
+    return { success: true, count: assigned.length, assignedLeadIds: assigned };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * L5: Export Leads to CSV using field definitions
+ */
+async function exportLeadsCsv(auth, filters = {}, visibleClause = 'TRUE', visibleParams = [], limit = 5000) {
+  const pool = auth.tenantPool;
+  const has053 = await check053Schema(pool);
+  const conditions = [`(${visibleClause.replaceAll('owner_user_id', 'l.owner_user_id')})`];
+  if (has053) {
+    conditions.push('l.deleted_at IS NULL');
+  }
+  const queryParams = [...visibleParams];
+
+  if (filters.status) {
+    queryParams.push(filters.status);
+    conditions.push(`l.status = ${queryParams.length}`);
+  }
+  if (filters.search) {
+    queryParams.push(`%${filters.search.trim()}%`);
+    const sIdx = queryParams.length;
+    conditions.push(`(l.name ILIKE ${sIdx} OR l.email ILIKE ${sIdx} OR l.phone ILIKE ${sIdx} OR l.company_name ILIKE ${sIdx})`);
+  }
+
+  const maxRows = Math.min(parseInt(limit || 5000, 10), 10000);
+  queryParams.push(maxRows);
+  const limitIdx = queryParams.length;
+
+  const sql = `
+    SELECT
+      l.lead_id,
+      l.name,
+      l.email,
+      l.phone,
+      l.company_name,
+      l.status,
+      l.source,
+      u.user_name AS owner_name,
+      l.next_followup_at,
+      l.created_at
+    FROM leads l
+    LEFT JOIN users u ON u.user_id = l.owner_user_id
+    WHERE ${conditions.join(' AND ')}
+    ORDER BY l.created_at DESC
+    LIMIT ${limitIdx}
+  `;
+  const res = await pool.query(sql, queryParams);
+
+  const headers = ['ID', 'Name', 'Email', 'Phone', 'Company', 'Status', 'Source', 'Owner', 'Next Followup', 'Created At'];
+  const rows = [headers.join(',')];
+  for (const r of res.rows) {
+    const row = [
+      `"${r.lead_id || ''}"`,
+      `"${(r.name || '').replace(/"/g, '""')}"`,
+      `"${(r.email || '').replace(/"/g, '""')}"`,
+      `"${(r.phone || '').replace(/"/g, '""')}"`,
+      `"${(r.company_name || '').replace(/"/g, '""')}"`,
+      `"${(r.status || '').replace(/"/g, '""')}"`,
+      `"${(r.source || '').replace(/"/g, '""')}"`,
+      `"${(r.owner_name || '').replace(/"/g, '""')}"`,
+      `"${r.next_followup_at ? new Date(r.next_followup_at).toISOString() : ''}"`,
+      `"${r.created_at ? new Date(r.created_at).toISOString() : ''}"`
+    ];
+    rows.push(row.join(','));
+  }
+  return rows.join('\r\n');
+}
+
+/**
+ * L6: Recycle Bin list
+ */
+async function getRecycleBinLeads(auth, { page = 1, limit = 25 } = {}) {
+  const pool = auth.tenantPool;
+  const has053 = await check053Schema(pool);
+  if (!has053) {
+    throw ApiError.badRequest(
+      'Tenant database requires an upgrade to support Recycle Bin features.',
+      'TENANT_SCHEMA_UPGRADE_REQUIRED'
+    );
+  }
+
+  const countSql = 'SELECT COUNT(*)::int AS total FROM leads WHERE deleted_at IS NOT NULL';
+  const countRes = await pool.query(countSql);
+  const total = countRes.rows[0]?.total || 0;
+
+  const p = Math.max(1, parseInt(page, 10));
+  const l = Math.max(1, Math.min(100, parseInt(limit, 10)));
+  const offset = (p - 1) * l;
+
+  const sql = `
+    SELECT
+      l.*,
+      l.lead_id AS id,
+      u.user_name AS deleted_by_name,
+      owner.user_name AS owner_name
+    FROM leads l
+    LEFT JOIN users u ON u.user_id = l.deleted_by
+    LEFT JOIN users owner ON owner.user_id = l.owner_user_id
+    WHERE l.deleted_at IS NOT NULL
+    ORDER BY l.deleted_at DESC
+    LIMIT $1 OFFSET $2
+  `;
+  const res = await pool.query(sql, [l, offset]);
+  return {
+    leads: res.rows,
+    total,
+    page: p,
+    limit: l,
+    totalPages: Math.ceil(total / l) || 1
+  };
+}
+
+/**
+ * L6: Restore soft-deleted lead
+ */
+async function restoreLead(auth, leadId) {
+  const pool = auth.tenantPool;
+  const has053 = await check053Schema(pool);
+  if (!has053) {
+    throw ApiError.badRequest(
+      'Tenant database requires an upgrade to support Recycle Bin features.',
+      'TENANT_SCHEMA_UPGRADE_REQUIRED'
+    );
+  }
+
+  const sql = `
+    UPDATE leads
+    SET deleted_at = NULL, deleted_by = NULL, updated_at = NOW()
+    WHERE lead_id = $1 AND deleted_at IS NOT NULL
+    RETURNING lead_id AS id, name
+  `;
+  const res = await pool.query(sql, [leadId]);
+  if (!res.rowCount) {
+    throw ApiError.notFound('Deleted lead not found or already restored', 'LEAD_NOT_FOUND');
+  }
+  return res.rows[0];
+}
+
+/**
+ * L6: Permanently delete lead and dependent relations
+ */
+async function permanentlyDeleteLead(auth, leadId) {
+  const pool = auth.tenantPool;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const checkRes = await client.query('SELECT lead_id FROM leads WHERE lead_id = $1 FOR UPDATE', [leadId]);
+    if (!checkRes.rowCount) {
+      throw ApiError.notFound('Lead not found', 'LEAD_NOT_FOUND');
+    }
+
+    await client.query("DELETE FROM notes WHERE (entity_type = 'lead' AND entity_id = $1)", [leadId]).catch(() => {});
+    await client.query("DELETE FROM follow_ups WHERE (entity_type = 'lead' AND entity_id = $1)", [leadId]).catch(() => {});
+    await client.query("DELETE FROM tasks WHERE (entity_type = 'lead' AND entity_id = $1)", [leadId]).catch(() => {});
+    await client.query("DELETE FROM calls WHERE (entity_type = 'lead' AND entity_id = $1) OR lead_id = $1", [leadId]).catch(() => {});
+    await client.query("DELETE FROM lead_assignment_history WHERE lead_id = $1", [leadId]).catch(() => {});
+    await client.query("DELETE FROM integration_events WHERE lead_id = $1", [leadId]).catch(() => {});
+    await client.query("DELETE FROM activities WHERE (entity_type = 'lead' AND entity_id = $1)", [leadId]).catch(() => {});
+
+    const delRes = await client.query('DELETE FROM leads WHERE lead_id = $1 RETURNING lead_id AS id', [leadId]);
+    await client.query('COMMIT');
+    return delRes.rows[0];
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 module.exports = {
+  check053Schema,
+  getLeadCounts,
+  getTeamLeadsProgress,
+  recomputeLeadNextFollowup,
+  getMyFollowUps,
+  createLeadFollowUp,
+  updateFollowUpStatus,
+  snoozeFollowUp,
+  createLeadNote,
+  createLeadCall,
+  bulkAssignLeads,
+  exportLeadsCsv,
+  getRecycleBinLeads,
+  restoreLead,
+  permanentlyDeleteLead,
+  getFormSchema,
+  getFormFields,
+  getFormSettings,
+  updateFormSettings,
+  getFieldDefinitionById,
+  getFieldDefinitionByKey,
+  createFormField,
+  updateFormField,
+  deleteFormField,
+  reorderFormFields,
+
   getLeadMeta,
   checkLeadsSchema,
   listLeads,
@@ -1147,5 +2194,6 @@ module.exports = {
   getAssignmentRules,
   updateAssignmentRule,
   convertLead,
-  checkDuplicateLeads
+  checkDuplicateLeads,
+  _clearSchemaCache
 };

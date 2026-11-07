@@ -11,6 +11,8 @@ import { useSearchParams } from 'react-router-dom';
 import { Boxes, Sliders } from 'lucide-react';
 import ModuleLibraryTab from './platform/modules/ModuleLibraryTab';
 import ModuleAssignmentTab from './platform/modules/ModuleAssignmentTab';
+import IntegrationsMatrixTab from './platform/integrations/IntegrationsMatrixTab';
+import { Layers } from 'lucide-react';
 import './platform/modules/ModuleManagement.css';
 
 export default function ModuleManagementPage() {
@@ -30,7 +32,7 @@ export default function ModuleManagementPage() {
       <div className="module-header">
         <div className="module-header-title">
           <h1>
-            {currentTab === 'library' ? 'Module Library' : 'Module Assignment'}
+            {currentTab === 'library' ? 'Module Library' : currentTab === 'integrations-matrix' ? 'Lead Integrations Matrix' : 'Module Assignment'}
           </h1>
           <p>
             {currentTab === 'library'
