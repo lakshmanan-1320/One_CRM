@@ -397,20 +397,11 @@ async function getTenantModuleEntitlements(auth, tenantId) {
     }
   }
 
-  // Filter industry modules: show tenant's industry modules plus any already enabled/assigned
+  // Organize into categories: BASE, COMMON, and all INDUSTRY capability modules
   const categories = {
     BASE: rootModules.filter((m) => m.category_code === 'BASE'),
     COMMON: rootModules.filter((m) => m.category_code === 'COMMON'),
-    INDUSTRY: rootModules.filter((m) => {
-      if (m.category_code !== 'INDUSTRY') return false;
-      const industries = m.configuration?.industries;
-      if (Array.isArray(industries) && industries.some((ind) => String(ind).toLowerCase() === tenantIndustry)) {
-        return true;
-      }
-      // If already assigned/enabled for this tenant (like test_module or override), include it
-      if (m.enabled) return true;
-      return false;
-    }),
+    INDUSTRY: rootModules.filter((m) => m.category_code === 'INDUSTRY'),
   };
 
   const summary = {

@@ -5,27 +5,6 @@ async function checkFeatureEnabled(auth, featureCode, { client } = {}) {
   return client ? client.query(sql, [auth.tenantId, featureCode]) : tenantQuery(auth, sql, [auth.tenantId, featureCode]);
 }
 
-async function findCourses(auth, { client } = {}) {
-  const sql = `SELECT * FROM crm.courses WHERE tenant_id = $1 ORDER BY name`;
-  return client ? client.query(sql, [auth.tenantId]) : tenantQuery(auth, sql, [auth.tenantId]);
-}
-
-async function createCourse(auth, data, { client } = {}) {
-  const sql = `
-    INSERT INTO crm.courses(tenant_id, name, code, description, custom_fields)
-    VALUES($1, $2, $3, $4, $5)
-    RETURNING *
-  `;
-  const params = [
-    auth.tenantId,
-    data.name,
-    data.code || null,
-    data.description || null,
-    JSON.stringify(data.customFields || {})
-  ];
-  return client ? client.query(sql, params) : tenantQuery(auth, sql, params);
-}
-
 async function findApplications(auth, { client } = {}) {
   const sql = `SELECT * FROM crm.applications WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 200`;
   return client ? client.query(sql, [auth.tenantId]) : tenantQuery(auth, sql, [auth.tenantId]);
@@ -110,8 +89,6 @@ async function findTargets(auth, { client } = {}) {
 
 module.exports = {
   checkFeatureEnabled,
-  findCourses,
-  createCourse,
   findApplications,
   findCustomers,
   findKyc,

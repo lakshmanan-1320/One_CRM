@@ -1,7 +1,8 @@
 const { z } = require('zod');
 
+// Courses are catalogue products of the "Course" type; the catalogue checks the details.
 const createCourseSchema = z.object({
-  name: z.string(),
+  name: z.string().trim().min(1, 'Enter the course name').max(250),
   code: z.string().optional(),
   description: z.string().optional(),
   customFields: z.record(z.any()).optional()

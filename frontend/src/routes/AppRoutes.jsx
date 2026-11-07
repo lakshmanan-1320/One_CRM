@@ -50,6 +50,10 @@ import TenantIntegrationsPage from '../pages/TenantIntegrationsPage';
 import TenantMeetingsPage from '../pages/TenantMeetingsPage';
 import MailInboxPage from '../pages/MailInboxPage';
 import WhatsAppPage from '../pages/WhatsAppPage';
+import CatalogPage from '../features/catalog/pages/CatalogPage';
+import CatalogSettingsPage from '../features/catalog/pages/CatalogSettingsPage';
+import CatalogCategoriesPage from '../features/catalog/pages/CatalogCategoriesPage';
+import ProductDetailPage from '../features/catalog/pages/ProductDetailPage';
 
 function RootRedirect() {
   return <Navigate to="/dashboard" replace />;
@@ -178,13 +182,20 @@ export function AppRoutes() {
           <Route path="/module/sms" element={<SmsMessagesPage />} />
           <Route path="/module/auto-dialer" element={<AutoDialerPage />} />
           <Route path="/module/whatsapp" element={<WhatsAppPage panel="workspace" />} />
+          
+          {/* Dynamic Products & Services / Catalogue */}
+          <Route path="/module/catalog" element={<CatalogPage />} />
+          <Route path="/module/catalog/settings" element={<CatalogSettingsPage />} />
+          <Route path="/module/catalog/categories" element={<CatalogCategoriesPage />} />
+          <Route path="/module/catalog/products/:id" element={<ProductDetailPage />} />
+
           {/* Client Panel ï¿½ User Management */}
           <Route path="/module/users/add" element={<AddTenantUserPage />} />
           <Route path="/module/users/roles" element={<RolesPage />} />
           <Route path="/module/users/all" element={<AddTenantUserPage />} />
 
-          {/* Industry Modules â€” Education */}
-          <Route path="/module/education/courses" element={<DataPage />} />
+          {/* Industry Modules — Education (Redirects courses to unified catalogue) */}
+          <Route path="/module/education/courses" element={<CatalogPage />} />
           <Route path="/module/education/applications" element={<DataPage />} />
           <Route path="/module/education/students" element={<DataPage />} />
           <Route path="/module/education/counseling" element={<DataPage />} />

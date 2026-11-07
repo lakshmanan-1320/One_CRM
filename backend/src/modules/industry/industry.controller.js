@@ -3,7 +3,7 @@ const { ok, created } = require('../../common/utils/http');
 
 async function getCourses(req, res, next) {
   try {
-    const data = await industryService.getCourses(req.auth);
+    const data = await industryService.getCourses(req.tenantPool, req.tenantId);
     return ok(res, data);
   } catch (err) {
     next(err);
@@ -12,7 +12,7 @@ async function getCourses(req, res, next) {
 
 async function createCourse(req, res, next) {
   try {
-    const data = await industryService.createCourse(req.auth, req.body);
+    const data = await industryService.createCourse(req.tenantPool, req.body);
     return created(res, data);
   } catch (err) {
     next(err);

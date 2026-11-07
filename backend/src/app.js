@@ -20,6 +20,7 @@ const industryModule = require('./modules/industry');
 const reportsModule = require('./modules/reports');
 const ticketsModule = require('./modules/tickets');
 const notificationsModule = require('./modules/notifications/notifications.routes');
+const catalogModule = require('./modules/catalog');
 
 const app = express();
 
@@ -162,6 +163,7 @@ app.use('/api/platform', platformModule.router);
 app.use('/api/industry', industryModule.router);
 app.use('/api/reports', reportsModule.router);
 app.use('/api/notifications', notificationsModule.router);
+app.use('/api/catalog', catalogModule.router);
 // TCN sign-in callback for "Connect my phone line" (public, state-checked).
 app.use('/api/integrations/calling', require('./modules/calling').publicRouter);
 

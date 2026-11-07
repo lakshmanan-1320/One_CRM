@@ -486,6 +486,18 @@ const MODULE_META = {
     path: '/module/pricing-discounts',
     getSubItems: () => ['Pricing Rules', 'Discount Management'],
   },
+
+  catalog: {
+    label: 'Catalogue',
+    icon: 'package',
+    path: '/module/catalog',
+    isAlwaysAllowedForClientAdmin: true,
+    getSubItems: () => [
+      { label: 'Products & Services', path: '/module/catalog' },
+      { label: 'Categories', path: '/module/catalog/categories' },
+      { label: 'Catalogue Settings', path: '/module/catalog/settings' },
+    ],
+  },
 };
 
 async function getRoleNavigation(auth) {
@@ -665,6 +677,7 @@ async function getRoleNavigation(auth) {
     meetings: 'activities',
     reports: 'sales_reports',
     pricing_discounts: 'pricing_discounts',
+    catalog: 'product_catalog',
     field_sales: 'field_sales',
     education: 'education_management',
     banking: 'banking',
@@ -690,6 +703,7 @@ async function getRoleNavigation(auth) {
     'contacts',
     'accounts',
     'deals',
+    'catalog',
     'field_sales',
     'pricing_discounts',
     'activities',
@@ -767,7 +781,7 @@ async function getRoleNavigation(auth) {
       path: meta.path,
       icon: meta.icon,
       isAlwaysAllowed: Boolean(meta.isAlwaysAllowed || (isClientAdmin && meta.isAlwaysAllowedForClientAdmin)),
-      subItems: meta.getSubItems(finalScope),
+      subItems: meta.getSubItems(finalScope, enabledFeatureSet),
     });
   }
 
@@ -775,10 +789,19 @@ async function getRoleNavigation(auth) {
     const catalog =
       await panelRepository.getTenantNavigationCatalog(auth);
 
+    // Filter catalog rows against enabledFeatureSet so disabled features in tenant DB are never merged
+    const eligibleCatalogRows = (catalog.rows || []).filter((row) => {
+      const requiredFeature = NAV_FEATURE_REQUIREMENT[row.menu_key];
+      if (requiredFeature && !enabledFeatureSet.has(requiredFeature)) {
+        return false;
+      }
+      return true;
+    });
+
     if (isClientAdmin) {
       return mergeTenantCatalogNavigation(
         navigation,
-        catalog.rows,
+        eligibleCatalogRows,
         null,
         true
       );
@@ -841,7 +864,7 @@ async function getRoleNavigation(auth) {
 
     return mergeTenantCatalogNavigation(
       filteredNavigation,
-      catalog.rows,
+      eligibleCatalogRows,
       grantedSubmenus
     );
   } catch (navErr) {
