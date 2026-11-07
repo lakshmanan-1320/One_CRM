@@ -70,7 +70,86 @@ export async function saveTenantModules(tenantId, modules) {
 /**
  * Fetch list of all clients/tenants for assignment selection.
  */
+export async function getTenantLeadFormPermission(tenantId) {
+  const response = await axiosClient.get(`/platform/tenants/${tenantId}/lead-form-permission`);
+  return response.data?.data || response.data;
+}
+
+export async function updateTenantLeadFormPermission(tenantId, canCustomize) {
+  const response = await axiosClient.patch(`/platform/tenants/${tenantId}/lead-form-permission`, {
+    can_customize_lead_form: canCustomize,
+  });
+  return response.data?.data || response.data;
+}
+
+export async function getLeadFormTemplate() {
+  const response = await axiosClient.get('/platform/lead-form-template');
+  return response.data?.data || response.data;
+}
+
+export async function updateLeadFormTemplate(fields) {
+  const response = await axiosClient.put('/platform/lead-form-template', { fields });
+  return response.data?.data || response.data;
+}
+
 export async function getClients() {
   const response = await axiosClient.get('/platform/clients');
+  return response.data?.data || response.data;
+}
+
+/**
+ * Lead Integration Providers platform administration
+ */
+export async function getPlatformLeadProviders() {
+  const response = await axiosClient.get('/platform/lead-integrations/providers');
+  return response.data?.data || response.data;
+}
+
+export async function updateGlobalLeadProvider(providerCode, defaultEnabled) {
+  const response = await axiosClient.patch(`/platform/lead-integrations/providers/${providerCode}`, {
+    default_enabled: defaultEnabled
+  });
+  return response.data?.data || response.data;
+}
+
+export async function getTenantLeadProviderOverrides(tenantId) {
+  const response = await axiosClient.get(`/platform/tenants/${tenantId}/lead-integrations/overrides`);
+  return response.data?.data || response.data;
+}
+
+export async function updateTenantLeadProviderOverride(tenantId, providerCode, enabled) {
+  const response = await axiosClient.patch(`/platform/tenants/${tenantId}/lead-integrations/overrides/${providerCode}`, {
+    enabled
+  });
+  return response.data?.data || response.data;
+}
+
+export async function getTenantLeadIntegrationHealth(tenantId) {
+  const response = await axiosClient.get(`/platform/tenants/${tenantId}/lead-integrations/health`);
+  return response.data?.data || response.data;
+}
+
+export async function getTenantIntegrationsMatrix(params = {}) {
+  const response = await axiosClient.get('/platform/lead-integrations/matrix', { params });
+  return response.data?.data || response.data;
+}
+
+export async function updateTenantMasterSwitch(tenantId, enabled) {
+  const response = await axiosClient.patch(`/platform/tenants/${tenantId}/lead-integrations/master-switch`, { enabled });
+  return response.data?.data || response.data;
+}
+
+export async function bulkOverrideTenantProviders(payload) {
+  const response = await axiosClient.post('/platform/lead-integrations/bulk-override', payload);
+  return response.data?.data || response.data;
+}
+
+export async function getIntegrationsPolicy() {
+  const response = await axiosClient.get('/platform/lead-integrations/policy');
+  return response.data?.data || response.data;
+}
+
+export async function updateIntegrationsPolicy(payload) {
+  const response = await axiosClient.patch('/platform/lead-integrations/policy', payload);
   return response.data?.data || response.data;
 }

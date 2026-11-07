@@ -25,6 +25,29 @@ const app = express();
 
 app.set('trust proxy', 1);
 app.use(helmet());
+
+// Public Integration Webhooks & Forms:
+// Inbound lead form submissions and webhooks from external client websites and third-party services.
+// CORS allows external origins to reach these endpoints; origin verification and HMAC signatures are validated by the adapters.
+const publicIntegrationsRouter = require('./modules/crm/integrations/publicIntegrations.routes');
+const publicJsonParser = express.json({
+  limit: '256kb',
+  verify: (req, res, buf) => {
+    req.rawBody = buf;
+  }
+});
+const publicUrlencodedParser = express.urlencoded({
+  extended: true,
+  limit: '256kb',
+  verify: (req, res, buf) => {
+    if (!req.rawBody) {
+      req.rawBody = buf;
+    }
+  }
+});
+app.use('/api/v1/public/integrations', publicJsonParser, publicUrlencodedParser, publicIntegrationsRouter);
+app.use('/api/public/integrations', publicJsonParser, publicUrlencodedParser, publicIntegrationsRouter);
+
 app.use(
   cors({
     origin: async (origin, callback) => {

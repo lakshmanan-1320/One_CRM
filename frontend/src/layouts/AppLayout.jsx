@@ -20,7 +20,7 @@ export function AppLayout() {
         navigation={navigation || []}
         collapsed={collapsed}
         onToggleCollapse={() => setCollapsed((prev) => !prev)}
-        activePath={location.pathname}
+        activePath={`${location.pathname}${location.search}`}
         user={user || {}}
         panelTitle={panelTitle}
         onLogout={logout}

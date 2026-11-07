@@ -21,8 +21,18 @@ ON CONFLICT (menu_key) DO UPDATE SET
 
 DELETE FROM platform_navigation_menus
 WHERE menu_key NOT IN (
-  'dashboard', 'clients', 'users', 'departments', 'ticket_management',
-  'subscription', 'modules', 'audit-logs', 'settings', 'reports'
+  'dashboard',
+  'clients',
+  'users',
+  'departments',
+  'ticket_management',
+  'subscription',
+  'modules',
+  'audit-logs',
+  'settings',
+  'reports',
+  'hierarchy',
+  'shifts'
 );
 
 DELETE FROM platform_navigation_submenus
@@ -41,7 +51,11 @@ WHERE (menu_key, submenu_key) NOT IN (
   ('modules', 'module_assignment'),
   ('audit-logs', 'audit_logs'),
   ('settings', 'system_settings'),
-  ('reports', 'reports_analytics')
+  ('reports', 'reports_analytics'),
+    ('hierarchy', 'hierarchy_tree'),
+  ('hierarchy', 'role_hierarchy'),
+  ('shifts', 'all_shifts'),
+  ('users', 'roles_permissions')
 );
 
 INSERT INTO platform_navigation_submenus (
@@ -50,7 +64,7 @@ INSERT INTO platform_navigation_submenus (
 VALUES
   ('clients', 'create_client', 'Create Client', '/platform/clients/create', 10, true),
   ('clients', 'all_clients', 'All Clients', '/platform/clients', 20, true),
-  ('users', 'create_user', 'Add Users', '/platform/users', 10, true),
+  ('users', 'create_user', 'Create User', '/platform/users/create', 10, true),
   ('departments', 'all_departments', 'All Departments', '/platform/departments', 10, true),
   ('ticket_management', 'all_tickets', 'All Tickets', '/platform/tickets', 10, true),
   ('ticket_management', 'ticket_categories', 'Ticket Categories', '/platform/ticket-categories', 20, true),

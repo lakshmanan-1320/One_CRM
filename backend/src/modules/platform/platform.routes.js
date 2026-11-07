@@ -305,6 +305,81 @@ router.put(
   platformController.saveTenantModuleEntitlements
 );
 
+
+// Lead form customization permission per tenant (Super Admin only)
+router.get(
+  '/tenants/:tenantId/lead-form-permission',
+  platformController.getTenantLeadFormPermission
+);
+
+router.patch(
+  '/tenants/:tenantId/lead-form-permission',
+  platformController.updateTenantLeadFormPermission
+);
+
+// Platform Lead form default template (Super Admin only)
+router.get(
+  '/lead-form-template',
+  platformController.getLeadFormTemplate
+);
+
+router.put(
+  '/lead-form-template',
+  platformController.updateLeadFormTemplate
+);
+
+// Platform Lead Integrations & Providers (Super Admin only)
+router.get(
+  '/lead-integrations/providers',
+  platformController.listLeadProviders
+);
+
+router.patch(
+  '/lead-integrations/providers/:providerCode',
+  platformController.updateGlobalLeadProvider
+);
+
+router.get(
+  '/tenants/:tenantId/lead-integrations/overrides',
+  platformController.getTenantLeadProviderOverrides
+);
+
+router.patch(
+  '/tenants/:tenantId/lead-integrations/overrides/:providerCode',
+  platformController.updateTenantLeadProviderOverride
+);
+
+router.get(
+  '/tenants/:tenantId/lead-integrations/health',
+  platformController.getTenantLeadIntegrationHealth
+);
+
+// Lead Integrations Matrix, Policy & Bulk Governance (Super Admin only)
+router.get(
+  '/integrations/matrix',
+  platformController.getTenantIntegrationsMatrix
+);
+
+router.patch(
+  '/clients/:tenantId/master-switch',
+  platformController.updateTenantMasterSwitch
+);
+
+router.post(
+  '/integrations/bulk-override',
+  platformController.bulkOverrideTenantProviders
+);
+
+router.get(
+  '/integrations/default-policy',
+  platformController.getIntegrationsPolicy
+);
+
+router.put(
+  '/integrations/default-policy',
+  platformController.updateIntegrationsPolicy
+);
+
 // Audit logs.
 router.get(
   '/audit-logs',

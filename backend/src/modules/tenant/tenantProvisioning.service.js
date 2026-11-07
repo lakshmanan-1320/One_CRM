@@ -34,6 +34,7 @@ const {
 } = require('../../infrastructure/tenant/tenantMigrationRunner');
 const { signAccess, signRefresh } = require('../../common/utils/jwt');
 const ApiError = require('../../common/errors/ApiError');
+const { assertDisposableMasterUrl, assertDisposableTenantName } = require('../../infrastructure/tenant/disposableDatabaseGuard');
 
 const PROVISIONING_DATABASE_URL = process.env.PROVISIONING_DATABASE_URL;
 const TENANT_DB_HOST = process.env.TENANT_DB_HOST || 'localhost';
@@ -46,9 +47,9 @@ const CLEANUP_ON_FAILURE = process.env.PROVISIONING_CLEANUP_ON_FAILURE !== 'fals
  * Generates a safe, deterministic database name from a UUID.
  * tenant_8f7c3e21a4bc  (first 12 hex chars, always lowercase, alpha-safe)
  */
-function generateDbName(tenantId) {
+function generateDbName(tenantId, isTest = false) {
   const safe = tenantId.replace(/-/g, '').slice(0, 12);
-  return `tenant_${safe}`;
+  return isTest ? `tenant_test_${safe.slice(0, 7)}` : `tenant_${safe}`;
 }
 
 /**
@@ -77,7 +78,7 @@ async function createDatabase(databaseName) {
   }
   const provisionPool = new Pool({ connectionString: PROVISIONING_DATABASE_URL, max: 1 });
   try {
-    if (!/^tenant_[a-z0-9]+$/.test(databaseName)) {
+    if (!/^tenant_[a-z0-9_]+$/.test(databaseName)) {
       throw new Error(`Invalid database name format: ${databaseName}`);
     }
     await provisionPool.query(`CREATE DATABASE "${databaseName}"`);
@@ -212,6 +213,16 @@ async function seedTenantData(tenantPool, { adminName, email, passwordHash, phon
       );
     }
 
+    // Grant administrative lead management permissions to client_admin
+    await client.query(
+      `INSERT INTO role_permissions (role_id, permission_id, scope)
+       SELECT $1, permission_id, 'all'
+       FROM permissions
+       WHERE permission_code IN ('leads.manage_forms', 'leads.manage_sources', 'leads.manage_rules', 'leads.manage_integrations', 'leads.view_integration_events')
+       ON CONFLICT (role_id, permission_id) DO NOTHING`,
+      [clientAdminRoleId]
+    );
+
     // ── Seed initial Client Admin user with hashed password ───────────────────
     const { rows: userRows } = await client.query(
       `INSERT INTO users (role_id, user_name, email, mobile, password_hash, user_status, email_verified_at, token_version)
@@ -242,6 +253,7 @@ async function seedTenantData(tenantPool, { adminName, email, passwordHash, phon
  * @param {object} data Validated request body conforming to createClientSchema
  */
 async function createClientTenant(data) {
+  if (data.isTest) assertDisposableMasterUrl(process.env.MASTER_DATABASE_URL);
   const companyName = data.company_name.trim();
   const companyCode = data.company_code.trim();
   const tenantSlug = companyCode.toLowerCase();
@@ -286,6 +298,7 @@ async function createClientTenant(data) {
   let databaseName = null;
   let dbCreated = false;
   let tenantDatabaseId = null;
+  let succeeded = false;
 
   try {
     // ── Step 1: Insert tenant (PROVISIONING) ─────────────────────────────────
@@ -325,7 +338,8 @@ async function createClientTenant(data) {
     tenantId = tenantRows[0].tenant_id;
 
     // ── Step 2: Generate safe database name ────────────────────────────────
-    databaseName = generateDbName(tenantId);
+    databaseName = data.databaseName || generateDbName(tenantId, Boolean(data.isTest));
+    if (data.isTest) assertDisposableTenantName(databaseName);
 
     // ── Step 3: Insert tenant_databases metadata ───────────────────────────
     const { rows: dbRows } = await masterDb.query(
@@ -362,6 +376,52 @@ async function createClientTenant(data) {
         phone: adminPhone,
       });
       adminUser = seeded.adminUser;
+
+      // Copy platform template fields from platform_settings if configured
+      try {
+        const { rows: tplRows } = await masterDb.query(
+          "SELECT setting_value FROM platform_settings WHERE setting_key = 'lead_form_default_template'"
+        );
+        if (tplRows.length > 0 && Array.isArray(tplRows[0].setting_value?.fields)) {
+          const templateFields = tplRows[0].setting_value.fields;
+          for (const f of templateFields) {
+            if (!f.field_key) continue;
+            await tenantPool.query(
+              `INSERT INTO field_definitions (
+                module_code, entity_type, field_key, label, field_type,
+                required, is_system, is_fixed, is_platform_locked, display_order, placeholder, help_text, options, active
+              ) VALUES (
+                'leads', 'leads', $1, $2, $3,
+                $4, $5, $6, $7, $8, $9, $10, $11, $12
+              )
+              ON CONFLICT (entity_type, field_key) DO UPDATE SET
+                label = EXCLUDED.label,
+                field_type = EXCLUDED.field_type,
+                required = EXCLUDED.required,
+                placeholder = EXCLUDED.placeholder,
+                help_text = EXCLUDED.help_text,
+                options = EXCLUDED.options,
+                active = EXCLUDED.active`,
+              [
+                f.field_key,
+                f.label || f.field_key,
+                f.field_type || 'text',
+                Boolean(f.required),
+                Boolean(f.is_system),
+                Boolean(f.is_fixed),
+                Boolean(f.is_platform_locked),
+                Number(f.display_order || 99),
+                f.placeholder || null,
+                f.help_text || null,
+                JSON.stringify(f.options || []),
+                f.active !== false
+              ]
+            );
+          }
+        }
+      } catch (tplErr) {
+        console.warn('[provisioning] Warning: Copying platform lead form template failed:', tplErr.message);
+      }
     } finally {
       await tenantPool.end().catch(() => {});
     }
@@ -386,6 +446,7 @@ async function createClientTenant(data) {
     );
 
     // ── Step 10: Safe Response (Zero leakage of credentials/passwords) ─────
+    succeeded = true;
     return {
       tenant_id: tenantId,
       company_name: companyName,
@@ -437,6 +498,23 @@ async function createClientTenant(data) {
     }
 
     throw ApiError.badRequest(err.message || 'Client provisioning failed', 'PROVISIONING_FAILED');
+  } finally {
+    if (data.isTest && !succeeded && tenantId) {
+      const cleanupQueries = [
+        ['DELETE FROM integration_key_lookup WHERE tenant_id = $1', [tenantId]],
+        ['DELETE FROM tenant_provider_overrides WHERE tenant_id = $1', [tenantId]],
+        ['DELETE FROM provider_account_lookup WHERE tenant_id = $1', [tenantId]],
+        ['DELETE FROM tenant_features WHERE tenant_id = $1', [tenantId]],
+        ['DELETE FROM tenant_domains WHERE tenant_id = $1', [tenantId]],
+        ['DELETE FROM tenant_databases WHERE tenant_id = $1', [tenantId]],
+        ['DELETE FROM tenants WHERE tenant_id = $1', [tenantId]]
+      ];
+      for (const [sql, params] of cleanupQueries) {
+        await masterDb.query(sql, params).catch((cleanupError) => {
+          console.warn('[provisioning] Test-tenant teardown warning:', cleanupError.message);
+        });
+      }
+    }
   }
 }
 

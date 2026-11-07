@@ -60,7 +60,7 @@ async function resolveByDomain(domain) {
   // 2. Cache miss — query Master DB
   let rows;
 
-  if (domain.toLowerCase().endsWith('.localhost')) {
+  if (process.env.NODE_ENV !== 'production' && domain.toLowerCase().endsWith('.localhost')) {
     // Local development: resolve azo101.localhost using tenant_slug = 'azo101'
     const tenantSlug = domain.slice(0, -'.localhost'.length).toLowerCase();
 
