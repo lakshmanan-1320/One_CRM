@@ -44,6 +44,67 @@ function sendError(res, error) {
   } });
 }
 
+async function ensureMeetingCalendarNotes(pool) {
+  await pool.query(`CREATE TABLE IF NOT EXISTS meeting_calendar_notes (
+    note_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    note_date DATE NOT NULL,
+    note_text VARCHAR(280) NOT NULL,
+    created_by UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_meeting_calendar_notes_user_date ON meeting_calendar_notes(created_by, note_date)');
+}
+
+function validDateKey(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+router.get('/meetings/calendar-notes', async (req, res) => {
+  try {
+    const { start, end } = req.query;
+    if (!validDateKey(start) || !validDateKey(end)) return res.status(400).json({ success: false, error: { code: 'INVALID_DATE_RANGE', message: 'Choose a valid calendar date range.' } });
+    await ensureMeetingCalendarNotes(req.auth.tenantPool);
+    const { rows } = await req.auth.tenantPool.query(
+      `SELECT note_id, note_date::text AS note_date, note_text, created_at
+         FROM meeting_calendar_notes
+        WHERE created_by=$1 AND note_date BETWEEN $2::date AND $3::date
+        ORDER BY note_date, created_at`,
+      [req.auth.userId, start, end]
+    );
+    return res.json({ success: true, data: rows });
+  } catch (error) { return sendError(res, error); }
+});
+
+router.post('/meetings/calendar-notes', async (req, res) => {
+  try {
+    const { date, note } = req.body || {};
+    const noteText = String(note || '').trim();
+    if (!validDateKey(date) || !noteText || noteText.length > 280) return res.status(400).json({ success: false, error: { code: 'INVALID_CALENDAR_NOTE', message: 'Enter a note of up to 280 characters and choose a valid date.' } });
+    await ensureMeetingCalendarNotes(req.auth.tenantPool);
+    const { rows } = await req.auth.tenantPool.query(
+      `INSERT INTO meeting_calendar_notes(note_date, note_text, created_by)
+       VALUES($1::date, $2, $3)
+       RETURNING note_id, note_date::text AS note_date, note_text, created_at`,
+      [date, noteText, req.auth.userId]
+    );
+    return res.status(201).json({ success: true, data: rows[0] });
+  } catch (error) { return sendError(res, error); }
+});
+
+router.delete('/meetings/calendar-notes/:id', async (req, res) => {
+  try {
+    await ensureMeetingCalendarNotes(req.auth.tenantPool);
+    const result = await req.auth.tenantPool.query(
+      'DELETE FROM meeting_calendar_notes WHERE note_id=$1 AND created_by=$2',
+      [req.params.id, req.auth.userId]
+    );
+    if (!result.rowCount) return res.status(404).json({ success: false, error: { code: 'CALENDAR_NOTE_NOT_FOUND', message: 'Calendar note was not found.' } });
+    return res.json({ success: true, data: { deleted: true } });
+  } catch (error) { return sendError(res, error); }
+});
+
 async function sendMeetingReminder(tenantId, pool, lead, meeting, input) {
   const meetingLink = meeting.join_url || meeting.event_url || '';
   if (!lead.email || !meetingLink) {
@@ -175,6 +236,7 @@ router.patch('/whatsapp/templates/manage/:id', requirePanel('client_admin'), asy
 router.delete('/whatsapp/templates/manage/:name', requirePanel('client_admin'), async (req,res) => { try { return res.json({success:true,data:await whatsapp.deleteManagedTemplate(req.auth.tenantId,req.params.name)}); } catch(error) { return sendError(res,error); } });
 router.get('/whatsapp/inbox', async (req,res) => { try { return res.json({success:true,data:await whatsapp.inbox(req.auth.tenantId)}); } catch(error) { return sendError(res,error); } });
 router.post('/whatsapp/send', async (req,res) => { try { return res.status(202).json({success:true,data:await whatsapp.send(req.auth.tenantId,req.body,req.auth.tenantPool)}); } catch(error) { return sendError(res,error); } });
+router.post('/whatsapp/send-file', express.raw({ type: 'application/octet-stream', limit: '100mb' }), async (req,res) => { try { return res.status(202).json({success:true,data:await whatsapp.sendDocument(req.auth.tenantId,{leadId:req.query.leadId,filename:req.query.filename,caption:req.query.caption},req.body,req.auth.tenantPool)}); } catch(error) { return sendError(res,error); } });
 router.post('/whatsapp/send-template', async (req,res) => { try { return res.status(202).json({success:true,data:await whatsapp.sendTemplate(req.auth.tenantId,req.body,req.auth.tenantPool,req.auth.userId)}); } catch(error) { return sendError(res,error); } });
 
 

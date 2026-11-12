@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Copy, ExternalLink, MessageCircle, Phone, Plus, RefreshCw, Search, Send } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Copy, ExternalLink, MessageCircle, Phone, Plus, RefreshCw, Search, Send, Paperclip, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
 import './WhatsAppPage.css';
@@ -35,11 +35,13 @@ function PlatformWhatsApp() {
 }
 
 function WorkspaceWhatsApp() {
+  const attachmentInput = useRef(null);
   const [info, setInfo] = useState(null);
   const [messages, setMessages] = useState([]);
   const [recipients, setRecipients] = useState([]);
   const [leadId, setLeadId] = useState('');
   const [text, setText] = useState('');
+  const [attachment, setAttachment] = useState(null);
   const [busy, setBusy] = useState(false);
   const [showLeadPicker, setShowLeadPicker] = useState(false);
   const [leadSearch, setLeadSearch] = useState('');
@@ -51,6 +53,11 @@ function WorkspaceWhatsApp() {
   const [templateValues, setTemplateValues] = useState([]);
   const [optInConfirmed, setOptInConfirmed] = useState(false);
   const [registrationPin, setRegistrationPin] = useState('');
+
+  useEffect(() => {
+    setAttachment(null);
+    if (attachmentInput.current) attachmentInput.current.value = '';
+  }, [leadId]);
 
   const load = useCallback(async (silent = false) => {
     try {
@@ -149,14 +156,24 @@ function WorkspaceWhatsApp() {
 
   const send = async event => {
     event.preventDefault();
-    if (!leadId || !text.trim()) return;
+    if (!leadId || (!text.trim() && !attachment)) return;
     if (!replyWindowOpen) { toast.info('Free-text messages are available within 24 hours after the customer messages this WhatsApp number. Use an approved template to start the conversation.'); return; }
     setBusy(true);
     try {
-      await axiosClient.post('/tenant/integrations/whatsapp/send', { leadId, text: text.trim() });
+      if (attachment) {
+        await axiosClient.post('/tenant/integrations/whatsapp/send-file', attachment, {
+          params: { leadId, filename: attachment.name, caption: text.trim() },
+          headers: { 'Content-Type': 'application/octet-stream' },
+          timeout: 120000,
+        });
+      } else {
+        await axiosClient.post('/tenant/integrations/whatsapp/send', { leadId, text: text.trim() });
+      }
       setText('');
+      setAttachment(null);
+      if (attachmentInput.current) attachmentInput.current.value = '';
       await load(true);
-      toast.success('WhatsApp accepted the message. Delivery status will update shortly.');
+      toast.success(attachment ? 'WhatsApp accepted the document. Delivery status will update shortly.' : 'WhatsApp accepted the message. Delivery status will update shortly.');
     } catch (error) {
       toast.error(error.response?.data?.error?.message || 'Could not send WhatsApp message.');
     } finally {
@@ -213,7 +230,7 @@ function WorkspaceWhatsApp() {
             <header className="wa-conversation-head"><span className="wa-avatar">{(selectedLead.personName || selectedLead.leadName || '?').slice(0, 1).toUpperCase()}</span><div><b>{selectedLead.personName || selectedLead.leadName}</b><small>{selectedLead.phone} · {selectedLead.leadName}</small></div><button type="button" className="ghost wa-icon-button" onClick={() => load()} title="Refresh messages" aria-label="Refresh messages"><RefreshCw size={15}/></button></header>
             <div className="wa-message-list">{thread.length === 0 ? <div className="wa-thread-empty"><MessageCircle size={27}/><b>Start the conversation</b><span>Choose an approved template to start a WhatsApp conversation, or send a free-text reply during an open 24-hour window.</span></div> : thread.map(message => {const errors=Array.isArray(message.error_details)?message.error_details.map(error=>error.error_data?.details||error.message||error.title).filter(Boolean):[];return <article key={message.message_id} className={`wa-bubble ${message.direction === 'outbound' ? 'outbound' : 'inbound'}`}><div>{message.body || `[${message.message_type}]`}</div><small>{message.direction === 'outbound' ? 'You' : 'Customer'} · {new Date(message.timestamp).toLocaleString()} · {message.status}</small>{errors.length>0&&<div className="wa-delivery-error">Delivery failed: {errors.join(' · ')}</div>}</article>;})}</div>
             <div className="wa-compose-modes"><button type="button" className={composeMode==='reply'?'active':''} title={!replyWindowOpen?'Free-text sending is available after this customer messages you.':''} onClick={()=>setComposeMode('reply')}>Free-text reply</button><button type="button" className={composeMode==='template'?'active':''} onClick={()=>setComposeMode('template')}>Start with approved template</button></div>
-            {composeMode==='reply' ? <><form className="wa-composer" onSubmit={send}><input style={inputStyle} value={text} onChange={event => setText(event.target.value)} placeholder={`Message ${selectedLead.personName || selectedLead.leadName}…`} required/><button className="primary" disabled={busy || !text.trim() || !replyWindowOpen}><Send size={16}/>{busy ? 'Sending…' : 'Send'}</button></form><p className="wa-message-hint">{replyWindowOpen ? 'You can send normal text during the 24-hour reply window.' : 'Normal text is available for 24 hours after the customer messages this WhatsApp number. Until then, start with an approved template.'}</p></> : <form className="wa-template-composer" onSubmit={sendTemplate}>
+            {composeMode==='reply' ? <><form className="wa-composer" onSubmit={send}><input ref={attachmentInput} type="file" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf" onChange={event => { const file=event.target.files?.[0]||null; if(file&&file.size>100*1024*1024){toast.error('WhatsApp documents must be 100 MB or smaller.');event.target.value='';return;} setAttachment(file); }}/><input style={inputStyle} value={text} onChange={event => setText(event.target.value)} placeholder={`Message ${selectedLead.personName || selectedLead.leadName}…`}/><button type="button" className="ghost wa-attach-button" onClick={() => attachmentInput.current?.click()} disabled={busy || !replyWindowOpen} title="Choose a document from your computer"><Paperclip size={16}/><span>Fetch File</span></button><button className="primary" disabled={busy || (!text.trim() && !attachment) || !replyWindowOpen}><Send size={16}/>{busy ? 'Sending…' : 'Send'}</button></form>{attachment && <div className="wa-attachment-chip"><Paperclip size={14}/><span>{attachment.name}</span><small>{(attachment.size/1024/1024).toFixed(1)} MB</small><button type="button" aria-label="Remove attachment" onClick={() => { setAttachment(null); if (attachmentInput.current) attachmentInput.current.value = ''; }}><X size={14}/></button></div>}<p className="wa-message-hint">{replyWindowOpen ? 'Send text or choose a document from your computer during the 24-hour reply window. WhatsApp document limit: 100 MB.' : 'Normal messages and files are available for 24 hours after the customer messages this WhatsApp number. Until then, start with an approved template.'}</p></> : <form className="wa-template-composer" onSubmit={sendTemplate}>
               <label>Approved message template<select style={inputStyle} value={templateKey} onChange={event=>{const nextKey=event.target.value;setTemplateKey(nextKey);const next=templates.find(template=>`${template.name}|${template.language}`===nextKey);const body=next?.components?.find(component=>component.type==='BODY')?.text||'';const count=Math.max(0,...[...body.matchAll(/\{\{(\d+)\}\}/g)].map(match=>Number(match[1])));setTemplateValues(Array(count).fill(''));}} required><option value="">{templateBusy?'Loading templates…':'Choose an approved template'}</option>{templates.map(template=><option key={`${template.name}|${template.language}`} value={`${template.name}|${template.language}`}>{template.name} · {template.language} · {template.category}</option>)}</select></label>
               {!templateBusy&&templates.length===0&&<div className="wa-template-note">{templateStatuses.some(template=>template.status==='PENDING') ? <>Waiting for Meta to approve: {templateStatuses.filter(template=>template.status==='PENDING').map(template=>template.name).join(', ')}. Check its review status in Meta Business Suite → WhatsApp Manager → Message templates.</> : templateStatuses.some(template=>template.status==='REJECTED') ? <>Meta rejected: {templateStatuses.filter(template=>template.status==='REJECTED').map(template=>`${template.name}${template.rejected_reason?` (${template.rejected_reason})`:''}`).join(', ')}. Review the reason in Meta Business Suite → WhatsApp Manager → Message templates, edit, and resubmit.</> : templateStatuses.some(template=>template.status==='APPROVED') ? 'Meta has approved templates, but this sender currently supports body-only text templates without header or button variables.' : 'No approved templates found. Create a template in Master Data, then wait for Meta review.'}<button type="button" className="ghost" onClick={refreshTemplates}>Reload templates</button></div>}
               {selectedTemplate&&templateVariableCount>0&&<div className="wa-template-params">{Array.from({length:templateVariableCount},(_,index)=><label key={index}>Message value {index+1}<input style={inputStyle} value={templateValues[index]||''} onChange={event=>setTemplateValues(current=>current.map((value,i)=>i===index?event.target.value:value))} placeholder={`Value for {{${index+1}}}`} required/></label>)}</div>}

@@ -54,6 +54,17 @@ export function ProtectedRoute({ allowedPanel }) {
   }
 
   if (panel !== 'super_admin' && location.pathname.startsWith('/module/')) {
+    // Client Admin's sidebar contains core fallback entries that can be absent
+    // from older tenants' server navigation catalog until their migrations run.
+    // Keep the Documents routes in sync with that visible Client Admin menu.
+    const isClientAdmin = panel === 'client_admin' || user?.is_client_admin || user?.role === 'client_admin';
+    const isClientAdminDocumentsRoute = isClientAdmin && (
+      location.pathname === '/module/documents' || location.pathname.startsWith('/module/documents/')
+    );
+    const isActivitiesCalendarRoute = ['/module/calendar', '/module/meetings'].includes(location.pathname)
+      && (isClientAdmin || (navigation || []).some((item) => item.key === 'activities'));
+    if (isClientAdminDocumentsRoute || isActivitiesCalendarRoute) return <Outlet />;
+
     const isAlwaysAllowed = (navigation || []).some((item) => {
       if (!(item.alwaysAllowed || item.isAlwaysAllowed)) return false;
       const paths = [

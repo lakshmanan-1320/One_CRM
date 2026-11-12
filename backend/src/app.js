@@ -159,6 +159,7 @@ app.use('/api/tenant/tickets', ticketsModule.tenantTicketsRouter);
 app.use('/api/tenant', tenantModule.router);
 app.use('/api/users', usersModule.router);
 app.use('/api/crm', crmModule.router);
+app.use('/api/documents', require('./modules/documents/documents.routes'));
 app.use('/api/platform', platformModule.router);
 app.use('/api/industry', industryModule.router);
 app.use('/api/reports', reportsModule.router);

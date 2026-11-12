@@ -48,12 +48,15 @@ import ClientTicketsPage from '../pages/support/ClientTicketsPage';
 import CreateTicketPage from '../pages/support/CreateTicketPage';
 import TenantIntegrationsPage from '../pages/TenantIntegrationsPage';
 import TenantMeetingsPage from '../pages/TenantMeetingsPage';
+import CalendarPage from '../pages/CalendarPage';
 import MailInboxPage from '../pages/MailInboxPage';
 import WhatsAppPage from '../pages/WhatsAppPage';
 import CatalogPage from '../features/catalog/pages/CatalogPage';
 import CatalogSettingsPage from '../features/catalog/pages/CatalogSettingsPage';
 import CatalogCategoriesPage from '../features/catalog/pages/CatalogCategoriesPage';
 import ProductDetailPage from '../features/catalog/pages/ProductDetailPage';
+import AllDocumentsPage from '../pages/documents/AllDocumentsPage';
+import DocumentBuilderPage from '../pages/documents/DocumentBuilderPage';
 
 function RootRedirect() {
   return <Navigate to="/dashboard" replace />;
@@ -178,7 +181,11 @@ export function AppRoutes() {
           <Route path="/module/profile" element={<MyProfilePage />} />
           <Route path="/module/settings/integrations" element={<TenantIntegrationsPage />} />
           <Route path="/module/meetings" element={<TenantMeetingsPage />} />
+          <Route path="/module/calendar" element={<CalendarPage />} />
           <Route path="/module/mail-inbox" element={<MailInboxPage />} />
+          <Route path="/module/documents" element={<AllDocumentsPage />} />
+          <Route path="/module/documents/builder" element={<DocumentBuilderPage />} />
+          <Route path="/module/documents/:id/edit" element={<DocumentBuilderPage />} />
           <Route path="/module/sms" element={<SmsMessagesPage />} />
           <Route path="/module/auto-dialer" element={<AutoDialerPage />} />
           <Route path="/module/whatsapp" element={<WhatsAppPage panel="workspace" />} />

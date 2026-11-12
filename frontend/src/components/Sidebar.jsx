@@ -1,3 +1,4 @@
+
 /**
  * frontend/src/components/Sidebar.jsx
  *
@@ -82,71 +83,111 @@ const ICON_MAP = {
 
 function getFlyoutSubIcon(iconType, label) {
   const l = String(label || '').toLowerCase();
+
   if (l.includes('call')) {
     return <Phone size={15} />;
   }
+
   if (l.includes('mail')) {
     return <MessageCircle size={15} />;
   }
+
   if (l.includes('whatsapp') || l.includes('sms')) {
     return <MessageCircle size={15} />;
   }
+
   if (iconType === 'all' || l.includes('all calls')) {
     return <ArrowUpRight size={15} />;
   }
+
   if (iconType === 'inbound' || l.includes('inbound')) {
     return <ArrowDownLeft size={15} />;
   }
+
   if (iconType === 'outbound' || l.includes('outbound')) {
     return <ArrowUpRight size={15} />;
   }
+
   if (iconType === 'missed' || l.includes('missed')) {
     return <PhoneMissed size={15} />;
   }
+
   if (iconType === 'download' || l.includes('download')) {
     return <Download size={15} />;
   }
+
   return <ArrowUpRight size={15} />;
 }
 
 const CLIENT_ADMIN_MENU = [
   {
-    key: 'dashboard', module: 'dashboard', label: 'Dashboard', path: '/dashboard', icon: 'dashboard', isAlwaysAllowed: true, subItems: [],
+    key: 'dashboard',
+    module: 'dashboard',
+    label: 'Dashboard',
+    path: '/dashboard',
+    icon: 'dashboard',
+    isAlwaysAllowed: true,
+    subItems: [],
   },
   {
-    key: 'users', module: 'users', label: 'User Management', path: '/module/users/add', icon: 'users', isAlwaysAllowed: true,
+    key: 'users',
+    module: 'users',
+    label: 'User Management',
+    path: '/module/users/add',
+    icon: 'users',
+    isAlwaysAllowed: true,
     subItems: [
       { label: 'Add Users', path: '/module/users/add' },
       { label: 'Create hierarchy', path: '/module/users/roles' },
     ],
   },
   {
-    key: 'activities', module: 'activities', label: 'Activities', path: '/module/activities', icon: 'activities', isAlwaysAllowed: true,
+    key: 'activities',
+    module: 'activities',
+    label: 'Activities',
+    path: '/module/activities',
+    icon: 'activities',
+    isAlwaysAllowed: true,
     subItems: [
       { label: 'Task', path: '/module/tasks' },
       { label: 'Meetings', path: '/module/meetings' },
       { label: 'Follow-ups', path: '/module/follow-ups' },
       { label: 'Calls', path: '/module/calls' },
       { label: 'Notes', path: '/module/notes' },
-      { label: 'Reminders', path: '/module/reminders' },
+      { label: 'Calendar', path: '/module/calendar' },
     ],
   },
   {
-    key: 'settings', module: 'settings', label: 'Settings', path: '/module/settings/master-data', icon: 'settings', isAlwaysAllowed: true,
+    key: 'settings',
+    module: 'settings',
+    label: 'Settings',
+    path: '/module/settings/master-data',
+    icon: 'settings',
+    isAlwaysAllowed: true,
     subItems: [
       { label: 'Company Profile', path: '/module/settings/company' },
       { label: 'Master Data', path: '/module/settings/master-data' },
     ],
   },
   {
-    key: 'support', module: 'support', label: 'Support Tickets', path: '/support/tickets', icon: 'support', isAlwaysAllowed: true,
+    key: 'support',
+    module: 'support',
+    label: 'Support Tickets',
+    path: '/support/tickets',
+    icon: 'support',
+    isAlwaysAllowed: true,
     subItems: [
       { label: 'All Tickets', path: '/support/tickets' },
       { label: 'Create Ticket', path: '/support/tickets/create' },
     ],
   },
   {
-    key: 'communication', module: 'communication', label: 'Communication', path: '/module/mail-inbox', icon: 'communication', isAlwaysAllowed: true,
+    key: 'communication',
+    module: 'communication',
+    label: 'Communication',
+    path: '/module/mail-inbox',
+    icon: 'communication',
+    isAlwaysAllowed: true,
     subItems: [
       { label: 'Mail Inbox', path: '/module/mail-inbox' },
       { label: 'WhatsApp', path: '/module/whatsapp' },
@@ -154,7 +195,20 @@ const CLIENT_ADMIN_MENU = [
       { label: 'Call Logs', path: '/module/calls' },
     ],
   },
+  {
+    key: 'documents',
+    module: 'documents',
+    label: 'Documents',
+    path: '/module/documents',
+    icon: 'file-text',
+    isAlwaysAllowed: true,
+    subItems: [
+      { label: 'All Documents', path: '/module/documents' },
+      { label: 'Document Builder', path: '/module/documents/builder' },
+    ],
+  },
 ];
+
 const PLATFORM_MENU = [
   {
     key: 'dashboard',
@@ -390,6 +444,93 @@ function getSubItemPath(item, sub) {
   );
 }
 
+function normalizeActivityMenu(item) {
+  if (!item || item.key !== 'activities') return item;
+
+  return {
+    ...item,
+    subItems: (item.subItems || [])
+      .map((subItem) => {
+        const label =
+          typeof subItem === 'string' ? subItem : subItem.label;
+
+        const key = String(label || '').trim().toLowerCase();
+
+        if (key === 'reminder' || key === 'reminders') return null;
+
+        if (key !== 'meetings' && key !== 'calendar') return subItem;
+
+        return {
+          ...(typeof subItem === 'object' ? subItem : {}),
+          label: key === 'meetings' ? 'Meetings' : 'Calendar',
+          path:
+            key === 'meetings'
+              ? '/module/meetings'
+              : '/module/calendar',
+        };
+      })
+      .filter(Boolean),
+  };
+}
+
+function ensureActivityLinks(item) {
+  const normalized = normalizeActivityMenu(item);
+
+  if (!normalized) return normalized;
+
+  return {
+    ...normalized,
+    subItems: [
+      ...(normalized.subItems || []),
+      ...CLIENT_ADMIN_MENU[2].subItems.filter(
+        (required) =>
+          ['/module/meetings', '/module/calendar'].includes(required.path) &&
+          !(normalized.subItems || []).some(
+            (subItem) => subItem.path === required.path
+          )
+      ),
+    ],
+  };
+}
+
+function normalizePlatformMenuItem(item) {
+  if (!item) return item;
+
+  const subItems = Array.isArray(item.subItems) ? item.subItems : [];
+  const isCommunication =
+    item.key === 'communication' || item.module === 'communication';
+
+  let keptMeeting = false;
+
+  return {
+    ...item,
+    subItems: subItems.filter((subItem) => {
+      const label = String(
+        (typeof subItem === 'string' ? subItem : subItem?.label) || ''
+      )
+        .trim()
+        .toLowerCase();
+
+      const path = String(
+        typeof subItem === 'object' ? subItem?.path || '' : ''
+      ).toLowerCase();
+
+      const meetingLink =
+        label.includes('meeting') || path.includes('meeting');
+
+      const calendarLink =
+        label.includes('calendar') || path.includes('calendar');
+
+      if (isCommunication && meetingLink && !calendarLink && !keptMeeting) {
+        keptMeeting = true;
+        return true;
+      }
+
+      return !meetingLink && !calendarLink;
+    }),
+  };
+}
+
 export function Sidebar({
   navigation = [],
   collapsed = false,
@@ -401,17 +542,30 @@ export function Sidebar({
   onNavigate,
 }) {
   const safeUser = user || {};
+
   const [expandedItems, setExpandedItems] = useState({});
   const [hoveredFlyout, setHoveredFlyout] = useState(null);
 
-  // Client users see their company's logo + name (Company Profile); Super Admin keeps One CRM.
+  // Client users see their company's logo + name (Company Profile);
+  // Super Admin keeps One CRM.
   const { isTenant } = useAuth();
-  const companyProfile = useCompanyProfileStore((state) => state.profile);
-  const fetchCompanyProfile = useCompanyProfileStore((state) => state.fetchProfile);
+
+  const companyProfile = useCompanyProfileStore(
+    (state) => state.profile
+  );
+
+  const fetchCompanyProfile = useCompanyProfileStore(
+    (state) => state.fetchProfile
+  );
+
   const signedInKey = safeUser.user_id || safeUser.email || '';
+
   useEffect(() => {
-    if (isTenant && signedInKey) fetchCompanyProfile({ force: true });
+    if (isTenant && signedInKey) {
+      fetchCompanyProfile({ force: true });
+    }
   }, [isTenant, signedInKey, fetchCompanyProfile]);
+
   const brand = isTenant && companyProfile ? companyProfile : null;
   const brandLogo = brand ? assetUrl(brand.logo_url) : null;
 
@@ -439,61 +593,125 @@ export function Sidebar({
     userRole === 'client_admin' ||
     String(panelTitle).toLowerCase().includes('client admin');
 
-  // Preserve the core client admin links when /panel/me returns no navigation
+  // Preserve core client admin links when /panel/me returns no navigation
   // or an older tenant returns only part of the menu.
   const visibleNavigation = isClientAdmin
     ? (() => {
         const supplied = Array.isArray(navigation) ? navigation : [];
+
         const dashboard =
           supplied.find((item) => item.key === 'dashboard') ||
-          CLIENT_ADMIN_MENU.find((i) => i.key === 'dashboard');
+          CLIENT_ADMIN_MENU.find((item) => item.key === 'dashboard');
+
         const suppliedUsers =
           supplied.find((item) => item.key === 'users') ||
-          CLIENT_ADMIN_MENU.find((i) => i.key === 'users');
-        const suppliedActivities =
-          supplied.find((item) => item.key === 'activities') ||
-          CLIENT_ADMIN_MENU.find((i) => i.key === 'activities');
-        const baseSettings = CLIENT_ADMIN_MENU.find((i) => i.key === 'settings');
-        const suppliedSettings = supplied.find((item) => item.key === 'settings') || baseSettings;
-        const baseCommunication = CLIENT_ADMIN_MENU.find((i) => i.key === 'communication');
-        const suppliedCommunication = supplied.find((item) => item.key === 'communication');
+          CLIENT_ADMIN_MENU.find((item) => item.key === 'users');
+
+        const baseActivities = CLIENT_ADMIN_MENU.find(
+          (item) => item.key === 'activities'
+        );
+
+        const suppliedActivities = supplied.find(
+          (item) => item.key === 'activities'
+        );
+
+        const activities = ensureActivityLinks(
+          suppliedActivities || baseActivities
+        );
+
+        const baseSettings = CLIENT_ADMIN_MENU.find(
+          (item) => item.key === 'settings'
+        );
+
+        const suppliedSettings =
+          supplied.find((item) => item.key === 'settings') ||
+          baseSettings;
+
+        const baseCommunication = CLIENT_ADMIN_MENU.find(
+          (item) => item.key === 'communication'
+        );
+
+        const suppliedCommunication = supplied.find(
+          (item) => item.key === 'communication'
+        );
+
         const communication = {
           ...baseCommunication,
+          ...suppliedCommunication,
           subItems: [
             ...baseCommunication.subItems,
-            ...(suppliedCommunication?.subItems || []).filter((item) =>
-              !baseCommunication.subItems.some((required) => required.path === item.path || required.label === item.label)
+            ...(suppliedCommunication?.subItems || []).filter(
+              (item) =>
+                !baseCommunication.subItems.some(
+                  (required) =>
+                    required.path === item.path ||
+                    required.label === item.label
+                )
             ),
           ],
         };
-        if (!communication.subItems.some((s) => s.path === '/module/calls' || String(s.label || '').toLowerCase().includes('call'))) {
-          communication.subItems.push({ label: 'Call Logs', path: '/module/calls' });
-        }
+
         const userManagement = {
           ...suppliedUsers,
           subItems: [
-            ...(suppliedUsers.subItems || []).filter((item) =>
-              item.path !== '/module/users/all' && String(item.label || '').toLowerCase() !== 'all users'
+            ...(suppliedUsers.subItems || []).filter(
+              (item) =>
+                item.path !== '/module/users/all' &&
+                String(item.label || '').toLowerCase() !== 'all users'
             ),
-            ...CLIENT_ADMIN_MENU.find((i) => i.key === 'users').subItems.filter((required) =>
-              !suppliedUsers.subItems?.some((item) => item.path === required.path)
+            ...CLIENT_ADMIN_MENU.find(
+              (item) => item.key === 'users'
+            ).subItems.filter(
+              (required) =>
+                !suppliedUsers.subItems?.some(
+                  (item) => item.path === required.path
+                )
             ),
           ],
         };
+
         const settings = {
+          ...baseSettings,
           ...suppliedSettings,
           subItems: [
-            ...(suppliedSettings.subItems || []).filter((item) => {
-              const label = String((typeof item === 'string' ? item : item.label) || '').toLowerCase();
-              return !baseSettings.subItems.some((required) => required.path === item.path || required.label.toLowerCase() === label);
-            }),
             ...baseSettings.subItems,
+            ...(suppliedSettings.subItems || []).filter(
+              (item) =>
+                !baseSettings.subItems.some(
+                  (required) =>
+                    required.path === item.path ||
+                    required.label === item.label
+                )
+            ),
           ],
         };
+
+        const baseDocuments = CLIENT_ADMIN_MENU.find(
+          (item) => item.key === 'documents'
+        );
+
+        const suppliedDocuments = supplied.find(
+          (item) => item.key === 'documents'
+        );
+
+        const documents = {
+          ...baseDocuments,
+          ...suppliedDocuments,
+          subItems: [
+            ...baseDocuments.subItems,
+            ...(suppliedDocuments?.subItems || []).filter(
+              (item) =>
+                !baseDocuments.subItems.some(
+                  (required) => required.path === item.path
+                )
+            ),
+          ],
+        };
+
         return [
           dashboard,
           userManagement,
-          suppliedActivities,
+          activities,
           communication,
           settings,
           ...supplied.filter(
@@ -505,26 +723,25 @@ export function Sidebar({
                 'activities',
                 'settings',
                 'communication',
+                'documents',
               ].includes(item.key)
           ),
+          documents,
           ...(supplied.some((item) => item.key === 'support')
             ? []
-            : [CLIENT_ADMIN_MENU.find((i) => i.key === 'support')]),
+            : [
+                CLIENT_ADMIN_MENU.find(
+                  (item) => item.key === 'support'
+                ),
+              ]),
         ].filter(Boolean);
       })()
     : Array.isArray(navigation) && navigation.length > 0
-      ? navigation.map((item) => {
-          if (item.key === 'communication' || item.module === 'communication') {
-            const subItems = Array.isArray(item.subItems) ? [...item.subItems] : [];
-            if (!subItems.some((s) => (typeof s === 'object' && s.path === '/module/calls') || String(s.label || s).toLowerCase().includes('call'))) {
-              subItems.push({ label: 'Call Logs', path: '/module/calls' });
-            }
-            return { ...item, subItems };
-          }
-          return item;
-        })
+      ? navigation
       : isPlatformAdmin
-        ? isDelegatedPlatformUser ? [] : PLATFORM_MENU
+        ? isDelegatedPlatformUser
+          ? []
+          : PLATFORM_MENU
         : [CLIENT_ADMIN_MENU[0]];
 
   const getInitial = (name) =>
@@ -541,9 +758,10 @@ export function Sidebar({
 
     setExpandedItems((previous) => ({
       ...previous,
-      [itemKey]: previous[itemKey] !== undefined
-        ? !previous[itemKey]
-        : false,
+      [itemKey]:
+        previous[itemKey] !== undefined
+          ? !previous[itemKey]
+          : false,
     }));
   };
 
@@ -570,7 +788,10 @@ export function Sidebar({
       return activePath === '/';
     }
 
-    return activePath === itemPath || activePath.startsWith(`${itemPath}/`);
+    return (
+      activePath === itemPath ||
+      activePath.startsWith(`${itemPath}/`)
+    );
   };
 
   return (
@@ -578,10 +799,33 @@ export function Sidebar({
       {/* Brand Header */}
       <div className="side-brand">
         {brand ? (
-          <span className="logo" style={brandLogo ? { background: '#ffffff', overflow: 'hidden', padding: 0 } : undefined}>
-            {brandLogo
-              ? <img src={brandLogo} alt={`${brand.company_name} logo`} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-              : <b style={{ color: '#ffffff', fontSize: 14 }}>{companyInitials(brand.company_name)}</b>}
+          <span
+            className="logo"
+            style={
+              brandLogo
+                ? {
+                    background: '#ffffff',
+                    overflow: 'hidden',
+                    padding: 0,
+                  }
+                : undefined
+            }
+          >
+            {brandLogo ? (
+              <img
+                src={brandLogo}
+                alt={`${brand.company_name} logo`}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                }}
+              />
+            ) : (
+              <b style={{ color: '#ffffff', fontSize: 14 }}>
+                {companyInitials(brand.company_name)}
+              </b>
+            )}
           </span>
         ) : (
           <span className="logo">
@@ -591,10 +835,24 @@ export function Sidebar({
 
         {!collapsed && (
           <div style={{ minWidth: 0 }}>
-            <b style={brand ? { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } : undefined} title={brand?.company_name}>
+            <b
+              style={
+                brand
+                  ? {
+                      display: 'block',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }
+                  : undefined
+              }
+              title={brand?.company_name}
+            >
               {brand ? brand.company_name : 'One CRM'}
             </b>
-            <small>{brand ? 'Client Workspace' : 'Enterprise Workspace'}</small>
+            <small>
+              {brand ? 'Client Workspace' : 'Enterprise Workspace'}
+            </small>
           </div>
         )}
       </div>
@@ -619,20 +877,29 @@ export function Sidebar({
         {visibleNavigation.map((item, index) => {
           const itemKey = item.key || item.label || index;
           const active = isItemActive(item.path, index);
+
           const hasSubItems =
             Array.isArray(item.subItems) && item.subItems.length > 0;
+
           const expanded = isItemExpanded(item, index);
 
           return (
             <div
               key={itemKey}
               className="nav-group"
-              style={{ marginBottom: '4px', position: 'relative' }}
+              style={{
+                marginBottom: '4px',
+                position: 'relative',
+              }}
               onMouseEnter={() => {
-                if (collapsed && hasSubItems) setHoveredFlyout(itemKey);
+                if (collapsed && hasSubItems) {
+                  setHoveredFlyout(itemKey);
+                }
               }}
               onMouseLeave={() => {
-                if (collapsed) setHoveredFlyout(null);
+                if (collapsed) {
+                  setHoveredFlyout(null);
+                }
               }}
             >
               <button
@@ -646,13 +913,20 @@ export function Sidebar({
                     }));
                   }
 
-                  const firstAllowedPath = !isClientAdmin && !isPlatformAdmin
-                    ? item.subItems?.find((sub) => typeof sub === 'object' && sub.path)?.path
-                    : null;
+                  const firstAllowedPath =
+                    !isClientAdmin && !isPlatformAdmin
+                      ? item.subItems?.find(
+                          (sub) =>
+                            typeof sub === 'object' && sub.path
+                        )?.path
+                      : null;
+
                   navigateTo(firstAllowedPath || item.path);
                 }}
               >
-                <span className="nav-icon">{getNavIcon(item)}</span>
+                <span className="nav-icon">
+                  {getNavIcon(item)}
+                </span>
 
                 {!collapsed && (
                   <>
@@ -661,7 +935,9 @@ export function Sidebar({
                     {hasSubItems && (
                       <span
                         className="nav-chevron"
-                        onClick={(event) => toggleExpand(itemKey, event)}
+                        onClick={(event) =>
+                          toggleExpand(itemKey, event)
+                        }
                         title={
                           expanded
                             ? 'Close submodules'
@@ -683,93 +959,119 @@ export function Sidebar({
                 )}
               </button>
 
-              {/* Collapsed Mode Dark Flyout (Image 9) */}
-              {collapsed && hasSubItems && hoveredFlyout === itemKey && (
-                <div
-                  className="sidebar-dark-flyout"
-                  style={{
-                    position: 'absolute',
-                    left: 'calc(100% + 12px)',
-                    top: -4,
-                    minWidth: 230,
-                    backgroundColor: '#1E1E1E',
-                    border: '1px solid #333333',
-                    borderRadius: 14,
-                    boxShadow: '0 16px 36px rgba(0, 0, 0, 0.55)',
-                    padding: '14px 12px',
-                    zIndex: 9999,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 3,
-                  }}
-                >
+              {/* Collapsed Mode Dark Flyout */}
+              {collapsed &&
+                hasSubItems &&
+                hoveredFlyout === itemKey && (
                   <div
+                    className="sidebar-dark-flyout"
                     style={{
-                      fontSize: 11,
-                      fontWeight: 800,
-                      letterSpacing: '0.8px',
-                      color: '#FF5C00',
-                      textTransform: 'uppercase',
-                      padding: '2px 10px 10px 10px',
-                      borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-                      marginBottom: 4,
+                      position: 'absolute',
+                      left: 'calc(100% + 12px)',
+                      top: -4,
+                      minWidth: 230,
+                      backgroundColor: '#1E1E1E',
+                      border: '1px solid #333333',
+                      borderRadius: 14,
+                      boxShadow: '0 16px 36px rgba(0, 0, 0, 0.55)',
+                      padding: '14px 12px',
+                      zIndex: 9999,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 3,
                     }}
                   >
-                    {item.label}
-                  </div>
-                  {item.subItems.map((sub, sIdx) => {
-                    const subLabel = typeof sub === 'string' ? sub : sub.label;
-                    const subPath = typeof sub === 'object' && sub.path ? sub.path : `${item.path}?tab=${subLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
-                    const resolvedPath = getSubItemPath(item, sub);
-                    const targetPath = resolvedPath || subPath;
-                    const isSubActive = activePath === targetPath || (sub.path && activePath === sub.path);
+                    <div
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 800,
+                        letterSpacing: '0.8px',
+                        color: '#FF5C00',
+                        textTransform: 'uppercase',
+                        padding: '2px 10px 10px 10px',
+                        borderBottom:
+                          '1px solid rgba(255, 255, 255, 0.08)',
+                        marginBottom: 4,
+                      }}
+                    >
+                      {item.label}
+                    </div>
 
-                    return (
-                      <button
-                        key={sIdx}
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setHoveredFlyout(null);
-                          navigateTo(targetPath);
-                        }}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 10,
-                          padding: '9px 12px',
-                          borderRadius: 8,
-                          border: 'none',
-                          background: isSubActive ? 'rgba(255, 92, 0, 0.16)' : 'transparent',
-                          color: isSubActive ? '#FF5C00' : '#E2E8F0',
-                          fontSize: 13,
-                          fontWeight: 600,
-                          textAlign: 'left',
-                          cursor: 'pointer',
-                          transition: 'all 0.15s ease',
-                        }}
-                        onMouseEnter={(e) => {
-                          if (!isSubActive) {
-                            e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
-                            e.currentTarget.style.color = '#FFFFFF';
-                          }
-                        }}
-                        onMouseLeave={(e) => {
-                          if (!isSubActive) {
-                            e.currentTarget.style.backgroundColor = 'transparent';
-                            e.currentTarget.style.color = '#E2E8F0';
-                          }
-                        }}
-                      >
-                        <span style={{ display: 'inline-flex', opacity: 0.9 }}>
-                          {getFlyoutSubIcon(sub.iconType, subLabel)}
-                        </span>
-                        <span>{subLabel}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+                    {item.subItems.map((sub, sIdx) => {
+                      const subLabel =
+                        typeof sub === 'string' ? sub : sub.label;
+
+                      const subPath =
+                        typeof sub === 'object' && sub.path
+                          ? sub.path
+                          : `${item.path}?tab=${subLabel
+                              .toLowerCase()
+                              .replace(/[^a-z0-9]+/g, '-')}`;
+
+                      const resolvedPath = getSubItemPath(item, sub);
+                      const targetPath = resolvedPath || subPath;
+
+                      const isSubActive =
+                        activePath === targetPath ||
+                        (sub.path && activePath === sub.path);
+
+                      return (
+                        <button
+                          key={sIdx}
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setHoveredFlyout(null);
+                            navigateTo(targetPath);
+                          }}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 10,
+                            padding: '9px 12px',
+                            borderRadius: 8,
+                            border: 'none',
+                            background: isSubActive
+                              ? 'rgba(255, 92, 0, 0.16)'
+                              : 'transparent',
+                            color: isSubActive
+                              ? '#FF5C00'
+                              : '#E2E8F0',
+                            fontSize: 13,
+                            fontWeight: 600,
+                            textAlign: 'left',
+                            cursor: 'pointer',
+                            transition: 'all 0.15s ease',
+                          }}
+                          onMouseEnter={(event) => {
+                            if (!isSubActive) {
+                              event.currentTarget.style.backgroundColor =
+                                'rgba(255, 255, 255, 0.08)';
+                              event.currentTarget.style.color = '#FFFFFF';
+                            }
+                          }}
+                          onMouseLeave={(event) => {
+                            if (!isSubActive) {
+                              event.currentTarget.style.backgroundColor =
+                                'transparent';
+                              event.currentTarget.style.color = '#E2E8F0';
+                            }
+                          }}
+                        >
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              opacity: 0.9,
+                            }}
+                          >
+                            {getFlyoutSubIcon(sub.iconType, subLabel)}
+                          </span>
+                          <span>{subLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
               {!collapsed && hasSubItems && expanded && (
                 <div className="sub-menu">
@@ -785,10 +1087,11 @@ export function Sidebar({
                         : sub.path;
 
                     const resolvedPath = getSubItemPath(item, sub);
+
                     const subIsActive =
                       Boolean(subPath) &&
                       (activePath === subPath ||
-                        (resolvedPath === activePath));
+                        resolvedPath === activePath);
 
                     return (
                       <button
@@ -797,7 +1100,9 @@ export function Sidebar({
                         className={`sub-nav-item ${
                           subIsActive ? 'active' : ''
                         }`}
-                        onClick={() => navigateTo(resolvedPath || subPath)}
+                        onClick={() =>
+                          navigateTo(resolvedPath || subPath)
+                        }
                       >
                         <span
                           className={`sub-dot ${
@@ -818,7 +1123,9 @@ export function Sidebar({
       {/* User Footer */}
       <div className="side-bottom">
         <div className="user-mini">
-          <div className="avatar">{getInitial(safeUser.name)}</div>
+          <div className="avatar">
+            {getInitial(safeUser.name)}
+          </div>
 
           {!collapsed && (
             <div>

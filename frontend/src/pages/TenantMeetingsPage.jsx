@@ -72,7 +72,6 @@ export default function TenantMeetingsPage() {
   const pageCount = Math.max(1, Math.ceil(filteredMeetings.length / MEETINGS_PER_PAGE));
   const activePage = Math.min(currentPage, pageCount);
   const pageMeetings = filteredMeetings.slice((activePage - 1) * MEETINGS_PER_PAGE, activePage * MEETINGS_PER_PAGE);
-
   useEffect(() => { setCurrentPage(1); }, [filters]);
   useEffect(() => { setCurrentPage((page) => Math.min(page, pageCount)); }, [pageCount]);
 

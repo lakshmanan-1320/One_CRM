@@ -155,6 +155,38 @@ async function send(tenantId,body,pool) {
  await db.query(`INSERT INTO public.whatsapp_messages(tenant_id,message_id,phone_number_id,wa_id,direction,message_type,body,status,timestamp,contact_name,lead_id,contact_id) VALUES($1,$2,$3,$4,'outbound','text',$5,'sent',NOW(),$6,$7,$8) ON CONFLICT DO NOTHING`,[tenantId,messageId,row.phone_number_id,to,text,lead.person_name,lead.lead_id,lead.contact_id]);
  return {messageId,leadId:lead.lead_id,contactId:lead.contact_id};
 }
+async function sendDocument(tenantId,body,file,pool) {
+ await entitled(tenantId);
+ const row=(await db.query('SELECT * FROM public.whatsapp_connections WHERE tenant_id=$1',[tenantId])).rows[0];
+ if(!row)throw Object.assign(new Error('Connect a WhatsApp Business number first.'),{status:400});
+ const leadId=String(body.leadId||'').trim(), filename=String(body.filename||'').trim(), caption=String(body.caption||'').trim();
+ if(!leadId||!filename||!Buffer.isBuffer(file)||!file.length)throw Object.assign(new Error('Choose a file and a CRM lead.'),{status:400});
+ if(file.length>100*1024*1024)throw Object.assign(new Error('WhatsApp documents must be 100 MB or smaller.'),{status:400});
+ const ext=filename.split('.').pop().toLowerCase();
+ const allowed={pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',txt:'text/plain',csv:'text/csv',rtf:'application/rtf'};
+ if(!allowed[ext])throw Object.assign(new Error('Choose a PDF, Word, Excel, PowerPoint, TXT, CSV, or RTF file.'),{status:400});
+ const leadResult=await pool.query(`SELECT l.lead_id,COALESCE(c.contact_id,l.contact_id) AS contact_id,COALESCE(NULLIF(c.name,''),l.name) AS person_name,
+   regexp_replace(COALESCE(NULLIF(c.phone,''),NULLIF(c.mobile,''),l.phone,''),'[^0-9]','','g') AS phone
+   FROM leads l LEFT JOIN contacts c ON c.contact_id=l.contact_id WHERE l.lead_id=$1`,[leadId]);
+ const lead=leadResult.rows[0];
+ if(!lead?.phone)throw Object.assign(new Error('The selected CRM lead does not have a phone number.'),{status:400});
+ const windowCheck=await db.query("SELECT 1 FROM public.whatsapp_messages WHERE tenant_id=$1 AND lead_id=$2 AND phone_number_id=$3 AND direction='inbound' AND timestamp>NOW()-INTERVAL '24 hours' LIMIT 1",[tenantId,lead.lead_id,row.phone_number_id]);
+ if(!windowCheck.rowCount)throw Object.assign(new Error('This lead has not messaged your WhatsApp number in the last 24 hours. Use an approved template to start the conversation.'),{status:400});
+ const cfg=(await db.query('SELECT graph_version FROM public.whatsapp_app_config WHERE id=true')).rows[0];
+ const token=open(row.access_token_encrypted), form=new FormData();
+ form.append('messaging_product','whatsapp');
+ form.append('file',new Blob([file],{type:allowed[ext]}),filename);
+ const mediaResponse=await fetch(`https://graph.facebook.com/${cfg.graph_version}/${row.phone_number_id}/media`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form});
+ const media=await mediaResponse.json();
+ if(!mediaResponse.ok||!media.id)throw Object.assign(new Error(media.error?.message||'WhatsApp could not upload this file.'),{status:400});
+ const to=lead.phone, document={id:media.id,filename}; if(caption)document.caption=caption.slice(0,1024);
+ const response=await fetch(`https://graph.facebook.com/${cfg.graph_version}/${row.phone_number_id}/messages`,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({messaging_product:'whatsapp',recipient_type:'individual',to,type:'document',document})});
+ const result=await response.json();
+ if(!response.ok)throw Object.assign(new Error(result.error?.message||'WhatsApp could not send this document.'),{status:400});
+ const messageId=result.messages?.[0]?.id, storedBody=caption?`${filename}\n${caption}`:filename;
+ await db.query(`INSERT INTO public.whatsapp_messages(tenant_id,message_id,phone_number_id,wa_id,direction,message_type,body,status,timestamp,contact_name,lead_id,contact_id) VALUES($1,$2,$3,$4,'outbound','document',$5,'sent',NOW(),$6,$7,$8) ON CONFLICT DO NOTHING`,[tenantId,messageId,row.phone_number_id,to,storedBody,lead.person_name,lead.lead_id,lead.contact_id]);
+ return {messageId,leadId:lead.lead_id,contactId:lead.contact_id,filename};
+}
 async function sendTemplate(tenantId,body,pool,userId) {
  await entitled(tenantId);
  if(body.optInConfirmed!==true)throw Object.assign(new Error('Confirm that this lead agreed to receive WhatsApp messages before sending.'),{status:400});
@@ -220,4 +252,4 @@ async function webhook(payload) {
 }
 async function verifyWebhook(mode,token,challenge) { await ensureSchema();const expected=process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN||'';const provided=Buffer.from(String(token||'')),configured=Buffer.from(expected);if(mode==='subscribe'&&expected&&provided.length===configured.length&&crypto.timingSafeEqual(provided,configured))return challenge;return null; }
 async function verifySignature(rawBody,signature) { await ensureSchema();const c=(await db.query('SELECT app_secret_encrypted FROM public.whatsapp_app_config WHERE id=true')).rows[0];if(!c||!rawBody||!signature)return false;const expected=`sha256=${crypto.createHmac('sha256',open(c.app_secret_encrypted)).update(rawBody).digest('hex')}`;const a=Buffer.from(expected),b=Buffer.from(String(signature));return a.length===b.length&&crypto.timingSafeEqual(a,b); }
-module.exports={CODE,status,saveConfig,callbackUri,tenants,enableTenant,connect,connection,disconnect,leadRecipients,listTemplates,getMetaTemplates,createManagedTemplate,updateManagedTemplate,deleteManagedTemplate,send,sendTemplate,inbox,webhook,verifyWebhook,verifySignature};
+module.exports={CODE,status,saveConfig,callbackUri,tenants,enableTenant,connect,connection,disconnect,leadRecipients,listTemplates,getMetaTemplates,createManagedTemplate,updateManagedTemplate,deleteManagedTemplate,send,sendDocument,sendTemplate,inbox,webhook,verifyWebhook,verifySignature};
