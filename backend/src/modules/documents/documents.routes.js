@@ -1,6 +1,6 @@
 const express = require('express');
 const { auth } = require('../../common/middlewares/auth');
-const { requireTenantNavigationPermission } = require('../../common/middlewares/permissions');
+const { requireTenantNavigationPermission, visibleOwnerSql } = require('../../common/middlewares/permissions');
 const { ok, created } = require('../../common/utils/http');
 const repository = require('./documents.repository');
 
@@ -11,6 +11,7 @@ const createAccess = requireTenantNavigationPermission('documents', 'document-bu
 const uploadAccess = requireTenantNavigationPermission('documents', 'all-documents', 'create');
 const editAccess = requireTenantNavigationPermission('documents', 'document-builder', 'edit');
 const deleteAccess = requireTenantNavigationPermission('documents', 'all-documents', 'delete');
+const documentVisibility = (req, startIndex = 1) => visibleOwnerSql(req, 'd.created_by', [], startIndex);
 const validId = (id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
 function readPayload(req, res) {
   const { title, templateKey, headerHtml, bodyHtml, footerHtml, style } = req.body || {};
@@ -56,12 +57,12 @@ function readPayload(req, res) {
 }
 
 router.get('/', readAccess, async (req, res, next) => {
-  try { return ok(res, await repository.list(req.auth)); } catch (error) { return next(error); }
+  try { return ok(res, await repository.list(req.auth, documentVisibility(req))); } catch (error) { return next(error); }
 });
 router.get('/:id', readAccess, async (req, res, next) => {
   if (!validId(req.params.id)) return res.status(400).json({ success: false, error: { code: 'INVALID_DOCUMENT_ID', message: 'Invalid document id.' } });
   try {
-    const document = await repository.get(req.auth, req.params.id);
+    const document = await repository.get(req.auth, req.params.id, documentVisibility(req, 2));
     if (!document) return res.status(404).json({ success: false, error: { code: 'DOCUMENT_NOT_FOUND', message: 'Document not found.' } });
     return ok(res, document);
   } catch (error) { return next(error); }
@@ -116,7 +117,7 @@ router.post('/upload', uploadAccess, async (req, res, next) => {
 router.get('/:id/file', readAccess, async (req, res, next) => {
   if (!validId(req.params.id)) return res.status(400).json({ success: false, error: { code: 'INVALID_DOCUMENT_ID', message: 'Invalid document id.' } });
   try {
-    const file = await repository.getFile(req.auth, req.params.id);
+    const file = await repository.getFile(req.auth, req.params.id, documentVisibility(req, 2));
     if (!file) return res.status(404).json({ success: false, error: { code: 'DOCUMENT_FILE_NOT_FOUND', message: 'Uploaded file not found.' } });
     const safeName = String(file.original_filename || 'document').replace(/["\\\r\n]/g, '_');
     const disposition = req.query.inline === 'true' ? 'inline' : 'attachment';
@@ -130,7 +131,7 @@ router.put('/:id', editAccess, async (req, res, next) => {
   const data = readPayload(req, res);
   if (!data) return undefined;
   try {
-    const document = await repository.update(req.auth, req.params.id, data);
+    const document = await repository.update(req.auth, req.params.id, data, documentVisibility(req, 13));
     if (!document) return res.status(404).json({ success: false, error: { code: 'DOCUMENT_NOT_FOUND', message: 'Document not found.' } });
     return ok(res, document);
   } catch (error) { return next(error); }
@@ -145,7 +146,7 @@ router.patch('/:id/metadata', editAccess, async (req, res, next) => {
     return res.status(400).json({ success: false, error: { code: 'INVALID_DOCUMENT_METADATA', message: 'Choose a valid category, signing status, expiry date, and reminder period (0–365 days).' } });
   }
   try {
-    const document = await repository.updateMetadata(req.auth, req.params.id, { category, signatureStatus, expiryDate, reminderDays: days });
+    const document = await repository.updateMetadata(req.auth, req.params.id, { category, signatureStatus, expiryDate, reminderDays: days }, documentVisibility(req, 6));
     if (!document) return res.status(404).json({ success: false, error: { code: 'DOCUMENT_NOT_FOUND', message: 'Document not found.' } });
     return ok(res, document);
   } catch (error) { return next(error); }
@@ -161,7 +162,7 @@ router.post('/:id/signature', editAccess, async (req, res, next) => {
     return res.status(400).json({ success: false, error: { code: 'INVALID_DOCUMENT_SIGNATURE', message: 'Draw a signature, enter your name, and confirm your intent to sign.' } });
   }
   try {
-    const document = await repository.saveSignature(req.auth, req.params.id, { signatureData, signerName: name });
+    const document = await repository.saveSignature(req.auth, req.params.id, { signatureData, signerName: name }, documentVisibility(req, 4));
     if (!document) return res.status(404).json({ success: false, error: { code: 'DOCUMENT_NOT_FOUND', message: 'Only CRM-built documents can be signed here.' } });
     return ok(res, document);
   } catch (error) { return next(error); }
@@ -169,7 +170,7 @@ router.post('/:id/signature', editAccess, async (req, res, next) => {
 router.delete('/:id', deleteAccess, async (req, res, next) => {
   if (!validId(req.params.id)) return res.status(400).json({ success: false, error: { code: 'INVALID_DOCUMENT_ID', message: 'Invalid document id.' } });
   try {
-    if (!await repository.remove(req.auth, req.params.id)) return res.status(404).json({ success: false, error: { code: 'DOCUMENT_NOT_FOUND', message: 'Document not found.' } });
+    if (!await repository.remove(req.auth, req.params.id, documentVisibility(req, 2))) return res.status(404).json({ success: false, error: { code: 'DOCUMENT_NOT_FOUND', message: 'Document not found.' } });
     return ok(res, { deleted: true });
   } catch (error) { return next(error); }
 });

@@ -22,7 +22,7 @@ async function getPlatformDashboardMetrics({ client } = {}) {
   };
 }
 
-async function getTenantDashboardMetrics(auth, { client } = {}) {
+async function getTenantDashboardMetrics(auth, { client, scope = 'own' } = {}) {
   const pool = client || auth.tenantPool;
   if (!pool) {
     return {
@@ -36,13 +36,15 @@ async function getTenantDashboardMetrics(auth, { client } = {}) {
 
   const sql = `
     SELECT
-      (SELECT count(*) FROM leads)::int AS total_leads,
-      (SELECT count(*) FROM deals WHERE status = 'open')::int AS open_deals,
-      (SELECT count(*) FROM tasks WHERE status IN ('open','in_progress') AND (assigned_to = $1 OR created_by = $1))::int AS open_tasks,
-      (SELECT count(*) FROM calls WHERE user_id = $1 AND date(created_at) = current_date)::int AS calls_today,
-      (SELECT count(*) FROM meetings m WHERE date(m.start_at) = current_date AND EXISTS (SELECT 1 FROM meeting_attendees ma WHERE ma.meeting_id = m.meeting_id AND ma.user_id = $1))::int AS meetings_today
+      (SELECT count(*) FROM leads l WHERE ${dashboardOwnerScope('l.owner_user_id')})::int AS total_leads,
+      (SELECT count(*) FROM deals d WHERE d.status = 'open' AND ${dashboardOwnerScope('d.owner_user_id')})::int AS open_deals,
+      (SELECT count(*) FROM tasks t WHERE t.status IN ('open','in_progress') AND ${dashboardOwnerScope('t.assigned_to')})::int AS open_tasks,
+      (SELECT count(*) FROM calls c WHERE ${dashboardOwnerScope('c.user_id')} AND date(c.created_at) = current_date)::int AS calls_today,
+      (SELECT count(*) FROM meetings m WHERE date(m.start_at) = current_date AND EXISTS (
+        SELECT 1 FROM meeting_attendees ma WHERE ma.meeting_id = m.meeting_id AND ${dashboardOwnerScope('ma.user_id')}
+      ))::int AS meetings_today
   `;
-  const params = [auth.userId];
+  const params = [auth.userId, scope];
   const r = await pool.query(sql, params);
   return r.rows[0] || {
     total_leads: 0,
@@ -53,24 +55,22 @@ async function getTenantDashboardMetrics(auth, { client } = {}) {
   };
 }
 
-async function getTeamMemberCount(auth, { client } = {}) {
+function dashboardOwnerScope(column) {
+  return `${column} IN (SELECT visible.user_id FROM tenant_visible_user_ids($1, $2) AS visible(user_id))`;
+}
+
+async function getTeamMemberCount(auth, { client, scope = 'team' } = {}) {
   const pool = client || auth.tenantPool;
   if (!pool) return { members: 0 };
 
-  if (auth.panel === 'client_admin') {
+  if (auth.panel === 'client_admin' || scope === 'all') {
     const r = await pool.query(`SELECT count(*)::int AS members FROM users WHERE user_status = 'active'`);
     return r.rows[0] || { members: 0 };
   }
-
-  const sql = `
-    WITH RECURSIVE team AS (
-      SELECT user_id, user_name FROM users WHERE user_id = $1
-      UNION ALL
-      SELECT u.user_id, u.user_name FROM users u JOIN team t ON u.reports_to_user_id = t.user_id
-    )
-    SELECT count(*)::int AS members FROM team
-  `;
-  const r = await pool.query(sql, [auth.userId]);
+  const r = await pool.query(
+    `SELECT count(*)::int AS members FROM tenant_visible_user_ids($1,$2)`,
+    [auth.userId, scope]
+  );
   return r.rows[0] || { members: 0 };
 }
 

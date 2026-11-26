@@ -95,7 +95,7 @@ async function tenantLogin({ email, password, tenantPool, tenantId }) {
 
   const panel = u.is_client_admin
     ? 'client_admin'
-    : u.role_code === 'employee'
+    : Number(u.hierarchy_level) >= Number(u.deepest_role_level || u.hierarchy_level)
       ? 'employee'
       : 'manager';
 

@@ -42,6 +42,39 @@ import { useAuth } from '../hooks/useAuth';
 import { useCompanyProfileStore } from '../features/company/store/useCompanyProfileStore';
 import { assetUrl, companyInitials } from '../utils/branding';
 
+const hideRemovedNavigationItems = (items = []) => items
+  .filter((item) => item.key !== 'leave-management' && item.path !== '/module/healthcare/communication')
+  .map((item) => Array.isArray(item.subItems)
+    ? { ...item, subItems: hideRemovedNavigationItems(item.subItems) }
+    : item);
+
+const normalizeHealthcareNavigation = (items = []) => items.map((item) => {
+  if (item.key !== 'healthcare_crm') return item;
+  const subItems = Array.isArray(item.subItems) ? item.subItems : [];
+  const patients = subItems.find((sub) => sub.key === 'patients' || sub.label === 'Patient Management');
+  if (!patients) return { ...item, subItems: subItems.filter((sub) => !['enquiries','communication'].includes(sub.key)) };
+  const existingChildren = Array.isArray(patients.subItems) ? patients.subItems : [];
+  const patientRegistration = existingChildren.find((sub) => sub.key === 'patient-registration')
+    || subItems.find((sub) => sub.key === 'patient-registration')
+    || { key: 'patient-registration', label: 'Patient Registration', path: '/module/healthcare/patients' };
+  const appointment = existingChildren.find((sub) => sub.key === 'appointments')
+    || subItems.find((sub) => sub.key === 'appointments');
+  const feedback = existingChildren.find((sub) => sub.key === 'feedback')
+    || subItems.find((sub) => sub.key === 'feedback');
+  const patientChildren = [
+    patientRegistration,
+    appointment && { ...appointment, label: 'Appointment', path: '/module/healthcare/appointments' },
+    feedback,
+  ].filter(Boolean);
+  return {
+    ...item,
+    subItems: [
+      { ...patients, label: 'Patient Management', subItems: patientChildren },
+      ...subItems.filter((sub) => !['patients', 'patient-registration', 'appointments', 'feedback', 'enquiries','communication'].includes(sub.key)),
+    ],
+  };
+});
+
 const ICON_MAP = {
   clients: Building2,
   building: Building2,
@@ -118,96 +151,6 @@ function getFlyoutSubIcon(iconType, label) {
 
   return <ArrowUpRight size={15} />;
 }
-
-const CLIENT_ADMIN_MENU = [
-  {
-    key: 'dashboard',
-    module: 'dashboard',
-    label: 'Dashboard',
-    path: '/dashboard',
-    icon: 'dashboard',
-    isAlwaysAllowed: true,
-    subItems: [],
-  },
-  {
-    key: 'users',
-    module: 'users',
-    label: 'User Management',
-    path: '/module/users/add',
-    icon: 'users',
-    isAlwaysAllowed: true,
-    subItems: [
-      { label: 'Add Users', path: '/module/users/add' },
-      { label: 'Create hierarchy', path: '/module/users/roles' },
-    ],
-  },
-  {
-    key: 'activities',
-    module: 'activities',
-    label: 'Activities',
-    path: '/module/activities',
-    icon: 'activities',
-    isAlwaysAllowed: true,
-    subItems: [
-      { label: 'Task', path: '/module/tasks' },
-      { label: 'Meetings', path: '/module/meetings' },
-      { label: 'Follow-ups', path: '/module/follow-ups' },
-      { label: 'Calls', path: '/module/calls' },
-      { label: 'Notes', path: '/module/notes' },
-      { label: 'Calendar', path: '/module/calendar' },
-    ],
-  },
-  {
-    key: 'settings',
-    module: 'settings',
-    label: 'Settings',
-    path: '/module/settings/master-data',
-    icon: 'settings',
-    isAlwaysAllowed: true,
-    subItems: [
-      { label: 'Company Profile', path: '/module/settings/company' },
-      { label: 'Master Data', path: '/module/settings/master-data' },
-    ],
-  },
-  {
-    key: 'support',
-    module: 'support',
-    label: 'Support Tickets',
-    path: '/support/tickets',
-    icon: 'support',
-    isAlwaysAllowed: true,
-    subItems: [
-      { label: 'All Tickets', path: '/support/tickets' },
-      { label: 'Create Ticket', path: '/support/tickets/create' },
-    ],
-  },
-  {
-    key: 'communication',
-    module: 'communication',
-    label: 'Communication',
-    path: '/module/mail-inbox',
-    icon: 'communication',
-    isAlwaysAllowed: true,
-    subItems: [
-      { label: 'Mail Inbox', path: '/module/mail-inbox' },
-      { label: 'WhatsApp', path: '/module/whatsapp' },
-      { label: 'SMS', path: '/module/sms' },
-      { label: 'Call Logs', path: '/module/calls' },
-    ],
-  },
-  {
-    key: 'documents',
-    module: 'documents',
-    label: 'Documents',
-    path: '/module/documents',
-    icon: 'file-text',
-    isAlwaysAllowed: true,
-    subItems: [
-      { label: 'All Documents', path: '/module/documents' },
-      { label: 'Document Builder', path: '/module/documents/builder' },
-    ],
-  },
-];
 
 const PLATFORM_MENU = [
   {
@@ -444,55 +387,6 @@ function getSubItemPath(item, sub) {
   );
 }
 
-function normalizeActivityMenu(item) {
-  if (!item || item.key !== 'activities') return item;
-
-  return {
-    ...item,
-    subItems: (item.subItems || [])
-      .map((subItem) => {
-        const label =
-          typeof subItem === 'string' ? subItem : subItem.label;
-
-        const key = String(label || '').trim().toLowerCase();
-
-        if (key === 'reminder' || key === 'reminders') return null;
-
-        if (key !== 'meetings' && key !== 'calendar') return subItem;
-
-        return {
-          ...(typeof subItem === 'object' ? subItem : {}),
-          label: key === 'meetings' ? 'Meetings' : 'Calendar',
-          path:
-            key === 'meetings'
-              ? '/module/meetings'
-              : '/module/calendar',
-        };
-      })
-      .filter(Boolean),
-  };
-}
-
-function ensureActivityLinks(item) {
-  const normalized = normalizeActivityMenu(item);
-
-  if (!normalized) return normalized;
-
-  return {
-    ...normalized,
-    subItems: [
-      ...(normalized.subItems || []),
-      ...CLIENT_ADMIN_MENU[2].subItems.filter(
-        (required) =>
-          ['/module/meetings', '/module/calendar'].includes(required.path) &&
-          !(normalized.subItems || []).some(
-            (subItem) => subItem.path === required.path
-          )
-      ),
-    ],
-  };
-}
-
 function normalizePlatformMenuItem(item) {
   if (!item) return item;
 
@@ -533,6 +427,7 @@ function normalizePlatformMenuItem(item) {
 
 export function Sidebar({
   navigation = [],
+  panel = '',
   collapsed = false,
   onToggleCollapse,
   activePath = '/',
@@ -589,160 +484,15 @@ export function Sidebar({
     userRole === 'platform_user' ||
     String(panelTitle).toLowerCase().includes('platform portal');
 
-  const isClientAdmin =
-    userRole === 'client_admin' ||
-    String(panelTitle).toLowerCase().includes('client admin');
+  const isClientAdmin = String(panel).toLowerCase() === 'client_admin';
 
-  // Preserve core client admin links when /panel/me returns no navigation
-  // or an older tenant returns only part of the menu.
-  const visibleNavigation = isClientAdmin
-    ? (() => {
-        const supplied = Array.isArray(navigation) ? navigation : [];
-
-        const dashboard =
-          supplied.find((item) => item.key === 'dashboard') ||
-          CLIENT_ADMIN_MENU.find((item) => item.key === 'dashboard');
-
-        const suppliedUsers =
-          supplied.find((item) => item.key === 'users') ||
-          CLIENT_ADMIN_MENU.find((item) => item.key === 'users');
-
-        const baseActivities = CLIENT_ADMIN_MENU.find(
-          (item) => item.key === 'activities'
-        );
-
-        const suppliedActivities = supplied.find(
-          (item) => item.key === 'activities'
-        );
-
-        const activities = ensureActivityLinks(
-          suppliedActivities || baseActivities
-        );
-
-        const baseSettings = CLIENT_ADMIN_MENU.find(
-          (item) => item.key === 'settings'
-        );
-
-        const suppliedSettings =
-          supplied.find((item) => item.key === 'settings') ||
-          baseSettings;
-
-        const baseCommunication = CLIENT_ADMIN_MENU.find(
-          (item) => item.key === 'communication'
-        );
-
-        const suppliedCommunication = supplied.find(
-          (item) => item.key === 'communication'
-        );
-
-        const communication = {
-          ...baseCommunication,
-          ...suppliedCommunication,
-          subItems: [
-            ...baseCommunication.subItems,
-            ...(suppliedCommunication?.subItems || []).filter(
-              (item) =>
-                !baseCommunication.subItems.some(
-                  (required) =>
-                    required.path === item.path ||
-                    required.label === item.label
-                )
-            ),
-          ],
-        };
-
-        const userManagement = {
-          ...suppliedUsers,
-          subItems: [
-            ...(suppliedUsers.subItems || []).filter(
-              (item) =>
-                item.path !== '/module/users/all' &&
-                String(item.label || '').toLowerCase() !== 'all users'
-            ),
-            ...CLIENT_ADMIN_MENU.find(
-              (item) => item.key === 'users'
-            ).subItems.filter(
-              (required) =>
-                !suppliedUsers.subItems?.some(
-                  (item) => item.path === required.path
-                )
-            ),
-          ],
-        };
-
-        const settings = {
-          ...baseSettings,
-          ...suppliedSettings,
-          subItems: [
-            ...baseSettings.subItems,
-            ...(suppliedSettings.subItems || []).filter(
-              (item) =>
-                !baseSettings.subItems.some(
-                  (required) =>
-                    required.path === item.path ||
-                    required.label === item.label
-                )
-            ),
-          ],
-        };
-
-        const baseDocuments = CLIENT_ADMIN_MENU.find(
-          (item) => item.key === 'documents'
-        );
-
-        const suppliedDocuments = supplied.find(
-          (item) => item.key === 'documents'
-        );
-
-        const documents = {
-          ...baseDocuments,
-          ...suppliedDocuments,
-          subItems: [
-            ...baseDocuments.subItems,
-            ...(suppliedDocuments?.subItems || []).filter(
-              (item) =>
-                !baseDocuments.subItems.some(
-                  (required) => required.path === item.path
-                )
-            ),
-          ],
-        };
-
-        return [
-          dashboard,
-          userManagement,
-          activities,
-          communication,
-          settings,
-          ...supplied.filter(
-            (item) =>
-              ![
-                'dashboard',
-                'users',
-                'call_logs',
-                'activities',
-                'settings',
-                'communication',
-                'documents',
-              ].includes(item.key)
-          ),
-          documents,
-          ...(supplied.some((item) => item.key === 'support')
-            ? []
-            : [
-                CLIENT_ADMIN_MENU.find(
-                  (item) => item.key === 'support'
-                ),
-              ]),
-        ].filter(Boolean);
-      })()
-    : Array.isArray(navigation) && navigation.length > 0
-      ? navigation
-      : isPlatformAdmin
-        ? isDelegatedPlatformUser
-          ? []
-          : PLATFORM_MENU
-        : [CLIENT_ADMIN_MENU[0]];
+  // Tenant menus are projected from the tenant navigation catalog by /panel/me.
+  const navigationSource = Array.isArray(navigation) && navigation.length > 0
+    ? navigation
+    : isPlatformAdmin
+      ? isDelegatedPlatformUser ? [] : PLATFORM_MENU
+      : [];
+  const visibleNavigation = hideRemovedNavigationItems(normalizeHealthcareNavigation(navigationSource));
 
   const getInitial = (name) =>
     name ? String(name).slice(0, 1).toUpperCase() : 'U';
@@ -1075,7 +825,7 @@ export function Sidebar({
 
               {!collapsed && hasSubItems && expanded && (
                 <div className="sub-menu">
-                  {item.subItems.map((sub, subIndex) => {
+                    {item.subItems.map((sub, subIndex) => {
                     const subLabel =
                       typeof sub === 'string' ? sub : sub.label;
 
@@ -1093,25 +843,38 @@ export function Sidebar({
                       (activePath === subPath ||
                         resolvedPath === activePath);
 
-                    return (
-                      <button
-                        type="button"
-                        key={`${itemKey}-${subIndex}`}
-                        className={`sub-nav-item ${
-                          subIsActive ? 'active' : ''
-                        }`}
-                        onClick={() =>
-                          navigateTo(resolvedPath || subPath)
-                        }
-                      >
-                        <span
-                          className={`sub-dot ${
-                            subIsActive ? 'active-dot' : ''
-                          }`}
-                        />
-                        <span>{subLabel}</span>
-                      </button>
-                    );
+                      const children = Array.isArray(sub.subItems) ? sub.subItems : [];
+                      const nestedKey = `${itemKey}-${sub.key}`;
+                      const nestedOpen = expandedItems[nestedKey] ?? children.some((child) => activePath === child.path || activePath.startsWith(`${child.path}/`));
+                      const groupActive = subIsActive || children.some((child) => activePath === child.path || activePath.startsWith(`${child.path}/`));
+                      return (
+                        <div className="sub-nav-group" key={`${itemKey}-${subIndex}`}>
+                          <button
+                            type="button"
+                            className={`sub-nav-item ${groupActive ? 'active' : ''}`}
+                            aria-expanded={nestedOpen}
+                            onClick={() => {
+                              if (children.length) {
+                                setExpandedItems((previous) => ({ ...previous, [nestedKey]: !nestedOpen }));
+                                return;
+                              }
+                              navigateTo(resolvedPath || subPath);
+                            }}
+                          >
+                            <span className={`sub-dot ${groupActive ? 'active-dot' : ''}`} />
+                            <span>{subLabel}</span>
+                            {children.length > 0 && (nestedOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}
+                          </button>
+                          {children.length > 0 && nestedOpen && (
+                            <div className="sub-menu sub-menu-nested">
+                              {children.map((child, childIndex) => {
+                                const childActive = activePath === child.path || activePath.startsWith(`${child.path}/`);
+                                return <button type="button" key={`${itemKey}-${subIndex}-child-${childIndex}`} className={`sub-nav-item sub-nav-child ${childActive ? 'active' : ''}`} onClick={() => navigateTo(child.path)}><span className={`sub-dot ${childActive ? 'active-dot' : ''}`} /><span>{child.label}</span></button>;
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
                   })}
                 </div>
               )}

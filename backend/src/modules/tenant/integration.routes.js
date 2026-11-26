@@ -8,11 +8,86 @@ const { smsService, workspaceRouter: smsRoutes } = require('../sms');
 const whatsapp = require('../platform/whatsapp/whatsapp.service');
 const { callingService, workspaceRouter: callingRoutes } = require('../calling');
 const { requirePanel } = require('../../common/middlewares/auth');
+const { requirePermission } = require('../../common/middlewares/permissions');
 
 const router = express.Router();
 // SMS checks access per action (team members can send), so it is mounted before the admin-only guard.
 router.use('/sms', smsRoutes);
 router.use('/calling', callingRoutes);
+
+// Meeting pages are role-scoped workspace pages. Keep read-only meeting data
+// available to users with Meetings view access; provider configuration and
+// connection management below remain Client Admin-only.
+router.get('/meetings/providers', requirePermission('meetings.view'), async (req, res) => {
+  try {
+    const providers = [
+      ['comm_meeting_zoom', 'zoom', 'Zoom'],
+      ['comm_meeting_google_meet', 'google_meet', 'Google Meet'],
+      ['comm_meeting_zoho', 'zoho_meeting', 'Zoho Meeting'],
+      ['comm_meeting_teams', 'microsoft_teams', 'Microsoft Teams'],
+    ];
+    const { rows } = await masterDb.query(
+      `SELECT md.code FROM public.module_definitions md
+       JOIN public.tenant_features tf ON (tf.module_id = md.id OR tf.feature_code = md.code)
+       WHERE tf.tenant_id = $1 AND tf.enabled = true AND md.active = true`, [req.auth.tenantId]
+    );
+    const enabled = new Set(rows.map((row) => row.code));
+    const available = await Promise.all(providers.map(async ([code, key, name]) => {
+      if (!enabled.has(code) || !enabled.has('comm_meetings')) return null;
+      const status = key === 'zoom'
+        ? await zoomMeetings.getTenantStatus(req.auth.tenantId)
+        : await meetingProviders.getTenantStatus(key, req.auth.tenantId);
+      return { code, key, name, enabled: true, supported: true, ...status };
+    }));
+    const mailIntegrations = await Promise.all(Object.keys(mailProviders.PROVIDERS).map(async (key) => {
+      const code = mailProviders.CODES[key];
+      if (!enabled.has('comm_mail') || !enabled.has(code)) return null;
+      return { code, key, name: mailProviders.PROVIDERS[key].name, enabled: true, supported: true,
+        ...(await mailProviders.tenantStatus(key, req.auth.tenantId)) };
+    }));
+    return res.json({ success: true, data: [...available.filter(Boolean), ...mailIntegrations.filter(Boolean)] });
+  } catch (error) { return sendError(res, error); }
+});
+
+router.get('/meetings/assignees', requirePermission('meetings.view'), async (req, res) => {
+  try {
+    const scope = req.permission?.scope || 'own';
+    const { rows } = await req.auth.tenantPool.query(
+      `SELECT user_id AS id, user_name AS name, email, role_id
+         FROM users
+        WHERE user_status IN ('active','invited')
+          AND user_id IN (SELECT visible.user_id FROM tenant_visible_user_ids($1,$2) AS visible(user_id))
+        ORDER BY user_name`,
+      [req.auth.userId, scope]
+    );
+    return res.json({ success: true, data: rows });
+  } catch (error) { return sendError(res, error); }
+});
+
+router.get('/meetings/records', requirePermission('meetings.view'), async (req, res) => {
+  try {
+    const requestedProvider = String(req.query.provider || '').toLowerCase();
+    // Zoom is handled by its dedicated service and is intentionally not part
+    // of meetingProviders.PROVIDERS; accept it here for the shared record query.
+    const provider = requestedProvider === 'zoom'
+      ? 'zoom'
+      : meetingProviders.normalizeProvider(requestedProvider);
+    const scope = req.permission?.scope || 'own';
+    const { rows } = await req.auth.tenantPool.query(
+      `SELECT meeting.*, meeting.provider_meeting_id AS id,
+              lead.name AS lead_name, assignee.user_name AS assigned_to_name
+         FROM meeting_records meeting
+         LEFT JOIN leads lead ON lead.lead_id=meeting.lead_id
+         LEFT JOIN users assignee ON assignee.user_id=meeting.assigned_to
+        WHERE meeting.provider_code=$2
+          AND meeting.assigned_to IN (SELECT visible.user_id FROM tenant_visible_user_ids($1,$3) AS visible(user_id))
+        ORDER BY meeting.start_time DESC LIMIT 500`,
+      [req.auth.userId, provider, scope]
+    );
+    return res.json({ success: true, data: rows });
+  } catch (error) { return sendError(res, error); }
+});
+
 router.use(requirePanel('client_admin'));
 
 async function ensureProviderEnabled(tenantId, featureCode) {
@@ -312,7 +387,8 @@ router.post('/:provider/meetings', async (req, res, next) => {
   try {
     const provider = meetingProviders.normalizeProvider(req.params.provider);
     await meetingProviders.assertEntitled(req.auth.tenantId, provider);
-    const { leadId, assignedTo } = req.body;
+    const { leadId } = req.body;
+    const assignedTo = req.auth.userId;
     if (!leadId || !assignedTo) { const error = new Error('Select a lead and an assignee.'); error.status = 400; throw error; }
     const [leadResult, assigneeResult] = await Promise.all([
       req.auth.tenantPool.query('SELECT lead_id,name,email FROM leads WHERE lead_id=$1', [leadId]),
@@ -337,7 +413,8 @@ router.patch('/:provider/meetings/:id', async (req, res, next) => {
   try {
     const provider = meetingProviders.normalizeProvider(req.params.provider);
     await meetingProviders.assertEntitled(req.auth.tenantId, provider);
-    const { leadId, assignedTo } = req.body;
+    const { leadId } = req.body;
+    const assignedTo = req.auth.userId;
     if (!leadId || !assignedTo) { const error = new Error('Select a lead and an assignee.'); error.status = 400; throw error; }
     const [existing, leadResult, assigneeResult] = await Promise.all([
       req.auth.tenantPool.query('SELECT meeting_record_id FROM meeting_records WHERE provider_code=$1 AND provider_meeting_id=$2', [provider, String(req.params.id)]),
@@ -387,7 +464,8 @@ router.get('/zoom/meetings', async (req, res) => {
 router.post('/zoom/meetings', async (req, res) => {
   try {
     await ensureProviderEnabled(req.auth.tenantId, 'comm_meeting_zoom');
-    const { leadId, assignedTo } = req.body;
+    const { leadId } = req.body;
+    const assignedTo = req.auth.userId;
     if (!leadId || !assignedTo) {
       const error = new Error('Select a lead and an assignee.'); error.status = 400; throw error;
     }
@@ -409,7 +487,8 @@ router.post('/zoom/meetings', async (req, res) => {
 router.patch('/zoom/meetings/:id', async (req, res) => {
   try {
     await ensureProviderEnabled(req.auth.tenantId, 'comm_meeting_zoom');
-    const { leadId, assignedTo } = req.body;
+    const { leadId } = req.body;
+    const assignedTo = req.auth.userId;
     if (!leadId || !assignedTo) { const error = new Error('Select a lead and an assignee.'); error.status = 400; throw error; }
     const [existingResult, leadResult, assigneeResult] = await Promise.all([
       req.auth.tenantPool.query('SELECT meeting_record_id FROM meeting_records WHERE zoom_meeting_id=$1', [req.params.id]),

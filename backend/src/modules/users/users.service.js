@@ -1,25 +1,12 @@
 const bcrypt = require('bcryptjs');
 const usersRepository = require('./users.repository');
+const panelRepository = require('../panel/panel.repository');
+const { filterModuleNavigationRows } = require('../panel/moduleNavigation');
 const { audit } = require('../../common/services/audit.service');
 const ApiError = require('../../common/errors/ApiError');
-const { isSmsAccessItem, isSmsEnabled } = require('../sms');
-const masterDb = require('../../infrastructure/masterDb');
 
-async function isProductCatalogEnabled(tenantId) {
-  if (!tenantId) return false;
-  try {
-    const res = await masterDb.query(
-      `SELECT enabled FROM tenant_features WHERE tenant_id = $1::uuid AND feature_code = 'product_catalog' LIMIT 1`,
-      [tenantId]
-    );
-    return Boolean(res.rows[0]?.enabled);
-  } catch {
-    return false;
-  }
-}
-
-async function listUsers(auth) {
-  const result = await usersRepository.findUsers(auth);
+async function listUsers(auth, scope = 'own') {
+  const result = await usersRepository.findUsers(auth, scope);
   return result.rows;
 }
 
@@ -29,17 +16,17 @@ async function listRoles(auth) {
 }
 
 async function getNavigationCatalog(auth) {
-  const result = await usersRepository.findNavigationCatalog(auth);
-  // SMS and Catalog access can only be granted when the company has the corresponding module enabled.
-  const smsEnabled = await isSmsEnabled(auth.tenantId);
-  const catalogEnabled = await isProductCatalogEnabled(auth.tenantId);
-  const rows = result.rows.filter((row) => {
-    if (!smsEnabled && isSmsAccessItem(row.menu_key, row.submenu_key)) return false;
-    if (!catalogEnabled && row.menu_key === 'catalog') return false;
-    return true;
-  });
+  // Start with the tenant's navigation catalog, then project any enabled
+  // module definitions that declare navigation metadata. This keeps role
+  // policy choices in step with Super Admin module assignments without a
+  // per-module frontend list or a tenant-specific migration for each module.
+  const [result, enabledModules, moduleDefinitions] = await Promise.all([
+    usersRepository.findNavigationCatalog(auth),
+    panelRepository.getTenantNavigationModules(auth.tenantId),
+    panelRepository.getTenantNavigationModuleDefinitions(auth.tenantId),
+  ]);
   const menus = new Map();
-  for (const row of rows) {
+  for (const row of filterModuleNavigationRows(result.rows, moduleDefinitions.rows)) {
     if (!menus.has(row.menu_key)) menus.set(row.menu_key, {
       key: row.menu_key, label: row.menu_label, path: row.menu_path,
       icon: row.icon, sortOrder: row.menu_sort_order, subItems: [],
@@ -49,12 +36,46 @@ async function getNavigationCatalog(auth) {
       sortOrder: row.submenu_sort_order, actions: ['view', 'create', 'edit', 'delete'],
     });
   }
+  const roots = new Map((enabledModules.rows || [])
+    .filter((module) => !module.parent_id)
+    .map((module) => [module.code, module]));
+  for (const module of enabledModules.rows || []) {
+    if (!module.parent_id || !roots.has(module.parent_code)) continue;
+    const parent = roots.get(module.parent_code);
+    const parentConfig = parent.configuration || {};
+    const config = module.configuration || {};
+    const menuKey = parentConfig.navigation_key || module.parent_code;
+    const submenuKey = config.navigation_key || module.code;
+    if (!config.route) continue;
+    if (!menus.has(menuKey)) {
+      menus.set(menuKey, {
+        key: menuKey,
+        label: parent.name,
+        path: parentConfig.route || `/module/${String(module.parent_code).replace(/_/g, '-')}`,
+        icon: parentConfig.icon || 'modules',
+        sortOrder: parent.sort_order,
+        subItems: [],
+      });
+    }
+    const menu = menus.get(menuKey);
+    if (!menu.subItems.some((item) => item.key === submenuKey)) {
+      menu.subItems.push({
+        key: submenuKey,
+        label: module.name,
+        path: config.route,
+        sortOrder: module.sort_order,
+        moduleCode: module.code,
+        moduleCodes: [parent.code, module.code],
+        actions: ['view', 'create', 'edit', 'delete'],
+      });
+    }
+  }
   const catalog = [...menus.values()];
   catalog.forEach((menu) => {
     if (!menu.subItems.length) menu.actions = ['view', 'create', 'edit', 'delete'];
   });
   if (auth.panel !== 'manager') return catalog;
-  const ownGrants = await usersRepository.findUserNavigationGrants(auth, [auth.userId]);
+  const ownGrants = await usersRepository.getEffectiveUserNavigationGrants(auth, auth.userId);
   const actionsBySubmenu = new Map();
   ownGrants.rows.forEach((grant) => {
     const key = `${grant.menu_key}.${grant.submenu_key || ''}`;
@@ -99,13 +120,15 @@ async function saveNavigationGrants(auth, userId, grants) {
     unique.add(`${key}.${grant.action}`);
   }
   if (unique.size !== grants.length) throw ApiError.badRequest('Duplicate access grants are not allowed', 'DUPLICATE_ACCESS_GRANT');
-  const catalog = await usersRepository.findNavigationCatalog(auth);
-  const allowed = new Set(catalog.rows.map((row) => `${row.menu_key}.${row.submenu_key || ''}`));
+  const catalog = await getNavigationCatalog(auth);
+  const allowed = new Set(catalog.flatMap((menu) => menu.subItems.length
+    ? menu.subItems.map((item) => `${menu.key}.${item.key}`)
+    : [`${menu.key}.`]));
   if (keys.some(([menuKey, submenuKey]) => !allowed.has(`${menuKey}.${submenuKey}`))) {
     throw ApiError.badRequest('One or more selected menu items are unavailable', 'INVALID_ACCESS_MENU');
   }
   if (auth.panel === 'manager') {
-    const ownGrants = await usersRepository.findUserNavigationGrants(auth, [auth.userId]);
+    const ownGrants = await usersRepository.getEffectiveUserNavigationGrants(auth, auth.userId);
     const ownAccess = new Set(ownGrants.rows.map((grant) => `${grant.menu_key}.${grant.submenu_key}.${grant.action_code}`));
     if (grants.some((grant) => !ownAccess.has(`${grant.menuKey}.${grant.submenuKey}.${grant.action}`))) {
       throw ApiError.forbidden('You cannot assign access that you do not have yourself', 'ACCESS_ESCALATION_FORBIDDEN');
@@ -113,6 +136,134 @@ async function saveNavigationGrants(auth, userId, grants) {
   }
   await usersRepository.saveNavigationGrants(auth, userId, grants);
   return { userId, grants };
+}
+
+function validateNavigationGrantList(grants, catalog, allowedScopes = ['own', 'direct_reports', 'team', 'role_tree', 'all']) {
+  const keys = new Set(catalog.flatMap((menu) => menu.subItems.length
+    ? menu.subItems.map((item) => `${menu.key}.${item.key}`)
+    : [`${menu.key}.`]));
+  const seen = new Set();
+  for (const grant of grants) {
+    if (!['view', 'create', 'edit', 'delete'].includes(grant.action)) {
+      throw ApiError.badRequest('Invalid access action', 'INVALID_ACCESS_ACTION');
+    }
+    if (!allowedScopes.includes(grant.scope || 'own')) throw ApiError.badRequest('Scope is not available for the workspace hierarchy preference', 'INVALID_PERMISSION_SCOPE');
+    const itemKey = `${grant.menuKey}.${grant.submenuKey || ''}`;
+    if (!keys.has(itemKey)) throw ApiError.badRequest('One or more selected menu items are unavailable', 'INVALID_ACCESS_MENU');
+    const uniqueKey = `${itemKey}.${grant.action}`;
+    if (seen.has(uniqueKey)) throw ApiError.badRequest('Duplicate access grants are not allowed', 'DUPLICATE_ACCESS_GRANT');
+    seen.add(uniqueKey);
+  }
+}
+
+function validatePermissionPolicies(permissions, catalog, { allowEffect = false, allowedScopes = null } = {}) {
+  const available = new Map(catalog.map((permission) => [permission.permission_code, permission]));
+  const seen = new Set();
+  for (const item of permissions) {
+    const definition = available.get(item.permissionCode);
+    if (!definition) throw ApiError.badRequest('Permission is unavailable', 'INVALID_PERMISSION');
+    if (seen.has(item.permissionCode)) throw ApiError.badRequest('Duplicate permission policies are not allowed', 'DUPLICATE_PERMISSION');
+    seen.add(item.permissionCode);
+    if (allowEffect && !['allow', 'deny'].includes(item.effect)) throw ApiError.badRequest('Invalid override effect', 'INVALID_PERMISSION_EFFECT');
+    if (item.effect === 'deny') continue;
+    const scopes = Array.isArray(definition.allowed_scopes)
+      ? definition.allowed_scopes
+      : ['own', 'direct_reports', 'team', 'role_tree', 'all'];
+    if (!scopes.includes(item.scope) || (allowedScopes && !allowedScopes.includes(item.scope))) throw ApiError.badRequest(`Scope is not supported for ${item.permissionCode}`, 'INVALID_PERMISSION_SCOPE');
+  }
+}
+
+function scopesForHierarchyPreference(preference) {
+  return preference === 'role'
+    ? ['own', 'role_tree', 'all']
+    : ['own', 'direct_reports', 'team', 'all'];
+}
+
+async function getAccessHierarchyPreference(auth) {
+  return usersRepository.getAccessHierarchyPreference(auth);
+}
+
+async function saveAccessHierarchyPreference(auth, mode) {
+  const result = await usersRepository.setAccessHierarchyPreference(auth, mode);
+  await audit(auth, 'update', 'users', 'access_hierarchy_preference', auth.tenantId, { mode });
+  return { mode: result.rows[0].mode };
+}
+
+async function getAccessPolicyCatalog(auth) {
+  const [navigation, permissions, hierarchyPreference] = await Promise.all([
+    getNavigationCatalog(auth), usersRepository.getPermissionCatalog(auth), getAccessHierarchyPreference(auth),
+  ]);
+  const allowedScopes = scopesForHierarchyPreference(hierarchyPreference);
+  return {
+    navigation,
+    permissions: permissions.rows.map((permission) => ({
+      ...permission,
+      allowed_scopes: (Array.isArray(permission.allowed_scopes) ? permission.allowed_scopes : allowedScopes)
+        .filter((scope) => allowedScopes.includes(scope)),
+    })),
+    hierarchyPreference,
+  };
+}
+
+async function getRoleAccessPolicy(auth, roleId) {
+  const role = await usersRepository.findRoleById(auth, roleId);
+  if (!role.rowCount) throw ApiError.notFound('Role not found', 'ROLE_NOT_FOUND');
+  const policy = await usersRepository.getRoleAccessPolicy(auth, roleId);
+  return {
+    ...policy,
+    permissions: policy.permissions,
+  };
+}
+
+async function saveRoleAccessPolicy(auth, roleId, body) {
+  const role = await usersRepository.findRoleById(auth, roleId);
+  if (!role.rowCount) throw ApiError.notFound('Role not found', 'ROLE_NOT_FOUND');
+  if (role.rows[0].is_client_admin) throw ApiError.forbidden('Client Admin always has full access', 'ADMIN_POLICY_LOCKED');
+  const [navigation, permissions, hierarchyPreference] = await Promise.all([
+    getNavigationCatalog(auth), usersRepository.getPermissionCatalog(auth), getAccessHierarchyPreference(auth),
+  ]);
+  const allowedScopes = scopesForHierarchyPreference(hierarchyPreference);
+  validateNavigationGrantList(body.navigationGrants, navigation, allowedScopes);
+  validatePermissionPolicies(body.permissions, permissions.rows, { allowedScopes });
+  await usersRepository.replaceRoleAccessPolicy(auth, roleId, body.navigationGrants, body.permissions);
+  await audit(auth, 'update', 'users', 'role_access_policy', roleId);
+  return usersRepository.getRoleAccessPolicy(auth, roleId);
+}
+
+async function getUserAccessPolicy(auth, userId) {
+  const target = await usersRepository.findUserById(auth, userId);
+  if (!target.rowCount) throw ApiError.notFound('User not found', 'USER_NOT_FOUND');
+  const policy = await usersRepository.getUserAccessPolicy(auth, userId);
+  const navByKey = new Map((policy.overrideEnabled ? policy.navigation : policy.rolePolicy.navigation)
+    .map((grant) => [`${grant.menu_key}.${grant.submenu_key}.${grant.action_code}`, grant]));
+  const permissionByCode = new Map(policy.rolePolicy.permissions.map((item) => [item.permission_code, { ...item, effect: 'allow', source: 'role' }]));
+  for (const override of policy.permissionOverrides) {
+    if (override.effect === 'deny') permissionByCode.delete(override.permission_code);
+    else permissionByCode.set(override.permission_code, { ...override, source: 'user' });
+  }
+  return {
+    user: policy.user,
+    overrideEnabled: policy.overrideEnabled,
+    navigation: [...navByKey.values()],
+    permissionOverrides: policy.permissionOverrides,
+    effectivePermissions: [...permissionByCode.values()],
+  };
+}
+
+async function saveUserAccessPolicy(auth, userId, body) {
+  const target = await usersRepository.findUserById(auth, userId);
+  if (!target.rowCount) throw ApiError.notFound('User not found', 'USER_NOT_FOUND');
+  const role = await usersRepository.findRoleById(auth, target.rows[0].role_id);
+  if (role.rows[0]?.is_client_admin) throw ApiError.forbidden('Client Admin always has full access', 'ADMIN_POLICY_LOCKED');
+  const [navigation, permissions, hierarchyPreference] = await Promise.all([
+    getNavigationCatalog(auth), usersRepository.getPermissionCatalog(auth), getAccessHierarchyPreference(auth),
+  ]);
+  const allowedScopes = scopesForHierarchyPreference(hierarchyPreference);
+  if (body.overrideEnabled) validateNavigationGrantList(body.navigationGrants, navigation, allowedScopes);
+  validatePermissionPolicies(body.permissionOverrides, permissions.rows, { allowEffect: true, allowedScopes });
+  await usersRepository.replaceUserAccessPolicy(auth, userId, body.overrideEnabled, body.navigationGrants, body.permissionOverrides);
+  await audit(auth, 'update', 'users', 'user_access_policy', userId);
+  return getUserAccessPolicy(auth, userId);
 }
 
 async function getHierarchy(auth) {
@@ -135,13 +286,13 @@ async function saveHierarchy(auth, roleIdsByLevel) {
     throw ApiError.badRequest('A role can only appear once in the hierarchy', 'DUPLICATE_HIERARCHY_ROLE');
   }
   const roles = await auth.tenantPool.query(
-    'SELECT role_id, role_code FROM roles WHERE role_id = ANY($1::uuid[])', [roleIds]
+    'SELECT role_id, role_code, is_client_admin FROM roles WHERE role_id = ANY($1::uuid[])', [roleIds]
   );
   if (roles.rowCount !== roleIds.length) {
     throw ApiError.badRequest('One or more selected roles no longer exist', 'ROLE_NOT_FOUND');
   }
-  const admin = await auth.tenantPool.query("SELECT role_id FROM roles WHERE role_code = 'client_admin'");
-  if (!admin.rowCount || normalizedLevels[0].level !== 1 || normalizedLevels[0].roleIds[0] !== admin.rows[0].role_id || roles.rows.some((role) => role.role_code === 'client_admin' && role.role_id !== admin.rows[0].role_id)) {
+  const admin = await auth.tenantPool.query('SELECT role_id FROM roles WHERE is_client_admin = true');
+  if (!admin.rowCount || normalizedLevels[0].level !== 1 || normalizedLevels[0].roleIds[0] !== admin.rows[0].role_id || roles.rows.some((role) => role.is_client_admin && role.role_id !== admin.rows[0].role_id)) {
     throw ApiError.badRequest('Admin must remain first in the hierarchy', 'ADMIN_MUST_BE_FIRST');
   }
   return (await usersRepository.saveHierarchy(auth, normalizedLevels)).rows;
@@ -283,4 +434,4 @@ async function removeRole(auth, roleId) {
   return { id: roleId };
 }
 
-module.exports = { listUsers, listRoles, getNavigationCatalog, listNavigationGrants, saveNavigationGrants, getHierarchy, saveHierarchy, createUser, updateUser, deleteUser, updateStatus, createRole, removeRole };
+module.exports = { listUsers, listRoles, getNavigationCatalog, listNavigationGrants, saveNavigationGrants, getAccessPolicyCatalog, getAccessHierarchyPreference, saveAccessHierarchyPreference, getRoleAccessPolicy, saveRoleAccessPolicy, getUserAccessPolicy, saveUserAccessPolicy, getHierarchy, saveHierarchy, createUser, updateUser, deleteUser, updateStatus, createRole, removeRole };

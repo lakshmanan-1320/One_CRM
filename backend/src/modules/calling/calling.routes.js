@@ -10,7 +10,7 @@
  * Workspace access:
  *   /status                 every user (the UI needs to know what to show)
  *   turn on/off, team       Client Admin
- *   connect, softphone      Activities -> Calls "create" (User Management; Client Admin always)
+ *   connect, softphone      Communication -> Call Logs "create" (Access Policies; Client Admin always)
  */
 
 const express = require('express');
@@ -56,11 +56,9 @@ setupRouter.post('/tenants/:tenantId/users/:userId/lines/:lineId/connect', contr
 // ── Workspace ────────────────────────────────────────────────────────────────
 
 const canCall = requireTenantNavigationPermission([
-  { menuKey: 'activities', submenuKey: 'calls' },
   { menuKey: 'communication', submenuKey: 'call_logs' },
 ], 'create');
 const canView = requireTenantNavigationPermission([
-  { menuKey: 'activities', submenuKey: 'calls' },
   { menuKey: 'communication', submenuKey: 'call_logs' },
 ], ['view', 'create']);
 // Auto dialer: its own menu, Communication -> Auto Dialer.

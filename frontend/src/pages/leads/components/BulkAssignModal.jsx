@@ -2,13 +2,18 @@ import React, { useState, useEffect } from 'react';
 import { UserCheck, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import leadService from '../../../services/leadService';
+import { useAuth } from '../../../hooks/useAuth';
+import { currentUserOnly, getCurrentUserId } from '../../../utils/currentUser';
 
 export default function BulkAssignModal({ isOpen, onClose, selectedLeadIds = [], onAssigned }) {
+  const { user } = useAuth();
+  const currentUserId = getCurrentUserId(user);
   const [assignees, setAssignees] = useState([]);
   const [selectedUserId, setSelectedUserId] = useState('');
   const [reason, setReason] = useState('Bulk re-assignment');
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const selfAssignees = currentUserOnly(assignees, user);
 
   useEffect(() => {
     if (isOpen) {
@@ -18,7 +23,7 @@ export default function BulkAssignModal({ isOpen, onClose, selectedLeadIds = [],
         .then((res) => {
           const list = res.data?.data || res.data || [];
           setAssignees(list);
-          if (list.length > 0) setSelectedUserId(list[0].user_id || list[0].id);
+          setSelectedUserId(currentUserId);
         })
         .catch((err) => {
           toast.error('Failed to load eligible assignees');
@@ -89,7 +94,7 @@ export default function BulkAssignModal({ isOpen, onClose, selectedLeadIds = [],
             </label>
             {loading ? (
               <div className="text-xs text-gray-500">Loading assignees...</div>
-            ) : assignees.length === 0 ? (
+            ) : selfAssignees.length === 0 ? (
               <div className="text-xs text-red-500">No eligible assignees found.</div>
             ) : (
               <select
@@ -98,7 +103,7 @@ export default function BulkAssignModal({ isOpen, onClose, selectedLeadIds = [],
                 className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
                 required
               >
-                {assignees.map((user) => (
+                {selfAssignees.map((user) => (
                   <option key={user.user_id || user.id} value={user.user_id || user.id}>
                     {user.user_name || user.name || user.email} ({user.role_name || user.role || 'Member'})
                   </option>

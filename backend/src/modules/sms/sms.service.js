@@ -689,7 +689,7 @@ function sendTest(tenantId, pool, userId, input) {
   return queueMessage(tenantId, pool, userId, { ...input, leadId: undefined }, ['active', 'validated']);
 }
 
-async function listMessages(pool, query) {
+async function listMessages(pool, query, visibility = {}) {
   const page = Math.max(1, Number(query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(query.limit) || 25));
   const { messages, total } = await messageRepository.list(pool, {
@@ -698,6 +698,7 @@ async function listMessages(pool, query) {
     search: query.search?.trim(),
     page,
     limit,
+    ...visibility,
   });
   return { messages, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
 }

@@ -8,13 +8,17 @@ const fs = require('fs');
 const ticketsService = require('./tickets.service');
 const ticketsMaintenance = require('./tickets.maintenance');
 
+function tenantTicketAuth(req) {
+  return { ...req.auth, permission: req.permission || req.auth?.permission };
+}
+
 /**
  * [Client Admin] Create a new support ticket.
  * POST /api/tenant/tickets
  */
 async function createClientTicket(req, res, next) {
   try {
-    const ticket = await ticketsService.createClientTicket(req.auth, req.body);
+    const ticket = await ticketsService.createClientTicket(tenantTicketAuth(req), req.body);
     return res.status(201).json({
       success: true,
       message: `Ticket ${ticket.ticket_number} created successfully.`,
@@ -31,7 +35,7 @@ async function createClientTicket(req, res, next) {
  */
 async function listClientTickets(req, res, next) {
   try {
-    const result = await ticketsService.listClientTickets(req.auth, req.query);
+    const result = await ticketsService.listClientTickets(tenantTicketAuth(req), req.query);
     return res.json({
       success: true,
       data: result.tickets,
@@ -56,7 +60,7 @@ async function listClientTickets(req, res, next) {
  */
 async function getClientTicket(req, res, next) {
   try {
-    const ticket = await ticketsService.getClientTicketById(req.auth, req.params.id);
+    const ticket = await ticketsService.getClientTicketById(tenantTicketAuth(req), req.params.id);
     return res.json({
       success: true,
       data: ticket,
@@ -72,7 +76,7 @@ async function getClientTicket(req, res, next) {
  */
 async function listClientCategories(req, res, next) {
   try {
-    const categories = await ticketsService.listClientCategories(req.auth);
+    const categories = await ticketsService.listClientCategories(tenantTicketAuth(req));
     return res.json({
       success: true,
       data: categories,
@@ -205,7 +209,7 @@ async function autoAssignTicket(req, res, next) {
 async function downloadAttachment(req, res, next) {
   try {
     const { attachmentId } = req.params;
-    const { attachment, filePath } = await ticketsService.getAttachment(req.auth, attachmentId);
+    const { attachment, filePath } = await ticketsService.getAttachment(tenantTicketAuth(req), attachmentId);
 
     const isInline = req.query.inline === 'true' || req.query.view === 'true';
     const disposition = isInline ? 'inline' : 'attachment';
@@ -246,7 +250,7 @@ async function updatePlatformTicketStatus(req, res, next) {
  */
 async function closeClientTicket(req, res, next) {
   try {
-    const ticket = await ticketsService.closeClientTicket(req.auth, req.params.id);
+    const ticket = await ticketsService.closeClientTicket(tenantTicketAuth(req), req.params.id);
     return res.json({
       success: true,
       message: 'Ticket closed successfully.',
@@ -263,7 +267,7 @@ async function closeClientTicket(req, res, next) {
  */
 async function reopenClientTicket(req, res, next) {
   try {
-    const ticket = await ticketsService.reopenClientTicket(req.auth, req.params.id, req.body);
+    const ticket = await ticketsService.reopenClientTicket(tenantTicketAuth(req), req.params.id, req.body);
     return res.json({
       success: true,
       message: 'Ticket reopened successfully.',
@@ -297,7 +301,7 @@ async function addPlatformTicketMessage(req, res, next) {
  */
 async function addClientTicketReply(req, res, next) {
   try {
-    const ticket = await ticketsService.addClientTicketReply(req.auth, req.params.id, req.body);
+    const ticket = await ticketsService.addClientTicketReply(tenantTicketAuth(req), req.params.id, req.body);
     return res.status(201).json({
       success: true,
       message: 'Reply sent successfully.',
@@ -338,7 +342,7 @@ async function triggerAutoCloseMaintenance(req, res, next) {
  */
 async function markClientTicketRead(req, res, next) {
   try {
-    const result = await ticketsService.markClientTicketAsRead(req.auth, req.params.id);
+    const result = await ticketsService.markClientTicketAsRead(tenantTicketAuth(req), req.params.id);
     return res.json({
       success: true,
       message: 'Messages marked as read.',

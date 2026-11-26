@@ -2,8 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { Users, CheckCircle2, Phone, Sparkles, AlertCircle, UserCheck, ArrowRightLeft, Shield, FolderTree, LayoutGrid } from 'lucide-react';
 import { toast } from 'react-toastify';
 import leadService from '../../../services/leadService';
+import { useAuth } from '../../../hooks/useAuth';
+import { currentUserOption, getCurrentUserId } from '../../../utils/currentUser';
 
 export default function TeamProgressView() {
+  const { user } = useAuth();
+  const currentUserId = getCurrentUserId(user);
   const [teamMembers, setTeamMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [groupByManager, setGroupByManager] = useState(true);
@@ -11,6 +15,7 @@ export default function TeamProgressView() {
   const [targetUserId, setTargetUserId] = useState('');
   const [reassignReason, setReassignReason] = useState('Team rebalance');
   const [submittingReassign, setSubmittingReassign] = useState(false);
+  const selfAssignee = currentUserOption(user, teamMembers.map((member) => ({ ...member, id: member.userId, user_id: member.userId, name: member.userName, user_name: member.userName })));
 
   const fetchTeam = () => {
     setLoading(true);
@@ -31,8 +36,7 @@ export default function TeamProgressView() {
 
   const handleOpenReassign = (member) => {
     setReassignModalUser(member);
-    const firstOther = teamMembers.find((m) => m.userId !== member.userId);
-    setTargetUserId(firstOther ? firstOther.userId : '');
+    setTargetUserId(currentUserId);
   };
 
   const handleExecuteReassign = async () => {
@@ -190,7 +194,7 @@ export default function TeamProgressView() {
               </h3>
             </div>
             <p className="text-sm text-gray-600 dark:text-gray-300">
-              Reassign active leads from <strong>{reassignModalUser.userName || reassignModalUser.email}</strong> ({reassignModalUser.totalLeads} leads) to another team member.
+              Reassign active leads from <strong>{reassignModalUser.userName || reassignModalUser.email}</strong> ({reassignModalUser.totalLeads} leads) to the currently signed-in user.
             </p>
 
             <div className="space-y-3">
@@ -203,14 +207,7 @@ export default function TeamProgressView() {
                   onChange={(e) => setTargetUserId(e.target.value)}
                   className="w-full text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-3 py-2 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 >
-                  <option value="">Select new owner...</option>
-                  {teamMembers
-                    .filter((m) => m.userId !== reassignModalUser.userId)
-                    .map((m) => (
-                      <option key={m.userId} value={m.userId}>
-                        {m.userName || m.email} ({m.totalLeads} leads currently)
-                      </option>
-                    ))}
+                  {selfAssignee && <option value={selfAssignee.user_id || selfAssignee.id}>{selfAssignee.user_name || selfAssignee.name || selfAssignee.email}</option>}
                 </select>
               </div>
 

@@ -60,7 +60,7 @@ async function getLeadById(req, res, next) {
 
 async function createLead(req, res, next) {
   try {
-    const data = await crmService.createLead(req.auth, req.body);
+    const data = await crmService.createLead(req.auth, { ...req.body, ownerUserId: req.auth.userId });
     return created(res, data);
   } catch (err) {
     next(err);
@@ -368,7 +368,7 @@ async function deleteLead(req, res, next) {
 
 async function createContact(req, res, next) {
   try {
-    const data = await crmService.createContact(req.auth, req.body);
+    const data = await crmService.createContact(req.auth, { ...req.body, ownerUserId: req.auth.userId });
     return created(res, data);
   } catch (err) {
     next(err);
@@ -377,7 +377,7 @@ async function createContact(req, res, next) {
 
 async function createAccount(req, res, next) {
   try {
-    const data = await crmService.createAccount(req.auth, req.body);
+    const data = await crmService.createAccount(req.auth, { ...req.body, ownerUserId: req.auth.userId });
     return created(res, data);
   } catch (err) {
     next(err);
@@ -386,7 +386,7 @@ async function createAccount(req, res, next) {
 
 async function createDeal(req, res, next) {
   try {
-    const data = await crmService.createDeal(req.auth, req.body);
+    const data = await crmService.createDeal(req.auth, { ...req.body, ownerUserId: req.auth.userId });
     return created(res, data);
   } catch (err) {
     next(err);
@@ -432,6 +432,22 @@ async function setTaskActive(req, res, next) {
   }
 }
 
+async function respondToTask(req, res, next) {
+  try {
+    const data = await crmService.respondToTask(req.auth, req.params.id, req.body);
+    return ok(res, data);
+  } catch (err) { next(err); }
+}
+
+async function listTaskAssignees(req, res, next) {
+  try {
+    const data = await crmService.listTaskAssignees(req.auth, req.permission?.scope || 'own');
+    return ok(res, data);
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function listTaskCategories(req, res, next) {
   try {
     const data = await crmService.listTaskCategories(req.auth);
@@ -470,11 +486,7 @@ async function deleteTaskCategory(req, res, next) {
 
 async function createCall(req, res, next) {
   try {
-    const payload = {
-      ...req.body,
-      loggedByUserId: req.body.loggedByUserId || req.auth.userId,
-    };
-    const data = await crmService.createCall(req.auth, payload);
+    const data = await crmService.createCall(req.auth, req.body);
     return created(res, data);
   } catch (err) {
     next(err);
@@ -483,12 +495,8 @@ async function createCall(req, res, next) {
 
 async function updateCall(req, res, next) {
   try {
-    const payload = {
-      ...req.body,
-      loggedByUserId: req.body.loggedByUserId || req.auth.userId,
-    };
-    const visibility = visibleOwnerSql(req, 'call_record.created_by_user_id', [], 10);
-    const data = await crmService.updateCall(req.auth, req.params.id, payload, visibility.clause, visibility.params);
+    const visibility = visibleOwnerSql(req, 'user_id', [], 16);
+    const data = await crmService.updateCall(req.auth, req.params.id, req.body, visibility.clause, visibility.params);
     return ok(res, data);
   } catch (err) {
     next(err);
@@ -497,7 +505,7 @@ async function updateCall(req, res, next) {
 
 async function setCallActive(req, res, next) {
   try {
-    const visibility = visibleOwnerSql(req, 'call_record.created_by_user_id', [], 3);
+    const visibility = visibleOwnerSql(req, 'user_id', [], 3);
     const data = await crmService.setCallActive(req.auth, req.params.id, req.body.isActive, visibility.clause, visibility.params);
     return ok(res, data);
   } catch (err) {
@@ -507,7 +515,7 @@ async function setCallActive(req, res, next) {
 
 async function deleteCall(req, res, next) {
   try {
-    const visibility = visibleOwnerSql(req, 'call_record.created_by_user_id', [], 3);
+    const visibility = visibleOwnerSql(req, 'user_id', [], 2);
     const data = await crmService.deleteCall(req.auth, req.params.id, visibility.clause, visibility.params);
     return ok(res, data);
   } catch (err) {
@@ -556,7 +564,7 @@ async function createNote(req, res, next) {
 
 async function updateNote(req, res, next) {
   try {
-    const visibility = visibleOwnerSql(req, 'note.owner_user_id', [], 6);
+    const visibility = visibleOwnerSql(req, 'note.owner_user_id', [], 5);
     const entityVisibility = visibleOwnerSql(req, `${req.body.entityType}.owner_user_id`, [], 2);
     return ok(res, await crmService.updateNote(req.auth, req.params.id, req.body, visibility, entityVisibility));
   } catch (err) { next(err); }
@@ -884,6 +892,8 @@ module.exports = {
   updateTask,
   deleteTask,
   setTaskActive,
+  respondToTask,
+  listTaskAssignees,
   listTaskCategories,
   createTaskCategory,
   updateTaskCategory,

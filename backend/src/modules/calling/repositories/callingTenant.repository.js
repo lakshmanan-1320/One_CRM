@@ -365,9 +365,25 @@ async function findTenantUser(pool, userId) {
 
 // ── Call Logs Analytics & Detailed Grid ─────────────────────────────────────
 
+function addCallRecordScope(conditions, params, filters) {
+  if (filters.recordScope === 'all') return;
+  if (!filters.scopeUserId) {
+    conditions.push('FALSE');
+    return;
+  }
+  params.push(filters.scopeUserId);
+  const userParam = `$${params.length}`;
+  const scope = ['own', 'direct_reports', 'team', 'role_tree'].includes(filters.recordScope)
+    ? filters.recordScope
+    : 'own';
+  conditions.push(`c.user_id IN (SELECT visible.user_id FROM tenant_visible_user_ids(${userParam}, '${scope}') AS visible(user_id))`);
+}
+
 async function listCallLogs(pool, tenantId, filters = {}, pagination = { page: 1, limit: 15 }) {
   const conditions = [];
   const params = [];
+
+  addCallRecordScope(conditions, params, filters);
 
   if (filters.scope === 'inbound') {
     params.push('inbound');
@@ -541,6 +557,8 @@ async function getCallLogsKpi(pool, tenantId, filters = {}) {
   const conditions = [];
   const params = [];
 
+  addCallRecordScope(conditions, params, filters);
+
   if (filters.search && filters.search.trim()) {
     params.push(`%${filters.search.trim()}%`);
     const p = `$${params.length}`;
@@ -591,21 +609,35 @@ async function getCallLogsKpi(pool, tenantId, filters = {}) {
   return rows[0] || { total: 0, inbound: 0, outbound: 0, missed: 0 };
 }
 
-async function getCallLogsFilterOptions(pool, tenantId) {
+async function getCallLogsFilterOptions(pool, tenantId, filters = {}) {
+  const params = [];
+  let userScope = '';
+  if (filters.recordScope !== 'all') {
+    if (!filters.scopeUserId) {
+      userScope = 'AND FALSE';
+    } else {
+      params.push(filters.scopeUserId);
+      const userParam = `$${params.length}`;
+      const recordScope = ['own', 'direct_reports', 'team', 'role_tree'].includes(filters.recordScope)
+        ? filters.recordScope
+        : 'own';
+      userScope = `AND u.user_id IN (SELECT visible.user_id FROM tenant_visible_user_ids(${userParam}, '${recordScope}') AS visible(user_id))`;
+    }
+  }
   const managersRes = await pool.query(`
     SELECT DISTINCT mgr.user_id, mgr.user_name AS name
     FROM users u
     JOIN users mgr ON mgr.user_id = u.reports_to_user_id
-    WHERE mgr.user_id IS NOT NULL AND mgr.user_name IS NOT NULL
+    WHERE mgr.user_id IS NOT NULL AND mgr.user_name IS NOT NULL ${userScope}
     ORDER BY mgr.user_name ASC
-  `);
+  `, params);
 
   const telecallersRes = await pool.query(`
     SELECT DISTINCT u.user_id, u.user_name AS name
     FROM users u
-    WHERE u.user_id IS NOT NULL AND u.user_name IS NOT NULL
+    WHERE u.user_id IS NOT NULL AND u.user_name IS NOT NULL ${userScope}
     ORDER BY u.user_name ASC
-  `);
+  `, params);
 
   let campaigns = [];
   try {
@@ -613,8 +645,9 @@ async function getCallLogsFilterOptions(pool, tenantId) {
       SELECT DISTINCT c.campaign_id, COALESCE(c.metadata->>'campaign_name', 'Campaign #' || c.campaign_id) AS name
       FROM calls c
       WHERE c.campaign_id IS NOT NULL
+        AND c.user_id IN (SELECT visible.user_id FROM tenant_visible_user_ids($2::uuid,$1::text) AS visible(user_id))
       ORDER BY name ASC
-    `);
+    `, [filters.recordScope || 'own', filters.scopeUserId || null]);
     campaigns = campaignsRes.rows;
   } catch (err) {
     campaigns = [];

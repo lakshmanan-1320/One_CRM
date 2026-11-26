@@ -409,15 +409,10 @@ async function assignLead(auth, id, data, visibleClause = 'TRUE', visibleParams 
 
   const isClientAdmin = Boolean(auth.user?.is_client_admin);
   const assignmentScope = auth.permissionScope || auth.permission?.scope || (auth.type === 'platform' || isClientAdmin ? 'all' : 'own');
-  if (assignmentScope === 'team' && data.ownerUserId && auth.tenantPool) {
+  if (data.ownerUserId && auth.tenantPool && assignmentScope !== 'all') {
     const teamCheck = await auth.tenantPool.query(
-      `WITH RECURSIVE team AS (
-        SELECT user_id FROM users WHERE user_id = $1
-        UNION ALL
-        SELECT u.user_id FROM users u JOIN team t ON u.reports_to_user_id = t.user_id
-      )
-      SELECT 1 FROM team WHERE user_id = $2 LIMIT 1`,
-      [auth.userId, data.ownerUserId]
+      `SELECT 1 FROM tenant_visible_user_ids($1,$2) AS visible(user_id) WHERE visible.user_id=$3 LIMIT 1`,
+      [auth.userId, assignmentScope, data.ownerUserId]
     );
     if (!teamCheck.rowCount) {
       throw ApiError.forbidden(
@@ -428,11 +423,7 @@ async function assignLead(auth, id, data, visibleClause = 'TRUE', visibleParams 
   }
 
   let result;
-  if (data.assignmentMethod === 'round_robin') {
-    result = await crmRepository.assignLeadRoundRobin(auth, id);
-  } else {
-    result = await crmRepository.assignLeadManual(auth, id, data.ownerUserId, data.reason);
-  }
+  result = await crmRepository.assignLeadManual(auth, id, auth.userId, data.reason);
   await audit(auth, 'assign', 'leads', 'lead', id, { method: data.assignmentMethod, target: data.ownerUserId });
   return result;
 }
@@ -790,6 +781,18 @@ async function setTaskActive(auth, id, isActive, visibleClause, visibleParams = 
   return result.rows[0];
 }
 
+async function respondToTask(auth, id, data) {
+  const result = await crmRepository.respondToTask(auth, id, data);
+  if (!result.rowCount) throw ApiError.notFound('Task not found or not assigned to you', 'TASK_NOT_FOUND');
+  await audit(auth, 'respond', 'tasks', 'task', id);
+  return result.rows[0];
+}
+
+async function listTaskAssignees(auth, scope = 'own') {
+  const result = await crmRepository.listTaskAssignees(auth, scope);
+  return result.rows;
+}
+
 async function listTaskCategories(auth) {
   const result = await crmRepository.listTaskCategories(auth);
   return result.rows;
@@ -1002,7 +1005,7 @@ async function createLeadCall(auth, leadId, data, visibleClause, visibleParams) 
 }
 
 async function bulkAssignLeads(auth, leadIds, newOwnerId, reason, visibleClause, visibleParams) {
-  const result = await crmRepository.bulkAssignLeads(auth, leadIds, newOwnerId, reason, visibleClause, visibleParams);
+  const result = await crmRepository.bulkAssignLeads(auth, leadIds, auth.userId, reason, visibleClause, visibleParams);
   for (const id of result.assignedLeadIds || []) {
     await audit(auth, 'assign', 'leads', 'lead', id, { newOwnerId, reason, bulk: true });
   }
@@ -1086,6 +1089,8 @@ module.exports = {
   updateTask,
   deleteTask,
   setTaskActive,
+  respondToTask,
+  listTaskAssignees,
   listTaskCategories,
   createTaskCategory,
   updateTaskCategory,

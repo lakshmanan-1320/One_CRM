@@ -918,23 +918,31 @@ async function assignLeadRoundRobin(auth, leadId) {
       ? rule.eligible_user_ids
       : null;
 
+    const assignmentScope = ['own', 'direct_reports', 'team', 'role_tree', 'all'].includes(auth.permissionScope)
+      ? auth.permissionScope
+      : 'own';
     let candidatesQuery = `
       SELECT u.user_id, u.user_name, u.email
       FROM users u
       LEFT JOIN roles r ON r.role_id = u.role_id
       WHERE u.user_status = 'active'
+        AND u.user_id IN (SELECT visible.user_id FROM tenant_visible_user_ids($1,$2) AS visible(user_id))
     `;
-    const candidatesParams = [];
+    const candidatesParams = [auth.userId, assignmentScope];
 
     if (eligibleRoles && eligibleUsers) {
+      const roleParam = candidatesParams.length + 1;
+      const userParam = candidatesParams.length + 2;
       candidatesParams.push(eligibleRoles, eligibleUsers);
-      candidatesQuery += ` AND (r.role_code = ANY($1::text[]) OR u.user_id = ANY($2::uuid[]))`;
+      candidatesQuery += ` AND (r.role_code = ANY($${roleParam}::text[]) OR u.user_id = ANY($${userParam}::uuid[]))`;
     } else if (eligibleRoles) {
+      const roleParam = candidatesParams.length + 1;
       candidatesParams.push(eligibleRoles);
-      candidatesQuery += ` AND r.role_code = ANY($1::text[])`;
+      candidatesQuery += ` AND r.role_code = ANY($${roleParam}::text[])`;
     } else if (eligibleUsers) {
+      const userParam = candidatesParams.length + 1;
       candidatesParams.push(eligibleUsers);
-      candidatesQuery += ` AND u.user_id = ANY($1::uuid[])`;
+      candidatesQuery += ` AND u.user_id = ANY($${userParam}::uuid[])`;
     } else {
       // Neither roles nor specific users specified in rule configuration: no candidates
       candidatesQuery += ` AND FALSE`;

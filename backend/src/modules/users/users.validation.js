@@ -25,6 +25,28 @@ const saveNavigationGrantsSchema = z.object({
     action: z.enum(['view', 'create', 'edit', 'delete']),
   })).max(1000),
 });
+const policyNavigationGrantSchema = z.object({
+  menuKey: z.string().min(1).max(100),
+  submenuKey: z.string().max(100),
+  action: z.enum(['view', 'create', 'edit', 'delete']),
+  scope: z.enum(['own', 'direct_reports', 'team', 'role_tree', 'all']).optional().default('own'),
+});
+const roleAccessPolicySchema = z.object({
+  navigationGrants: z.array(policyNavigationGrantSchema).max(2000),
+  permissions: z.array(z.object({
+    permissionCode: z.string().min(1).max(160),
+    scope: z.enum(['own', 'direct_reports', 'team', 'role_tree', 'all']),
+  })).max(2000),
+});
+const userAccessPolicySchema = z.object({
+  overrideEnabled: z.boolean(),
+  navigationGrants: z.array(policyNavigationGrantSchema).max(2000),
+  permissionOverrides: z.array(z.object({
+    permissionCode: z.string().min(1).max(160),
+    effect: z.enum(['allow', 'deny']),
+    scope: z.enum(['own', 'direct_reports', 'team', 'role_tree', 'all']).nullable().optional(),
+  })).max(2000),
+});
 
 function validate(schema) {
   return (req, res, next) => {
@@ -37,4 +59,4 @@ function validate(schema) {
   };
 }
 
-module.exports = { createUserSchema, updateUserSchema, updateStatusSchema, createRoleSchema, saveHierarchySchema, saveNavigationGrantsSchema, validate };
+module.exports = { createUserSchema, updateUserSchema, updateStatusSchema, createRoleSchema, saveHierarchySchema, saveNavigationGrantsSchema, roleAccessPolicySchema, userAccessPolicySchema, validate };

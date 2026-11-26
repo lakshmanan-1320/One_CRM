@@ -11,6 +11,8 @@ export function useAuth() {
   const user = useAuthStore((state) => state.user);
   const panel = useAuthStore((state) => state.panel);
   const navigation = useAuthStore((state) => state.navigation);
+  const permissions = useAuthStore((state) => state.permissions);
+  const enabledFeatures = useAuthStore((state) => state.enabledFeatures);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isCheckingAuth = useAuthStore((state) => state.isCheckingAuth);
   const isLoading = useAuthStore((state) => state.isLoading);
@@ -52,6 +54,8 @@ export function useAuth() {
     isSuperAdmin,
     isTenant,
     navigation,
+    permissions,
+    enabledFeatures,
     isAuthenticated,
     isCheckingAuth,
     isLoading,

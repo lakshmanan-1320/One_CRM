@@ -230,8 +230,8 @@ async function getCallLogs(tenantId, pool, query = {}) {
   };
 }
 
-async function getCallLogsFilterOptions(tenantId, pool) {
-  return callingRepository.getCallLogsFilterOptions(pool, tenantId);
+async function getCallLogsFilterOptions(tenantId, pool, filters = {}) {
+  return callingRepository.getCallLogsFilterOptions(pool, tenantId, filters);
 }
 
 async function bulkDownloadRecordings(tenantId, pool, body = {}) {

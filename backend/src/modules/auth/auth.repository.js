@@ -36,7 +36,11 @@ async function findTenantUserByEmail(tenantPool, email) {
   return tenantPool.query(
     `SELECT u.user_id, u.role_id, u.user_name, u.email, u.password_hash,
             u.user_status, u.token_version, u.two_factor_enabled, u.last_login_at,
-            r.role_name, r.role_code, r.hierarchy_level, r.is_client_admin
+            r.role_name, r.role_code, r.hierarchy_level, r.is_client_admin,
+            (SELECT MAX(worker_role.hierarchy_level)
+               FROM roles worker_role
+              WHERE worker_role.hierarchy_level > 1
+                AND NOT worker_role.is_client_admin) AS deepest_role_level
      FROM users u
      JOIN roles r ON r.role_id = u.role_id
      WHERE LOWER(u.email) = LOWER($1)

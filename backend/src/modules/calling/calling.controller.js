@@ -119,13 +119,24 @@ const forgetTransfer = handle(async (req, res) => ok(res, await callingService.f
 
 // Call Logs
 const getCallLogs = handle(async (req, res) =>
-  ok(res, await callingService.getCallLogs(tenantId(req), req.tenantPool, req.query)));
+  ok(res, await callingService.getCallLogs(tenantId(req), req.tenantPool, {
+    ...req.query,
+    recordScope: req.auth?.panel === 'client_admin' ? 'all' : (req.permission?.scope || 'own'),
+    scopeUserId: req.auth?.userId,
+  })));
 
 const getCallLogsFilterOptions = handle(async (req, res) =>
-  ok(res, await callingService.getCallLogsFilterOptions(tenantId(req), req.tenantPool)));
+  ok(res, await callingService.getCallLogsFilterOptions(tenantId(req), req.tenantPool, {
+    recordScope: req.auth?.panel === 'client_admin' ? 'all' : (req.permission?.scope || 'own'),
+    scopeUserId: req.auth?.userId,
+  })));
 
 const bulkDownloadRecordings = handle(async (req, res) =>
-  ok(res, await callingService.bulkDownloadRecordings(tenantId(req), req.tenantPool, req.body)));
+  ok(res, await callingService.bulkDownloadRecordings(tenantId(req), req.tenantPool, {
+    ...req.body,
+    recordScope: req.auth?.panel === 'client_admin' ? 'all' : (req.permission?.scope || 'own'),
+    scopeUserId: req.auth?.userId,
+  })));
 
 // ── Public: TCN sign-in callback & webhooks ──────────────────────────────────
 

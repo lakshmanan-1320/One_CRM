@@ -1,12 +1,15 @@
 const getSummary = async (
   tenantPool,
-  { startDate = null, endDate = null } = {}
+  { startDate = null, endDate = null, recordScope = 'own', scopeUserId = null } = {}
 ) => {
   if (!tenantPool) {
     throw new Error('Tenant database connection is required');
   }
 
-  const dateParams = [startDate, endDate];
+  const dateParams = [startDate, endDate, recordScope, scopeUserId];
+  const visibleOwner = (column) => `${column} IN (
+    SELECT visible.user_id FROM tenant_visible_user_ids($4::uuid, $3::text) AS visible(user_id)
+  )`;
 
   const dateFilter = `
     ($1::date IS NULL OR created_at >= $1::date)
@@ -30,14 +33,14 @@ const getSummary = async (
               FROM (
                 SELECT status, COUNT(*)::int AS status_count
                 FROM leads
-                WHERE ${dateFilter}
+                WHERE ${dateFilter} AND ${visibleOwner('owner_user_id')}
                 GROUP BY status
               ) AS lead_statuses
             ),
             '{}'::jsonb
           ) AS by_status
         FROM leads
-        WHERE ${dateFilter}
+        WHERE ${dateFilter} AND ${visibleOwner('owner_user_id')}
       `,
       dateParams
     ),
@@ -53,14 +56,14 @@ const getSummary = async (
               FROM (
                 SELECT status, COUNT(*)::int AS status_count
                 FROM deals
-                WHERE ${dateFilter}
+                WHERE ${dateFilter} AND ${visibleOwner('owner_user_id')}
                 GROUP BY status
               ) AS deal_statuses
             ),
             '{}'::jsonb
           ) AS by_status
         FROM deals
-        WHERE ${dateFilter}
+        WHERE ${dateFilter} AND ${visibleOwner('owner_user_id')}
       `,
       dateParams
     ),
@@ -75,14 +78,14 @@ const getSummary = async (
               FROM (
                 SELECT status, COUNT(*)::int AS status_count
                 FROM tasks
-                WHERE ${dateFilter}
+                WHERE ${dateFilter} AND ${visibleOwner('assigned_to')}
                 GROUP BY status
               ) AS task_statuses
             ),
             '{}'::jsonb
           ) AS by_status
         FROM tasks
-        WHERE ${dateFilter}
+        WHERE ${dateFilter} AND ${visibleOwner('assigned_to')}
       `,
       dateParams
     ),
@@ -110,6 +113,7 @@ const getSummary = async (
             $2::date IS NULL
             OR d.created_at < ($2::date + INTERVAL '1 day')
           )
+          AND ${visibleOwner('d.owner_user_id')}
         WHERE pd.module_code = 'sales'
           AND pd.active = TRUE
           AND ps.active = TRUE

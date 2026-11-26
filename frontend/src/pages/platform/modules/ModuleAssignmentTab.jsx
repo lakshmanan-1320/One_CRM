@@ -75,6 +75,9 @@ export default function ModuleAssignmentTab({ initialTenantId }) {
   const [expandedNodes, setExpandedNodes] = useState({
     lead_management: true,
     field_sales: true,
+    user_management: true,
+    workspace_settings: true,
+    tenant_ticket_management: true,
   });
 
   // Confirmation dialog for disabling features
@@ -397,7 +400,7 @@ export default function ModuleAssignmentTab({ initialTenantId }) {
 
   // Toggle handler with dependency enforcement
   const handleToggle = (module, targetEnabled) => {
-    const isCore = module.isCore || module.required || module.code === 'lead_management';
+    const isCore = module.isCore || module.required;
     if (isCore && !targetEnabled) {
       alert(`Required core module '${module.name}' cannot be disabled for a tenant workspace.`);
       return;
@@ -487,6 +490,20 @@ export default function ModuleAssignmentTab({ initialTenantId }) {
         enabled,
       };
 
+      // Enabling a nested healthcare page also enables its management group
+      // and the Healthcare CRM pack, so the saved child entitlement is usable.
+      if (enabled) {
+        let parentCode = module?.parent_code;
+        while (parentCode && next[parentCode]) {
+          next[parentCode] = { ...next[parentCode], enabled: true };
+          const parentModule = Object.values(tenantData?.categories || {})
+            .flat().flatMap(function flatten(items) {
+              return items.flatMap((item) => [item, ...(item.children ? flatten(item.children) : [])]);
+            }).find((item) => item.code === parentCode);
+          parentCode = parentModule?.parent_code;
+        }
+      }
+
       if (!enabled && module?.children && module.children.length > 0) {
         const disableDescendants = (children) => children.forEach((child) => {
           if (next[child.code]) {
@@ -537,13 +554,11 @@ export default function ModuleAssignmentTab({ initialTenantId }) {
     }
 
     const planAccess = new Set(tenant.plan.moduleAccess);
-    planAccess.add('lead_management');
-
     setAssignmentState((prev) => {
       const next = { ...prev };
       Object.keys(next).forEach((code) => {
         const item = next[code];
-        if (item.isCore || item.required || code === 'lead_management') {
+        if (item.isCore || item.required) {
           next[code] = { ...item, enabled: true, source: 'PACKAGE' };
         } else {
           const inPlan = planAccess.has(code);
@@ -616,8 +631,7 @@ export default function ModuleAssignmentTab({ initialTenantId }) {
       {/* Top Description */}
       <div className="mb-5">
         <p className="m-0 text-slate-600 text-[14.5px]">
-          Assign existing platform capabilities to individual client tenants. Base modules are mandatory and
-          locked, while common and industry capabilities can be tailored to the client's commercial tier and requirements.
+          Assign the exact platform modules each client can use. Base, common, and industry modules follow the same tenant-specific enablement rules; only modules explicitly marked as required by the platform are locked.
         </p>
       </div>
 
@@ -1259,7 +1273,7 @@ export default function ModuleAssignmentTab({ initialTenantId }) {
   function renderAssignmentRow(mod, parentEnabled = true) {
     const state = assignmentState[mod.code] || { enabled: false, source: 'CUSTOM' };
     const isEnabled = state.enabled && parentEnabled;
-    const isCore = mod.isCore || mod.required || mod.code === 'lead_management';
+    const isCore = mod.isCore || mod.required;
     const isExpanded = expandedNodes[mod.code];
     const hasChildren = mod.children && mod.children.length > 0;
 

@@ -162,6 +162,7 @@ app.use('/api/crm', crmModule.router);
 app.use('/api/documents', require('./modules/documents/documents.routes'));
 app.use('/api/platform', platformModule.router);
 app.use('/api/industry', industryModule.router);
+app.use('/api/field-force', require('./modules/fieldForce/fieldForce.routes'));
 app.use('/api/reports', reportsModule.router);
 app.use('/api/notifications', notificationsModule.router);
 app.use('/api/catalog', catalogModule.router);

@@ -1,82 +1,44 @@
 const panelRepository = require('./panel.repository');
+const { filterModuleNavigationRows } = require('./moduleNavigation');
 
-const masterDb = require('../../infrastructure/masterDb');
-const coreModulesService = require('../../common/services/coreModules.service');
+const FIELD_FORCE_SUBMENUS = Object.freeze([
+  { key: 'field-dashboard', label: 'Field Dashboard', path: '/module/field-sales/dashboard', feature: 'field_sales_dashboard' },
+  { key: 'customers', label: 'Customers', path: '/module/field-sales/customers', feature: 'field_sales_customers' },
+  { key: 'field-team', label: 'Field Team', path: '/module/field-sales/team', feature: 'field_sales_team' },
+  { key: 'gps-location-tracking', label: 'GPS & Location Tracking', path: '/module/field-sales/gps', feature: 'field_sales_gps' },
+  { key: 'visits-check-in', label: 'Visits / Check-in', path: '/module/field-sales/visits', feature: 'field_sales_visits' },
+  { key: 'field-attendance', label: 'Field Attendance', path: '/module/field-sales/attendance', feature: 'field_sales_attendance' },
+  { key: 'expense-management', label: 'Expense Management', path: '/module/field-sales/expenses', feature: 'field_sales_expenses' },
+  { key: 'field-reports', label: 'Field Reports', path: '/module/field-sales/reports', feature: 'field_sales_reports' },
+  { key: 'field-force-settings', label: 'Field Force Settings', path: '/module/field-sales/settings', feature: 'field_sales_settings' },
+]);
+
+const HEALTHCARE_SUBMENUS = Object.freeze([
+  { key: 'patients', label: 'Patient Management', path: '/module/healthcare/patients', feature: 'hc_patient_management', subItems: [
+    { key: 'patient-registration', label: 'Patient Registration', path: '/module/healthcare/patients', feature: 'hc_patient_management' },
+    { key: 'appointments', label: 'Appointment', path: '/module/healthcare/appointments', feature: 'hc_appointment_management' },
+    { key: 'feedback', label: 'Feedback & Complaints', path: '/module/healthcare/feedback', feature: 'hc_feedback_complaints' },
+  ] },
+  { key: 'doctors', label: 'Doctor Management', path: '/module/healthcare/doctors', feature: 'hc_doctor_management' },
+  { key: 'departments', label: 'Department Management', path: '/module/healthcare/departments', feature: 'hc_department_management' },
+  { key: 'corporate-tieups', label: 'Corporate / Insurance Tie-ups', path: '/module/healthcare/corporate-tieups', feature: 'hc_corporate_insurance_tieups' },
+  { key: 'insurance', label: 'Insurance / TPA', path: '/module/healthcare/insurance', feature: 'hc_insurance_tpa' },
+]);
+
+function enabledHealthcareItems(items, enabledFeatureSet) {
+  return items.flatMap((item) => {
+    if (!enabledFeatureSet.has(item.feature)) return [];
+    const children = item.subItems ? enabledHealthcareItems(item.subItems, enabledFeatureSet) : undefined;
+    return [{ key: item.key, label: item.label, path: item.path, ...(children ? { subItems: children } : {}) }];
+  });
+}
+
 
 function submenuKeyFor(item) {
   return String(typeof item === 'string' ? item : item.key || item.label || '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
-}
-
-function mergeTenantCatalogNavigation(navigation, rows, grants = null, includeAll = false) {
-  const catalogMenus = new Map();
-
-  for (const row of rows) {
-    if (!catalogMenus.has(row.menu_key)) {
-      catalogMenus.set(row.menu_key, {
-        key: row.menu_key,
-        module: row.menu_key,
-        label: row.menu_label,
-        path: row.menu_path,
-        icon: row.icon,
-        isAlwaysAllowed: true,
-        subItems: [],
-      });
-    }
-
-    if (row.submenu_key) {
-      catalogMenus.get(row.menu_key).subItems.push({
-        key: row.submenu_key,
-        label: row.submenu_label,
-        path: row.submenu_path,
-        sortOrder: row.submenu_sort_order,
-      });
-    }
-  }
-
-  const result = navigation.map((item) => ({
-    ...item,
-    subItems: [...(item.subItems || [])],
-  }));
-
-  for (const catalogMenu of catalogMenus.values()) {
-    const allowedSubItems = includeAll
-      ? catalogMenu.subItems
-      : catalogMenu.subItems.filter((subItem) =>
-          grants.has(`${catalogMenu.key}.${subItem.key}`)
-        );
-
-    if (!includeAll && catalogMenu.key !== 'dashboard' && !allowedSubItems.length) {
-      continue;
-    }
-
-    const existing = result.find((item) => item.key === catalogMenu.key);
-
-    if (!existing) {
-      result.push({
-        ...catalogMenu,
-        subItems: allowedSubItems,
-      });
-      continue;
-    }
-
-    const existingKeys = new Set(existing.subItems.map(submenuKeyFor));
-
-    existing.subItems = [
-      ...existing.subItems,
-      ...allowedSubItems.filter(
-        (subItem) => !existingKeys.has(submenuKeyFor(subItem)) && !existingKeys.has(subItem.key) && !existing.subItems.some((e) => e.path === subItem.path)
-      ),
-    ];
-
-    if (includeAll) {
-      existing.isAlwaysAllowed = true;
-    }
-  }
-
-  return result;
 }
 
 const PLATFORM_NAVIGATION = [
@@ -317,32 +279,9 @@ const MODULE_META = {
     icon: 'activities',
     path: '/module/activities',
     getSubItems: () => [
-      'Tasks',
-      'Calls',
-      'Meetings',
-      'Calendar',
-    ],
-  },
-
-  tasks: {
-    label: 'Tasks',
-    icon: 'tasks',
-    path: '/module/activities',
-    getSubItems: () => [
-      'Tasks',
-      'Due Today',
-      'Completed',
-    ],
-  },
-
-  calls: {
-    label: 'Calls',
-    icon: 'calls',
-    path: '/module/activities',
-    getSubItems: () => [
-      'Calls',
-      'Scheduled',
-      'Call History',
+      { key: 'task', label: 'Task', path: '/module/tasks' },
+      { key: 'meetings', label: 'Meetings', path: '/module/meetings' },
+      { key: 'calendar', label: 'Calendar', path: '/module/calendar' },
     ],
   },
 
@@ -449,6 +388,7 @@ const MODULE_META = {
     getSubItems: () => [
       { label: 'Add Users', path: '/module/users/add' },
       { label: 'Create hierarchy', path: '/module/users/roles' },
+      { key: 'access-policies', label: 'Access Policies', path: '/module/users/access-policies' },
     ],
   },
 
@@ -474,10 +414,21 @@ const MODULE_META = {
   },
 
   field_sales: {
-    label: 'Field Sales',
+    label: 'Field Force Management',
     icon: 'field_sales',
     path: '/module/field-sales',
-    getSubItems: () => ['Field Activities', 'Visit Tracking'],
+    getSubItems: (_scope, enabledFeatureSet = new Set()) =>
+      FIELD_FORCE_SUBMENUS
+        .filter(({ feature }) => enabledFeatureSet.has(feature))
+        .map(({ key, label, path }) => ({ key, label, path })),
+  },
+
+  healthcare_crm: {
+    label: 'Healthcare Management',
+    icon: 'industry',
+    path: '/module/healthcare',
+    getSubItems: (_scope, enabledFeatureSet = new Set()) =>
+      enabledHealthcareItems(HEALTHCARE_SUBMENUS, enabledFeatureSet),
   },
 
   pricing_discounts: {
@@ -499,6 +450,149 @@ const MODULE_META = {
     ],
   },
 };
+
+async function buildRoleNavigationFromGrants(auth, includeAll = false) {
+  const [catalogResult, accessResult, moduleResult, moduleDefinitions] = await Promise.all([
+    panelRepository.getTenantNavigationCatalog(auth),
+    includeAll ? Promise.resolve({ rows: [] }) : panelRepository.getTenantNavigationPermissions(auth),
+    panelRepository.getTenantNavigationModules(auth.tenantId),
+    panelRepository.getTenantNavigationModuleDefinitions(auth.tenantId),
+  ]);
+  // Build navigation entries from enabled module definitions. Metadata is
+  // stored with each module as configuration.navigation_key and route.
+  const dynamicRows = moduleResult.rows || [];
+  const menuByCode = new Map(dynamicRows.filter((m) => !m.parent_id).map((m) => [m.code, m]));
+  const filteredCatalogRows = filterModuleNavigationRows(catalogResult.rows, moduleDefinitions.rows)
+    .filter((row) => !(row.menu_key === 'healthcare_crm' && ['enquiries','communication'].includes(row.submenu_key)))
+    .map((row) => {
+      if (row.menu_key !== 'healthcare_crm') return row;
+      if (row.submenu_key === 'appointments') return { ...row, submenu_label: 'Appointment', parent_submenu_key: 'patients' };
+      if (row.submenu_key === 'feedback') return { ...row, parent_submenu_key: 'patients' };
+      return row;
+    });
+  const patientParent = filteredCatalogRows.find((row) => row.menu_key === 'healthcare_crm' && row.submenu_key === 'patients');
+  if (patientParent && !filteredCatalogRows.some((row) => row.menu_key === 'healthcare_crm' && row.submenu_key === 'patient-registration')) {
+    filteredCatalogRows.push({
+      ...patientParent,
+      submenu_key: 'patient-registration',
+      submenu_label: 'Patient Registration',
+      submenu_path: patientParent.submenu_path || '/module/healthcare/patients',
+      submenu_sort_order: 1,
+      parent_submenu_key: 'patients',
+    });
+  }
+  const catalogRows = new Map(filteredCatalogRows.map((row) => [`${row.menu_key}.${row.submenu_key || ''}`, row]));
+  for (const module of dynamicRows) {
+    if (!module.parent_id || !menuByCode.has(module.parent_code)) continue;
+    const parent = menuByCode.get(module.parent_code);
+    const parentConfig = parent.configuration || {};
+    const config = module.configuration || {};
+    const key = config.navigation_key || module.code;
+    const path = config.route;
+    if (!path) continue;
+    const menuKey = parentConfig.navigation_key || module.parent_code;
+    const menuPath = parentConfig.route || `/module/${String(module.parent_code).replace(/_/g, '-')}`;
+    const row = {
+      menu_key: menuKey, menu_label: parent.name, menu_path: menuPath,
+      icon: parentConfig.icon || 'modules', menu_sort_order: parent.sort_order,
+      menu_module_code: parent.code, submenu_module_code: module.code,
+      module_code: module.code, module_codes: [parent.code, module.code],
+      submenu_key: key, submenu_label: module.name, submenu_path: path,
+      submenu_sort_order: module.sort_order,
+    };
+    catalogRows.set(`${menuKey}.${key}`, row);
+  }
+  const viewGrants = new Map(accessResult.rows
+    .filter((grant) => grant.action_code === 'view')
+    .map((grant) => [`${grant.menu_key}.${grant.submenu_key || ''}`, grant]));
+  const actionsFor = (menuKey, submenuKey) => includeAll
+    ? ['view', 'create', 'edit', 'delete']
+    : [...new Set(accessResult.rows
+      .filter((grant) => grant.menu_key === menuKey && (grant.submenu_key || '') === (submenuKey || ''))
+      .map((grant) => grant.action_code))];
+  const menus = new Map();
+  const orderedCatalogRows = [...catalogRows.values()].sort((a, b) => Number(Boolean(a.parent_submenu_key)) - Number(Boolean(b.parent_submenu_key)) || (a.submenu_sort_order || 0) - (b.submenu_sort_order || 0));
+  for (const row of orderedCatalogRows) {
+    const menuGrant = viewGrants.get(`${row.menu_key}.`);
+    const submenuGrant = row.submenu_key
+      ? viewGrants.get(`${row.menu_key}.${row.submenu_key}`)
+      : null;
+    const parentGrant = row.parent_submenu_key
+      ? viewGrants.get(`${row.menu_key}.${row.parent_submenu_key}`)
+      : null;
+    const grant = includeAll
+      ? { scope: 'all' }
+      : submenuGrant || (!row.submenu_key ? menuGrant : null) || parentGrant;
+    if (!grant) continue;
+
+    if (!menus.has(row.menu_key)) {
+      menus.set(row.menu_key, {
+        key: row.menu_key,
+        module: row.menu_key,
+        label: row.menu_label,
+        path: row.menu_path || '/',
+        icon: row.icon || 'modules',
+        isAlwaysAllowed: false,
+        actions: row.submenu_key ? [] : actionsFor(row.menu_key, ''),
+        sortOrder: row.menu_sort_order,
+        subItems: [],
+      });
+    }
+    if (row.submenu_key) {
+      // Older tenant catalogs stored Meetings/Calendar as Activities tab
+      // URLs. Keep role navigation pointed at their dedicated pages even
+      // before the catalog is refreshed by an admin visit.
+      const submenuPath = row.menu_key === 'activities' && row.submenu_key === 'meetings'
+        ? '/module/meetings'
+        : row.menu_key === 'activities' && row.submenu_key === 'calendar'
+          ? '/module/calendar'
+          : row.submenu_path;
+      const item = {
+        key: row.submenu_key,
+        label: row.submenu_label,
+        path: submenuPath,
+        sortOrder: row.submenu_sort_order,
+        scope: grant.scope || (includeAll ? 'all' : 'own'),
+        actions: actionsFor(row.menu_key, row.submenu_key).length
+          ? actionsFor(row.menu_key, row.submenu_key)
+          : actionsFor(row.menu_key, row.parent_submenu_key),
+        subItems: [],
+      };
+      const menu = menus.get(row.menu_key);
+      if (row.parent_submenu_key) {
+        let parent = menu.subItems.find((sub) => sub.key === row.parent_submenu_key);
+        if (!parent) {
+          const parentRow = catalogRows.get(`${row.menu_key}.${row.parent_submenu_key}`);
+          if (parentRow) {
+            parent = {
+              key: parentRow.submenu_key,
+              label: parentRow.submenu_label,
+              path: parentRow.submenu_path,
+              sortOrder: parentRow.submenu_sort_order,
+              scope: grant.scope || (includeAll ? 'all' : 'own'),
+              actions: actionsFor(row.menu_key, parentRow.submenu_key),
+              subItems: [],
+            };
+            menu.subItems.push(parent);
+          }
+        }
+        if (parent) parent.subItems.push(item);
+      } else {
+        const existing = menu.subItems.find((sub) => sub.key === item.key);
+        if (existing) {
+          existing.subItems.push(...item.subItems);
+        } else {
+          menu.subItems.push(item);
+        }
+      }
+    }
+  }
+
+  return [...menus.values()].map((menu) => ({
+    ...menu,
+    path: menu.subItems[0]?.subItems?.[0]?.path || menu.subItems[0]?.path || menu.path,
+  }));
+}
 
 async function getRoleNavigation(auth) {
   if (auth.type === 'platform') {
@@ -571,363 +665,14 @@ async function getRoleNavigation(auth) {
     return allowedMenus;
   }
 
-  // Keep existing tenant navigation logic unchanged.
-  let permissionsRows = [];
+  // Tenant navigation is always a direct projection of the tenant catalog.
+  // Client admins see every active catalog entry; other users see only their
+  // effective View grants. Do not infer menu entries from static module data.
+  return buildRoleNavigationFromGrants(
+    auth,
+    auth.panel === 'client_admin' || Boolean(auth.user?.is_client_admin)
+  );
 
-  if (
-    auth.panel === 'client_admin' ||
-    auth.user?.is_client_admin
-  ) {
-    const res = await panelRepository.getAllSystemPermissions(auth);
-
-    permissionsRows = res.rows.map((r) => ({
-      ...r,
-      scope: 'all',
-    }));
-  } else {
-    const res = await panelRepository.getRolePermissions(
-      auth,
-      auth.roleId
-    );
-
-    permissionsRows = res.rows;
-  }
-
-  const allowedModuleScopes = new Map();
-
-  for (const row of permissionsRows) {
-    const mod = row.module;
-    const scope = row.scope || 'own';
-
-    if (!allowedModuleScopes.has(mod)) {
-      allowedModuleScopes.set(mod, scope);
-    } else {
-      const current = allowedModuleScopes.get(mod);
-
-      if (
-        scope === 'all' ||
-        (scope === 'team' && current !== 'all')
-      ) {
-        allowedModuleScopes.set(mod, scope);
-      }
-    }
-  }
-
-  // User management is a core Client Admin area, independent of add-on modules
-  // and older tenant databases that may not contain the seeded users permission.
-  const isClientAdmin =
-    auth.panel === 'client_admin' ||
-    auth.user?.is_client_admin;
-
-  if (
-    isClientAdmin &&
-    !allowedModuleScopes.has('users')
-  ) {
-    allowedModuleScopes.set('users', 'all');
-  }
-
-  // Intersect user permissions with tenant's enabled feature entitlements from Master DB
-  const coreModuleCodes = await coreModulesService.getCoreModuleCodes();
-  const enabledFeatureSet = new Set(coreModuleCodes);
-
-  if (auth.tenantId) {
-    try {
-      const tenantFeaturesRes = await masterDb.query(
-        `
-          SELECT
-            md.code,
-            md.category_code,
-            md.is_core,
-            COALESCE(tf.enabled, false) AS enabled
-          FROM public.module_definitions md
-          LEFT JOIN public.tenant_features tf
-            ON (tf.module_id = md.id OR tf.feature_code = md.code)
-           AND tf.tenant_id = $1::uuid
-          WHERE md.active = true;
-        `,
-        [auth.tenantId]
-      );
-
-      for (const row of tenantFeaturesRes.rows) {
-        if (
-          row.is_core ||
-          row.category_code === 'BASE' ||
-          row.enabled
-        ) {
-          enabledFeatureSet.add(row.code);
-        }
-      }
-    } catch (err) {
-      console.warn(
-        '[buildNavigation] Could not load tenant features from masterDb:',
-        err.message
-      );
-    }
-  }
-
-  // Feature dependency mapping: which platform feature code controls which navigation menu key
-  const NAV_FEATURE_REQUIREMENT = {
-    leads: 'lead_management',
-    contacts: 'contacts_accounts',
-    accounts: 'contacts_accounts',
-    deals: 'sales_pipeline',
-    activities: 'activities',
-    tasks: 'activities',
-    calls: 'activities',
-    meetings: 'activities',
-    reports: 'sales_reports',
-    pricing_discounts: 'pricing_discounts',
-    catalog: 'product_catalog',
-    field_sales: 'field_sales',
-    education: 'education_management',
-    banking: 'banking',
-    bfsi: 'bfsi',
-    software: 'software_it_business',
-    healthcare: 'healthcare_crm',
-    sales_ops: 'sales_operations',
-  };
-
-  const navigation = [
-    {
-      key: 'dashboard',
-      label: 'Dashboard',
-      path: '/',
-      icon: 'dashboard',
-      isAlwaysAllowed: true,
-      subItems: MODULE_META.dashboard.getSubItems('all'),
-    },
-  ];
-
-  const moduleOrder = [
-    'leads',
-    'contacts',
-    'accounts',
-    'deals',
-    'catalog',
-    'field_sales',
-    'pricing_discounts',
-    'activities',
-    'tasks',
-    'calls',
-    'meetings',
-    'reports',
-    'team',
-    'communication',
-    'settings',
-    'clients',
-    'billing',
-    'users',
-    'modules',
-    'support',
-  ];
-
-  const processed = new Set(['dashboard']);
-
-  for (const modKey of moduleOrder) {
-    if (processed.has(modKey)) {
-      continue;
-    }
-
-    // Always-allowed modules (e.g. support) don't need a role permission row,
-    // so they still appear for tenants whose navigation catalog is missing.
-    if (
-      !allowedModuleScopes.has(modKey) &&
-      !MODULE_META[modKey]?.isAlwaysAllowed &&
-      !(isClientAdmin && MODULE_META[modKey]?.isAlwaysAllowedForClientAdmin)
-    ) {
-      continue;
-    }
-
-    // Verify feature entitlement: if feature is required and not enabled for tenant, omit it
-    const requiredFeature = NAV_FEATURE_REQUIREMENT[modKey];
-
-    if (
-      requiredFeature &&
-      !enabledFeatureSet.has(requiredFeature)
-    ) {
-      continue;
-    }
-
-    processed.add(modKey);
-
-    const scope = allowedModuleScopes.get(modKey);
-
-    const meta = MODULE_META[modKey] || {
-      label:
-        modKey[0].toUpperCase() +
-        modKey.slice(1),
-      icon: 'modules',
-      path: `/module/${modKey}`,
-      getSubItems: () => [],
-    };
-
-    if (
-      !allowedModuleScopes.has(modKey) &&
-      !meta.isAlwaysAllowed &&
-      !(isClientAdmin && meta.isAlwaysAllowedForClientAdmin)
-    ) {
-      continue;
-    }
-
-    processed.add(modKey);
-
-    const finalScope =
-      allowedModuleScopes.get(modKey) || 'all';
-
-    navigation.push({
-      key: modKey,
-      module: modKey,
-      label: meta.label,
-      path: meta.path,
-      icon: meta.icon,
-      isAlwaysAllowed: Boolean(meta.isAlwaysAllowed || (isClientAdmin && meta.isAlwaysAllowedForClientAdmin)),
-      subItems: meta.getSubItems(finalScope, enabledFeatureSet),
-    });
-  }
-
-  try {
-    const catalog =
-      await panelRepository.getTenantNavigationCatalog(auth);
-
-    // Filter catalog rows against enabledFeatureSet so disabled features in tenant DB are never merged
-    const eligibleCatalogRows = (catalog.rows || []).filter((row) => {
-      const requiredFeature = NAV_FEATURE_REQUIREMENT[row.menu_key];
-      if (requiredFeature && !enabledFeatureSet.has(requiredFeature)) {
-        return false;
-      }
-      return true;
-    });
-
-    if (isClientAdmin) {
-      return mergeTenantCatalogNavigation(
-        navigation,
-        eligibleCatalogRows,
-        null,
-        true
-      );
-    }
-
-    const access =
-      await panelRepository.getTenantNavigationPermissions(auth);
-
-    const grantedSubmenus = new Set(
-      access.rows.map(
-        (grant) =>
-          `${grant.menu_key}.${grant.submenu_key}`
-      )
-    );
-
-    const filteredNavigation = navigation
-      .map((menu) => {
-        const subItems = (menu.subItems || [])
-          .map((subItem) => {
-            const label =
-              typeof subItem === 'string'
-                ? subItem
-                : subItem.label;
-
-            const key = String(label || '')
-              .toLowerCase()
-              .replace(/[^a-z0-9]+/g, '-')
-              .replace(/^-|-$/g, '');
-
-            const path =
-              typeof subItem === 'object' &&
-              subItem.path
-                ? subItem.path
-                : `${menu.path || '/'}?tab=${key}`;
-
-            return grantedSubmenus.has(
-              `${menu.key}.${key}`
-            )
-              ? {
-                  ...(typeof subItem === 'object'
-                    ? subItem
-                    : {}),
-                  label,
-                  path,
-                }
-              : null;
-          })
-          .filter(Boolean);
-
-        return {
-          ...menu,
-          subItems,
-        };
-      })
-      .filter(
-        (menu) =>
-          menu.key === 'dashboard' ||
-          menu.subItems.length > 0
-      );
-
-    return mergeTenantCatalogNavigation(
-      filteredNavigation,
-      eligibleCatalogRows,
-      grantedSubmenus
-    );
-  } catch (navErr) {
-    console.warn('[panel.service] Failed to resolve dynamic tenant navigation:', navErr.message);
-    return navigation;
-  }
-}
-
-/**
- * Every client user (admin, manager, employee) sees Settings -> Company Profile
- * and My Profile; editing is decided by the API, not by the menu. The page guard
- * (ProtectedRoute) only opens /module/* pages listed in this navigation.
- */
-const COMPANY_PROFILE_SUBMENU = Object.freeze({ key: 'company-profile', label: 'Company Profile', path: '/module/settings/company' });
-const MY_PROFILE_SUBMENU = Object.freeze({ key: 'my-profile', label: 'My Profile', path: '/module/profile' });
-
-function withCompanyProfileMenu(navigation) {
-  const menus = (navigation || []).map((item) => ({ ...item, subItems: [...(item.subItems || [])] }));
-  let settings = menus.find((item) => item.key === 'settings');
-  if (!settings) {
-    settings = {
-      key: 'settings',
-      module: 'settings',
-      label: 'Settings',
-      path: COMPANY_PROFILE_SUBMENU.path,
-      icon: 'settings',
-      isAlwaysAllowed: true,
-      subItems: [],
-    };
-    menus.push(settings);
-  }
-  // Drop the old placeholder (/module/settings?tab=company-profile) and add the real page once.
-  settings.subItems = settings.subItems.filter((sub) => {
-    const label = typeof sub === 'string' ? sub : sub.label;
-    return String(label || '').toLowerCase() !== 'company profile';
-  });
-  settings.subItems.unshift({ ...COMPANY_PROFILE_SUBMENU });
-  if (!settings.subItems.some((sub) => sub.path === MY_PROFILE_SUBMENU.path)) {
-    settings.subItems.splice(1, 0, { ...MY_PROFILE_SUBMENU });
-  }
-  settings.isAlwaysAllowed = true;
-  return menus;
-}
-
-/**
- * Communication -> SMS and Auto Dialer come from the tenant navigation catalog
- * (Client Admin gets them always, other users when granted in User Management).
- * Hide each one when the company does not have its module.
- */
-const MODULE_PAGES = [
-  { path: '/module/sms', feature: 'comm_sms' },
-  { path: '/module/auto-dialer', feature: 'comm_calling' },
-];
-
-function withoutDisabledSms(navigation, enabledFeatureCodes) {
-  const hidden = new Set(MODULE_PAGES.filter((page) => !enabledFeatureCodes.has(page.feature)).map((page) => page.path));
-  if (!hidden.size) return navigation;
-  return navigation
-    .map((item) => (item.key !== 'communication' ? item : {
-      ...item,
-      subItems: (item.subItems || []).filter((sub) => !hidden.has(sub.path)),
-    }))
-    .filter((item) => item.key !== 'communication' || item.subItems.length > 0 || !hidden.has(item.path));
 }
 
 async function getMe(auth) {
@@ -951,116 +696,6 @@ async function getMe(auth) {
       auth.tenantId
     );
 
-  // Connect database module codes to existing navigation keys.
-  const navigationFeatureMap = {
-    leads: [
-      'lead_management',
-      'lead_qualification',
-    ],
-
-    contacts: [
-      'contacts_accounts',
-    ],
-
-    accounts: [
-      'contacts_accounts',
-    ],
-
-    deals: [
-      'opportunity_management',
-      'sales_pipeline',
-    ],
-
-    activities: [
-      'activities',
-    ],
-
-    tasks: [
-      'activities',
-    ],
-
-    calls: [
-      'activities',
-    ],
-
-    meetings: [
-      'activities',
-    ],
-
-    reports: [
-      'sales_reports',
-    ],
-
-    team: [
-      'team_targets',
-    ],
-
-    field_sales: [
-      'field_sales',
-    ],
-
-    pricing_discounts: [
-      'pricing_discounts',
-    ],
-
-    ai_sales_assistant: [
-      'ai_sales_assistant',
-    ],
-
-    industry: [
-      'student_management',
-      'course_management',
-      'counseling',
-      'banking_customer_management',
-      'kyc_management',
-      'loan_management',
-      'account_management',
-      'test_module',
-    ],
-  };
-
-  const isClientAdmin =
-    auth.panel === 'client_admin' ||
-    auth.user?.is_client_admin;
-
-  const coreModuleCodes = await coreModulesService.getCoreModuleCodes();
-  const enabledFeatureCodes = new Set(
-    f.rows.map((feature) => feature.feature_code)
-  );
-  if (isClientAdmin) {
-    for (const code of coreModuleCodes) {
-      enabledFeatureCodes.add(code);
-    }
-  }
-
-  const filteredNavigation = navigation.filter(
-    (item) => {
-      // Keep Dashboard and Client Admin user management visible.
-      if (
-        item.key === 'dashboard' ||
-        item.isAlwaysAllowed ||
-        (
-          item.key === 'users' &&
-          (
-            isClientAdmin ||
-            item.subItems.length > 0
-          )
-        )
-      ) {
-        return true;
-      }
-
-      const requiredFeatures =
-        navigationFeatureMap[item.key] ||
-        [item.key];
-
-      return requiredFeatures.some(
-        (code) =>
-          enabledFeatureCodes.has(code)
-      );
-    }
-  );
-
   let userPermissions = [];
   if (auth.type === 'platform') {
     userPermissions = ['*'];
@@ -1074,7 +709,7 @@ async function getMe(auth) {
     }
   } else if (auth.roleId) {
     try {
-      const res = await panelRepository.getRolePermissions(auth, auth.roleId);
+      const res = await panelRepository.getEffectiveTenantPermissions(auth, auth.roleId, auth.userId);
       userPermissions = res.rows.map((r) => r.code || r.permission_code).filter(Boolean);
     } catch (err) {
       console.error('[getMe] Error fetching role permissions:', err.message);
@@ -1084,8 +719,8 @@ async function getMe(auth) {
 
   return {
     user: {
-      id: auth.user.id,
-      name: auth.user.name,
+      id: auth.user.id || auth.user.user_id,
+      name: auth.user.name || auth.user.user_name,
       email: auth.user.email,
       mobile: auth.user.mobile,
       tenant_id: auth.tenantId || null,
@@ -1101,7 +736,7 @@ async function getMe(auth) {
       hierarchyLevel: auth.hierarchyLevel,
     },
 
-    navigation: withoutDisabledSms(withCompanyProfileMenu(filteredNavigation), enabledFeatureCodes),
+    navigation,
     enabledFeatures: f.rows,
     permissions: userPermissions,
   };
@@ -1114,11 +749,7 @@ async function getPermissions(auth) {
     };
   }
 
-  const r =
-    await panelRepository.getRolePermissions(
-      auth,
-      auth.roleId
-    );
+  const r = await panelRepository.getEffectiveTenantPermissions(auth, auth.roleId, auth.userId);
 
   return r.rows;
 }

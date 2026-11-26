@@ -8,6 +8,12 @@ import AuthLayout from '../layouts/AuthLayout';
 import LoginPage from '../features/auth/pages/LoginPage';
 import DashboardPage from '../pages/DashboardPage';
 import DataPage from '../pages/DataPage';
+import HealthcarePatientsPage from '../pages/HealthcarePatientsPage';
+import HealthcareDepartmentsPage from '../pages/HealthcareDepartmentsPage';
+import HealthcareDoctorsPage from '../pages/HealthcareDoctorsPage';
+import HealthcareAppointmentsPage from '../pages/HealthcareAppointmentsPage';
+import HealthcareFeedbackComplaintsPage from '../pages/HealthcareFeedbackComplaintsPage';
+import HealthcareOphthalmologyPage from '../pages/HealthcareOphthalmologyPage';
 import LeadTimelinePage from '../pages/LeadTimelinePage';
 import LeadsPage from '../pages/leads/LeadsPage';
 import TasksPage from '../pages/TasksPage';
@@ -18,6 +24,7 @@ import CompanyProfilePage from '../features/company/pages/CompanyProfilePage';
 import MyProfilePage from '../features/account/pages/MyProfilePage';
 import AddTenantUserPage from '../pages/users/AddTenantUserPage';
 import RolesPage from '../pages/users/RolesPage';
+import AccessPoliciesPage from '../pages/users/AccessPoliciesPage';
 import NotFoundPage from '../pages/NotFoundPage';
 import AuditLogsPage from '../pages/AuditLogsPage';
 import ClientManagementPage from '../pages/ClientManagementPage';
@@ -57,6 +64,8 @@ import CatalogCategoriesPage from '../features/catalog/pages/CatalogCategoriesPa
 import ProductDetailPage from '../features/catalog/pages/ProductDetailPage';
 import AllDocumentsPage from '../pages/documents/AllDocumentsPage';
 import DocumentBuilderPage from '../pages/documents/DocumentBuilderPage';
+import FieldForcePage from '../features/fieldForce/pages/FieldForcePage';
+import FieldForceCustomersPage from '../features/fieldForce/pages/FieldForceCustomersPage';
 
 function RootRedirect() {
   return <Navigate to="/dashboard" replace />;
@@ -199,6 +208,7 @@ export function AppRoutes() {
           {/* Client Panel ï¿½ User Management */}
           <Route path="/module/users/add" element={<AddTenantUserPage />} />
           <Route path="/module/users/roles" element={<RolesPage />} />
+          <Route path="/module/users/access-policies" element={<AccessPoliciesPage />} />
           <Route path="/module/users/all" element={<AddTenantUserPage />} />
 
           {/* Industry Modules — Education (Redirects courses to unified catalogue) */}
@@ -214,9 +224,39 @@ export function AppRoutes() {
           <Route path="/module/banking/accounts" element={<DataPage />} />
 
           {/* Industry Modules â€” FMCG / Field Sales */}
-          <Route path="/module/field-sales/visits" element={<DataPage />} />
+          <Route path="/module/field-sales/dashboard" element={<FieldForcePage section="dashboard" />} />
+          <Route path="/module/field-sales/customers" element={<FieldForceCustomersPage />} />
+          <Route path="/module/field-sales/team" element={<FieldForcePage section="team" />} />
+          <Route path="/module/field-sales/gps" element={<FieldForcePage section="gps" />} />
+          <Route path="/module/field-sales/visits" element={<FieldForcePage section="visits" />} />
+          <Route path="/module/field-sales/routes" element={<Navigate to="/module/field-sales/visits" replace />} />
+          <Route path="/module/field-sales/attendance" element={<FieldForcePage section="attendance" />} />
+          <Route path="/module/field-sales/expenses" element={<FieldForcePage section="expenses" />} />
+          <Route path="/module/field-sales/reports" element={<FieldForcePage section="reports" />} />
+          <Route path="/module/field-sales/settings" element={<FieldForcePage section="settings" />} />
+          {/* Legacy route retained for existing bookmarks. */}
           <Route path="/module/field-sales/orders" element={<DataPage />} />
           <Route path="/module/field-sales/targets" element={<DataPage />} />
+
+          {/* Healthcare CRM */}
+          <Route path="/module/healthcare" element={<Navigate to="/module/healthcare/patients" replace />} />
+          <Route path="/module/healthcare/patients" element={<HealthcarePatientsPage />} />
+          <Route path="/module/healthcare/appointments" element={<HealthcareAppointmentsPage />} />
+          <Route path="/module/healthcare/doctors" element={<Navigate to="/module/healthcare/doctors/registration" replace />} />
+          <Route path="/module/healthcare/doctors/registration" element={<HealthcareDoctorsPage />} />
+          <Route path="/module/healthcare/doctors/profile" element={<Navigate to="/module/healthcare/doctors/registration" replace />} />
+          <Route path="/module/healthcare/doctors/profile/:doctorId" element={<HealthcareDoctorsPage />} />
+          <Route path="/module/healthcare/doctors/roster" element={<HealthcareDoctorsPage />} />
+          <Route path="/module/healthcare/doctors/availability" element={<HealthcareDoctorsPage />} />
+          <Route path="/module/healthcare/doctors/leaves" element={<Navigate to="/module/healthcare/doctors/registration" replace />} />
+          <Route path="/module/healthcare/doctors/performance" element={<HealthcareDoctorsPage />} />
+          <Route path="/module/healthcare/doctors/reports" element={<HealthcareDoctorsPage />} />
+          <Route path="/module/healthcare/departments" element={<HealthcareDepartmentsPage />} />
+          <Route path="/module/healthcare/settings" element={<Navigate to="/module/healthcare/departments" replace />} />
+          <Route path="/module/healthcare/corporate-tieups" element={<DataPage type="healthcare/corporate-tieups" title="Corporate / Insurance Tie-ups" subtitle="Manage corporate wellness and insurer agreements." />} />
+          <Route path="/module/healthcare/insurance" element={<DataPage type="healthcare/insurance" title="Insurance / TPA" subtitle="Manage insurers, TPAs, and cashless claim workflows." />} />
+          <Route path="/module/healthcare/feedback" element={<HealthcareFeedbackComplaintsPage />} />
+          <Route path="/module/healthcare/ophthalmology/:feature" element={<HealthcareOphthalmologyPage />} />
 
           {/* Industry Module â€” Helpdesk */}
           <Route path="/module/helpdesk/tickets" element={<DataPage />} />

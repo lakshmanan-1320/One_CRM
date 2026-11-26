@@ -558,6 +558,20 @@ async function createClientTicket(auth, payload) {
 /**
  * Lists tickets for the authenticated Client Admin.
  */
+async function getClientTicketRequesterScope(auth) {
+  if (auth.panel === 'client_admin' || auth.user?.is_client_admin) return null;
+  if (!auth.userId || !auth.tenantPool) {
+    throw ApiError.unauthorized('Authenticated client context is required.', 'NO_TENANT_CONTEXT');
+  }
+  const requested = auth.permission?.scope || auth.permissionScope || 'own';
+  const scope = ['own', 'direct_reports', 'team', 'role_tree', 'all'].includes(requested) ? requested : 'own';
+  const { rows } = await auth.tenantPool.query(
+    `SELECT visible.user_id FROM tenant_visible_user_ids($1::uuid,$2::text) AS visible(user_id)`,
+    [auth.userId, scope]
+  );
+  return rows.map((row) => row.user_id);
+}
+
 async function listClientTickets(auth, query) {
   const tenantId = auth.tenantId;
   if (!tenantId) {
@@ -569,10 +583,12 @@ async function listClientTickets(auth, query) {
   const safeLimit = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
   const offset = (safePage - 1) * safeLimit;
 
+  const requesterTenantUserIds = await getClientTicketRequesterScope(auth);
   const result = await ticketsRepository.findTicketsByTenant(tenantId, {
     status,
     needs_triage,
     search,
+    requesterTenantUserIds,
     limit: safeLimit,
     offset,
   });
@@ -594,7 +610,8 @@ async function getClientTicketById(auth, ticketId) {
     throw ApiError.unauthorized('Authenticated client context is required.', 'NO_TENANT_CONTEXT');
   }
 
-  const ticket = await ticketsRepository.findTicketById(ticketId, tenantId);
+  const requesterTenantUserIds = await getClientTicketRequesterScope(auth);
+  const ticket = await ticketsRepository.findTicketById(ticketId, tenantId, requesterTenantUserIds);
   if (!ticket) {
     throw ApiError.notFound('Ticket not found or access denied.', 'TICKET_NOT_FOUND');
   }
@@ -1403,6 +1420,10 @@ async function getAttachment(auth, attachmentId) {
     if (attachment.tenant_id !== auth.tenantId) {
       throw ApiError.forbidden('Access denied to this attachment.', 'FORBIDDEN');
     }
+    const requesterTenantUserIds = await getClientTicketRequesterScope(auth);
+    if (requesterTenantUserIds && !requesterTenantUserIds.includes(attachment.requester_tenant_user_id)) {
+      throw ApiError.forbidden('Access denied to this attachment.', 'FORBIDDEN');
+    }
   } else {
     await ticketAccess.assertTicketAccess(auth, attachment, 'Access denied to this attachment.');
   }
@@ -1713,7 +1734,8 @@ async function closeClientTicket(auth, ticketId) {
     throw ApiError.unauthorized('Authenticated client context is required.', 'NO_TENANT_CONTEXT');
   }
 
-  const ticket = await ticketsRepository.findTicketById(ticketId, tenantId);
+  const requesterTenantUserIds = await getClientTicketRequesterScope(auth);
+  const ticket = await ticketsRepository.findTicketById(ticketId, tenantId, requesterTenantUserIds);
   if (!ticket) {
     throw ApiError.notFound('Ticket not found or access denied.', 'TICKET_NOT_FOUND');
   }
@@ -1779,7 +1801,8 @@ async function reopenClientTicket(auth, ticketId, payload) {
     throw ApiError.unauthorized('Authenticated client context is required.', 'NO_TENANT_CONTEXT');
   }
 
-  const ticket = await ticketsRepository.findTicketById(ticketId, tenantId);
+  const requesterTenantUserIds = await getClientTicketRequesterScope(auth);
+  const ticket = await ticketsRepository.findTicketById(ticketId, tenantId, requesterTenantUserIds);
   if (!ticket) {
     throw ApiError.notFound('Ticket not found or access denied.', 'TICKET_NOT_FOUND');
   }
@@ -2087,7 +2110,8 @@ async function addClientTicketReply(auth, ticketId, payload) {
     throw ApiError.unauthorized('Authenticated client context is required.', 'NO_TENANT_CONTEXT');
   }
 
-  const ticket = await ticketsRepository.findTicketById(ticketId, tenantId);
+  const requesterTenantUserIds = await getClientTicketRequesterScope(auth);
+  const ticket = await ticketsRepository.findTicketById(ticketId, tenantId, requesterTenantUserIds);
   if (!ticket) {
     throw ApiError.notFound('Ticket not found or access denied.', 'TICKET_NOT_FOUND');
   }
@@ -2251,7 +2275,8 @@ async function markClientTicketAsRead(auth, ticketId) {
     throw ApiError.unauthorized('Authenticated client context is required.', 'NO_TENANT_CONTEXT');
   }
 
-  const ticket = await ticketsRepository.findTicketById(ticketId, tenantId);
+  const requesterTenantUserIds = await getClientTicketRequesterScope(auth);
+  const ticket = await ticketsRepository.findTicketById(ticketId, tenantId, requesterTenantUserIds);
   if (!ticket) {
     throw ApiError.notFound('Ticket not found or access denied.', 'TICKET_NOT_FOUND');
   }

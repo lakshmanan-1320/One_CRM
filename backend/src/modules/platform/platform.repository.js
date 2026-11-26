@@ -259,6 +259,7 @@ async function findModulesWithUsage(auth) {
     FROM public.module_definitions md
     LEFT JOIN public.module_definitions parent ON parent.id = md.parent_id
     LEFT JOIN public.tenant_features tf ON (tf.module_id = md.id OR tf.feature_code = md.code) AND tf.enabled = true
+    WHERE md.code <> 'hc_referral_management'
     GROUP BY md.id, parent.name, parent.code
     ORDER BY
       CASE COALESCE(md.category_code, 'COMMON')
@@ -426,6 +427,7 @@ async function findTenantModuleEntitlements(auth, tenantId) {
       ON tf.tenant_id = $1::uuid
      AND (tf.module_id = md.id OR tf.feature_code = md.code)
     WHERE md.active = true
+      AND md.code <> 'hc_referral_management'
     ORDER BY
       CASE COALESCE(md.category_code, 'COMMON')
         WHEN 'BASE' THEN 1

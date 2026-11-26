@@ -11,27 +11,37 @@ import { useAuth } from './useAuth';
  * 3. Returns { permissions, isClientAdmin, hasPermission, hasAnyPermission }.
  */
 export function usePermissions() {
-  const { user, panel, me, permissions: ctxPermissions } = useAuth();
+  const { user, panel, permissions: ctxPermissions, navigation = [] } = useAuth();
   
-  const permissionsList = 
-    (Array.isArray(ctxPermissions) && ctxPermissions.length > 0)
-      ? ctxPermissions
-      : (Array.isArray(me?.permissions) && me.permissions.length > 0)
-        ? me.permissions
-        : (Array.isArray(user?.permissions) && user.permissions.length > 0)
-          ? user.permissions
-          : [];
+  const permissionsList = [...new Set([
+    ...(Array.isArray(ctxPermissions) ? ctxPermissions : []),
+    ...(Array.isArray(user?.permissions) ? user.permissions : []),
+  ])];
 
   const isClientAdmin = panel === 'client_admin' || Boolean(user?.is_client_admin);
 
+  const hasNavigationAction = (permissionCode) => {
+    const parts = String(permissionCode || '').split('.');
+    if (parts.length < 2) return false;
+    const action = parts.pop();
+    const menuKey = parts.shift();
+    const submenuKey = parts.join('.');
+    const menu = navigation.find((item) => (item.key || item.module) === menuKey);
+    if (!menu) return false;
+    const page = submenuKey
+      ? (menu.subItems || []).find((item) => item.key === submenuKey)
+      : menu;
+    return Boolean(page?.actions?.includes(action));
+  };
+
   const hasPermission = (permissionCode) => {
     if (isClientAdmin) return true;
-    return permissionsList.includes(permissionCode);
+    return permissionsList.includes(permissionCode) || hasNavigationAction(permissionCode);
   };
 
   const hasAnyPermission = (...codes) => {
     if (isClientAdmin) return true;
-    return codes.some((code) => permissionsList.includes(code));
+    return codes.some((code) => permissionsList.includes(code) || hasNavigationAction(code));
   };
 
   return {

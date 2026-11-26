@@ -3,6 +3,8 @@ import { CalendarDays, CircleCheck, Clock3, ExternalLink, Filter, Pencil, Plus, 
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
+import { useAuth } from '../hooks/useAuth';
+import { currentUserOnly, getCurrentUserId } from '../utils/currentUser';
 import './TenantMeetingsPage.css';
 
 const unwrap = (response) => response.data?.data ?? response.data;
@@ -27,6 +29,8 @@ const MEETING_PROVIDER_KEYS = new Set(['zoom', 'google_meet', 'zoho_meeting', 'm
 const MAIL_PROVIDER_KEYS = new Set(['gmail', 'zoho_mail', 'outlook_mail']);
 
 export default function TenantMeetingsPage() {
+  const { user } = useAuth();
+  const currentUserId = getCurrentUserId(user);
   const [providers, setProviders] = useState([]);
   const [mailProviders, setMailProviders] = useState([]);
   const [reminderMailProvider, setReminderMailProvider] = useState('');
@@ -45,6 +49,7 @@ export default function TenantMeetingsPage() {
   const [filters, setFilters] = useState(emptyFilters);
   const [filterDraft, setFilterDraft] = useState(emptyFilters);
   const [currentPage, setCurrentPage] = useState(1);
+  const assigneeOptions = currentUserOnly(users, user);
   const activeProvider = providers.find((provider) => provider.key === activeProviderKey) || providers[0];
   const selectedLead = leads.find((lead) => (lead.id || lead.lead_id) === form.leadId);
   const visibleLeads = useMemo(() => {
@@ -82,7 +87,7 @@ export default function TenantMeetingsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const { data } = await axiosClient.get('/tenant/integrations');
+      const { data } = await axiosClient.get('/tenant/integrations/meetings/providers');
       const integrations = data?.data || [];
       const connectedMeetingProviders = integrations.filter((provider) =>
         MEETING_PROVIDER_KEYS.has(provider.key) && provider.connected === true);
@@ -94,8 +99,12 @@ export default function TenantMeetingsPage() {
         ? current : connectedMailProviders[0]?.key || '');
       setActiveProviderKey((current) => connectedMeetingProviders.some((provider) => provider.key === current)
         ? current : connectedMeetingProviders[0]?.key || '');
-      const [leadResult, userResult] = await Promise.all([axiosClient.get('/crm/leads'), axiosClient.get('/users')]);
-      setLeads(unwrap(leadResult) || []); setUsers(unwrap(userResult) || []);
+      const [leadResult, userResult] = await Promise.allSettled([
+        axiosClient.get('/crm/leads'),
+        axiosClient.get('/tenant/integrations/meetings/assignees'),
+      ]);
+      setLeads(leadResult.status === 'fulfilled' ? unwrap(leadResult.value) || [] : []);
+      setUsers(userResult.status === 'fulfilled' ? unwrap(userResult.value) || [] : []);
     } catch (error) { toast.error(error.response?.data?.error?.message || 'Could not load meetings.'); }
     finally { setLoading(false); }
   }, []);
@@ -103,8 +112,9 @@ export default function TenantMeetingsPage() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (!activeProvider?.connected) { setMeetings([]); return; }
-    const path = activeProvider.key === 'zoom' ? '/tenant/integrations/zoom/meetings' : `/tenant/integrations/${activeProvider.key}/meetings`;
-    axiosClient.get(path).then((response) => setMeetings(unwrap(response) || [])).catch((error) => toast.error(error.response?.data?.error?.message || `Could not load ${activeProvider.name} meetings.`));
+    axiosClient.get('/tenant/integrations/meetings/records', { params: { provider: activeProvider.key } })
+      .then((response) => setMeetings(unwrap(response) || []))
+      .catch((error) => toast.error(error.response?.data?.error?.message || `Could not load ${activeProvider.name} meetings.`));
   }, [activeProvider?.key, activeProvider?.connected, activeProvider?.name]);
   useEffect(() => {
     if (!dropdownOpen) return undefined;
@@ -113,11 +123,11 @@ export default function TenantMeetingsPage() {
     return () => document.removeEventListener('mousedown', closeOutside);
   }, [dropdownOpen]);
 
-  const openCreate = () => { setEditingId(null); setForm(emptyForm()); setReminderMailProvider(mailProviders[0]?.key || ''); setLeadSearch(''); setShowForm(true); };
+  const openCreate = () => { setEditingId(null); setForm({ ...emptyForm(), assignedTo: currentUserId }); setReminderMailProvider(mailProviders[0]?.key || ''); setLeadSearch(''); setShowForm(true); };
   const openEdit = (meeting) => {
     setEditingId(meeting.id);
     setForm({
-      leadId: meeting.lead_id || '', leadEmail: meeting.lead_email || '', assignedTo: meeting.assigned_to || '',
+      leadId: meeting.lead_id || '', leadEmail: meeting.lead_email || '', assignedTo: currentUserId,
       topic: meeting.topic || '', startTime: dateTimeValue(meeting.start_time), duration: String(meeting.duration || 30), agenda: meeting.agenda || '',
     });
     setLeadSearch('');
@@ -203,7 +213,7 @@ export default function TenantMeetingsPage() {
             </div>
           </label>
           <label className="meeting-field">Lead email<input readOnly value={form.leadEmail} placeholder="Auto-filled from lead" /></label>
-          <label className="meeting-field">Assign to<select required value={form.assignedTo} onChange={(event) => setForm((current) => ({ ...current, assignedTo: event.target.value }))}><option value="">Select team member</option>{users.filter((person) => person.is_active !== false).map((person) => <option key={person.id || person.user_id} value={person.id || person.user_id}>{person.name || person.user_name}</option>)}</select></label>
+          <label className="meeting-field">Assign to<select required value={form.assignedTo || currentUserId} onChange={(event) => setForm((current) => ({ ...current, assignedTo: event.target.value }))}>{assigneeOptions.map((person) => <option key={person.id || person.user_id} value={person.id || person.user_id}>{person.name || person.user_name}</option>)}</select></label>
           {!editingId && (mailProviders.length > 0
             ? <label className="meeting-field meeting-field-full">Send reminder from<select value={reminderMailProvider} onChange={(event) => setReminderMailProvider(event.target.value)}>{mailProviders.map((provider) => <option key={provider.key} value={provider.key}>{provider.name}{provider.accountEmail ? ` · ${provider.accountEmail}` : ''}</option>)}</select></label>
             : <p className="meeting-field-full meeting-optional">Connect Gmail, Zoho Mail, or Outlook Mail in Integrations to send the lead a meeting reminder automatically.</p>)}

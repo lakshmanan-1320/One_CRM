@@ -4,7 +4,10 @@ const { auth, requirePanel } = require('../../common/middlewares/auth');
 const {
   requirePermission,
   requireLeadsPermission,
-  requireTenantNavigationPermission
+  requireTenantNavigationPermission,
+  requireAssignmentInScope,
+  requireTaskAssignee,
+  requireTaskRespondPermission
 } = require('../../common/middlewares/permissions');
 const { requireFeature } = require('../../common/middlewares/feature.middleware');
 const providerRegistry = require('./integrations/providerRegistry');
@@ -44,6 +47,7 @@ const {
   updateTaskSchema,
   callSchema,
   callStatusSchema,
+  taskResponseSchema,
   taskCategorySchema,
   createActivitySchema,
   followUpSchema,
@@ -449,6 +453,7 @@ router.post(
   requireFeature('lead_management'),
   requireLeadsPermission('leads.assign'),
   validate(assignLeadSchema),
+  requireAssignmentInScope('leads.assign', 'ownerUserId'),
   crmController.assignLead
 );
 
@@ -501,20 +506,33 @@ router.get(
 // Tasks are part of the standard client workspace; keep their CRUD available
 // independently from the optional Activities add-on (calls, meetings, etc.).
 router.get(
+  '/tasks/assignees',
+  requirePermission('tasks.view'),
+  crmController.listTaskAssignees
+);
+
+router.get(
   '/tasks',
   requirePermission('tasks.view'),
   crmController.listEntities('tasks', 'assigned_to')
 );
 
-router.get('/master-data/task-categories', requirePermission('tasks.view'), crmController.listTaskCategories);
-router.post('/master-data/task-categories', requirePermission('tasks.create'), validate(taskCategorySchema), crmController.createTaskCategory);
-router.patch('/master-data/task-categories/:id', requirePermission('tasks.edit'), validate(taskCategorySchema), crmController.updateTaskCategory);
-router.delete('/master-data/task-categories/:id', requirePermission('tasks.delete'), crmController.deleteTaskCategory);
+// Categories are read-only lookup data for the task form. Any role granted
+// view, create, or edit access to this page can load them; writes remain gated
+// by the matching task create/edit/delete permissions below.
+router.get(
+  '/master-data/task-categories',
+  requireTenantNavigationPermission('settings', 'master-data', 'view'),
+  crmController.listTaskCategories
+);
+router.post('/master-data/task-categories', requireTenantNavigationPermission('settings', 'master-data', 'create'), requirePermission('tasks.create'), validate(taskCategorySchema), crmController.createTaskCategory);
+router.patch('/master-data/task-categories/:id', requireTenantNavigationPermission('settings', 'master-data', 'edit'), requirePermission('tasks.edit'), validate(taskCategorySchema), crmController.updateTaskCategory);
+router.delete('/master-data/task-categories/:id', requireTenantNavigationPermission('settings', 'master-data', 'delete'), requirePermission('tasks.delete'), crmController.deleteTaskCategory);
 
 router.get(
   '/calls',
   requirePermission('calls.view'),
-  crmController.listEntities('calls', 'call_record.created_by_user_id')
+  crmController.listEntities('calls', 'call_record.user_id')
 );
 
 router.get('/calls/options', requirePermission('calls.view'), crmController.listCallOptions);
@@ -524,8 +542,8 @@ router.patch('/calls/:id', requirePermission('calls.edit'), validate(callSchema)
 router.delete('/calls/:id', requirePermission('calls.delete'), crmController.deleteCall);
 
 router.get('/follow-ups', requirePermission('activities.view'), crmController.listFollowUps);
-router.post('/follow-ups', requirePermission('activities.create'), validate(followUpSchema), crmController.createFollowUp);
-router.patch('/follow-ups/:id', requirePermission('activities.edit'), validate(followUpSchema), crmController.updateFollowUp);
+router.post('/follow-ups', requirePermission('activities.create'), validate(followUpSchema), requireAssignmentInScope('activities.assign'), crmController.createFollowUp);
+router.patch('/follow-ups/:id', requirePermission('activities.edit'), validate(followUpSchema), requireAssignmentInScope('activities.assign', 'assignedTo', { table: 'follow_ups', idParam: 'id', primaryKey: 'follow_up_id', column: 'owner_user_id' }), crmController.updateFollowUp);
 router.patch('/follow-ups/:id/status', requirePermission('activities.edit'), validate(followUpStatusSchema), crmController.setFollowUpActive);
 router.delete('/follow-ups/:id', requirePermission('activities.delete'), crmController.deleteFollowUp);
 
@@ -588,6 +606,7 @@ router.post(
   '/tasks',
   requirePermission('tasks.create'),
   validate(createTaskSchema),
+  requireTaskAssignee(),
   crmController.createTask
 );
 
@@ -598,10 +617,13 @@ router.patch(
   crmController.setTaskActive
 );
 
+router.post('/tasks/:id/respond', requireTaskRespondPermission, validate(taskResponseSchema), crmController.respondToTask);
+
 router.patch(
   '/tasks/:id',
   requirePermission('tasks.edit'),
   validate(updateTaskSchema),
+  requireTaskAssignee(),
   crmController.updateTask
 );
 

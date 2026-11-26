@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarDays, CircleCheck, Clock3, Filter, ListTodo, Pencil, Plus, RotateCcw, Search, ToggleLeft, ToggleRight, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
+import { useAuth } from '../hooks/useAuth';
+import { currentUserOnly, getCurrentUserId } from '../utils/currentUser';
 import './FollowUpsPage.css';
 
 const emptyForm = { leadId: '', assignedTo: '', scheduledAt: '', channel: 'call', priority: 'medium', status: 'pending' };
@@ -22,6 +24,7 @@ const initialFilters = { search: '', status: '', priority: '', assignedTo: '', d
 const FOLLOW_UPS_PER_PAGE = 10;
 
 export default function FollowUpsPage() {
+  const { user } = useAuth();
   const [rows, setRows] = useState([]);
   const [leads, setLeads] = useState([]);
   const [leadTypes, setLeadTypes] = useState([]);
@@ -37,6 +40,8 @@ export default function FollowUpsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const currentUserId = getCurrentUserId(user);
+  const assignableUsers = currentUserOnly(users, user);
 
   const refresh = useCallback(async () => {
     const response = await axiosClient.get('/crm/follow-ups');
@@ -94,7 +99,7 @@ export default function FollowUpsPage() {
 
   const openCreate = () => {
     setEditingId(null);
-    setForm(emptyForm);
+    setForm({ ...emptyForm, assignedTo: currentUserId });
     setLeadSearch('');
     setLeadDropdownOpen(false);
     setModalOpen(true);
@@ -178,7 +183,7 @@ export default function FollowUpsPage() {
         </label>
         <label>Linked To<input value={selectedLeadType?.name || (selectedLead ? 'No lead type assigned' : '')} placeholder="Select a lead to load its type" readOnly /></label>
         <label>Next Contact<input name="scheduledAt" type="datetime-local" value={form.scheduledAt} onChange={updateField} required /></label>
-        <label>Assigned To<select name="assignedTo" value={form.assignedTo} onChange={updateField} required><option value="">Select a user</option>{users.filter((person) => !isAdmin(person) || person.id === form.assignedTo).map((person) => <option key={person.id} value={person.id}>{person.name}{isAdmin(person) ? ' (current assignee)' : ''}</option>)}</select></label>
+        {editingId && form.assignedTo !== currentUserId ? <label>Assigned To<input value={rows.find((row) => (row.id || row.follow_up_id) === editingId)?.assigned_to_name || 'Current assignee'} readOnly /></label> : <label>Assigned To<select name="assignedTo" value={form.assignedTo} onChange={updateField} required>{assignableUsers.map((person) => <option key={person.id || person.user_id} value={person.id || person.user_id}>{person.name || person.user_name}</option>)}</select></label>}
         <div className="follow-up-form-row"><label>Channel<select name="channel" value={form.channel} onChange={updateField}><option value="meeting">Meeting</option><option value="mail">Mail</option><option value="call">Call</option></select></label><label>Priority<select name="priority" value={form.priority} onChange={updateField}><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label></div>
         <label>Status<select name="status" value={form.status} onChange={updateField}><option value="pending">Pending</option><option value="scheduled">Schedule</option><option value="rescheduled">Reschedule</option><option value="in_progress">In Progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></label>
         <footer><button className="follow-up-cancel" type="button" onClick={() => setModalOpen(false)}>Cancel</button><button className="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save Changes' : 'Save Follow-up'}</button></footer>

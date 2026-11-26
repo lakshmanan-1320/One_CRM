@@ -42,8 +42,7 @@ async function listNoteAuthors(auth) {
   return auth.tenantPool.query(
     `SELECT u.user_id AS id, u.user_name AS name
      FROM users u JOIN roles r ON r.role_id = u.role_id
-     WHERE LOWER(r.role_code) NOT IN ('admin', 'client_admin') AND NOT r.is_client_admin
-       AND LOWER(u.user_name) <> 'admin'
+     WHERE NOT r.is_client_admin
      ORDER BY u.user_name`
   );
 }
@@ -54,17 +53,17 @@ async function createNote(auth, data) {
     `INSERT INTO notes (created_by, owner_user_id, entity_type, entity_id, body)
      VALUES ($1, $2, $3, $4, $5)
      RETURNING note_id AS id, created_by AS author_id, entity_type, entity_id, body, created_at, is_active`,
-    [data.authorId, auth.userId, data.entityType, data.entityId, data.body]
+    [auth.userId, auth.userId, data.entityType, data.entityId, data.body]
   );
 }
 
 async function updateNote(auth, noteId, data, visibility) {
   await ensureNotesSchema(auth);
   return auth.tenantPool.query(
-    `UPDATE notes AS note SET created_by=$2, entity_type=$3, entity_id=$4, body=$5
+    `UPDATE notes AS note SET entity_type=$2, entity_id=$3, body=$4
      WHERE note.note_id=$1 AND (${visibility.clause})
      RETURNING note_id AS id, created_by AS author_id, entity_type, entity_id, body, created_at, is_active`,
-    [noteId, data.authorId, data.entityType, data.entityId, data.body, ...visibility.params]
+    [noteId, data.entityType, data.entityId, data.body, ...visibility.params]
   );
 }
 
@@ -88,7 +87,7 @@ async function noteEntityExists(auth, entityType, entityId, visibility) {
 async function noteAuthorExists(auth, authorId) {
   return auth.tenantPool.query(
     `SELECT 1 FROM users u JOIN roles r ON r.role_id=u.role_id
-     WHERE u.user_id=$1 AND LOWER(r.role_code) NOT IN ('admin', 'client_admin') AND NOT r.is_client_admin AND LOWER(u.user_name) <> 'admin'`,
+     WHERE u.user_id=$1 AND NOT r.is_client_admin`,
     [authorId]
   );
 }

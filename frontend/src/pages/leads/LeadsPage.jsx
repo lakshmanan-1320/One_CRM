@@ -21,7 +21,7 @@ function TabLoadingFallback() {
   );
 }
 import {
-  Users, UserCheck, Shuffle, ArrowRightLeft, UserPlus, Filter,
+  Users, UserCheck, ArrowRightLeft, UserPlus, Filter,
   Search, RefreshCw, Upload, AlertCircle, CheckCircle2, XCircle,
   Building2, Briefcase, Mail, Phone, Calendar, Clock, ChevronDown,
   Edit2, Trash2, Check, X, ShieldAlert, Sparkles, Layers, Sliders, ChevronLeft, ChevronRight,
@@ -30,6 +30,7 @@ import {
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../hooks/useAuth';
+import { currentUserOnly, getCurrentUserId } from '../../utils/currentUser';
 import { usePermissions } from '../../hooks/usePermissions';
 import leadService from '../../services/leadService';
 import SendSmsDialog from '../../features/sms/components/SendSmsDialog';
@@ -81,6 +82,7 @@ export function getCurrencySymbol(currencyCode) {
 
 export default function LeadsPage() {
   const { user, panel } = useAuth();
+  const currentUserId = getCurrentUserId(user);
   const { hasPermission, isClientAdmin } = usePermissions();
 
   // Tenant database permissions. Client admins retain the admin bypass used by staging.
@@ -177,6 +179,7 @@ const tabMap = {
   const [sources, setSources] = useState([]);
   const [leadTypes, setLeadTypes] = useState([]);
   const [assignees, setAssignees] = useState([]);
+  const selfAssignees = currentUserOnly(assignees, user);
   const [rules, setRules] = useState([]);
   const [formSchema, setFormSchema] = useState([]);
   const [canCustomizeForm, setCanCustomizeForm] = useState(false);
@@ -201,8 +204,6 @@ const tabMap = {
   // Assignment Modal
   const [assignModalOpen, setAssignModalOpen] = useState(false);
   const [leadToAssign, setLeadToAssign] = useState(null);
-  const [assignMode, setAssignMode] = useState('manual'); // 'manual' or 'round_robin'
-  const [targetUserId, setTargetUserId] = useState('');
   const [assignReason, setAssignReason] = useState('');
 
 
@@ -447,8 +448,6 @@ const [createAccount, setCreateAccount] = useState(false);
   // Open Assign Modal
   const openAssignModal = (lead) => {
     setLeadToAssign(lead);
-    setAssignMode('manual');
-    setTargetUserId(lead.owner_user_id || (assignees[0]?.user_id || ''));
     setAssignReason('');
     setAssignModalOpen(true);
   };
@@ -459,17 +458,13 @@ const [createAccount, setCreateAccount] = useState(false);
     setSubmitting(true);
     try {
       const payload = {
-        assignmentMethod: assignMode,
-        ownerUserId: assignMode === 'manual' ? targetUserId : null,
+        assignmentMethod: 'manual',
+        ownerUserId: currentUserId,
         reason: assignReason.trim() || undefined
       };
 
       await leadService.assignLead(leadToAssign.lead_id || leadToAssign.id, payload);
-      toast.success(
-        assignMode === 'round_robin'
-          ? 'Lead assigned automatically via Round Robin!'
-          : 'Lead assigned successfully.'
-      );
+      toast.success('Lead assigned to you successfully.');
       setAssignModalOpen(false);
       loadLeads();
       loadMetadata();
@@ -1619,50 +1614,14 @@ const handleConvertLead = async () => {
             </div>
 
             <div className="text-sm text-gray-600">
-              Assign <span className="font-semibold text-gray-900">{leadToAssign?.name}</span> to a team member:
+              Assign <span className="font-semibold text-gray-900">{leadToAssign?.name}</span> to the currently signed-in user:
             </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setAssignMode('manual')}
-                className={`p-3 border rounded-xl text-xs font-semibold flex flex-col items-center gap-1.5 transition ${assignMode === 'manual' ? 'bg-blue-50 border-blue-600 text-blue-700' : 'bg-white border-gray-200 text-gray-600'}`}
-              >
-                <UserCheck size={18} />
-                Manual Assign
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setAssignMode('round_robin')}
-                className={`p-3 border rounded-xl text-xs font-semibold flex flex-col items-center gap-1.5 transition ${assignMode === 'round_robin' ? 'bg-indigo-50 border-indigo-600 text-indigo-700' : 'bg-white border-gray-200 text-gray-600'}`}
-              >
-                <Shuffle size={18} />
-                Round Robin
-              </button>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">Assignee</label>
+              <select value={currentUserId} disabled className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-gray-50 text-gray-700">
+                {selfAssignees.map((assignee) => <option key={assignee.user_id || assignee.id} value={assignee.user_id || assignee.id}>{assignee.user_name || assignee.name || assignee.email}</option>)}
+              </select>
             </div>
-
-            {assignMode === 'manual' ? (
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Select Assignee</label>
-                <select
-                  value={targetUserId}
-                  onChange={(e) => setTargetUserId(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                >
-                  <option value="">Unassigned</option>
-                  {assignees.map((u) => (
-                    <option key={u.user_id} value={u.user_id}>
-                      {u.user_name} ({u.role_name})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <div className="p-3 bg-indigo-50 rounded-xl text-xs text-indigo-800 border border-indigo-200">
-                Will automatically assign to the next active agent in deterministic order using transactional concurrency locking.
-              </div>
-            )}
 
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">Reason / Note (optional)</label>

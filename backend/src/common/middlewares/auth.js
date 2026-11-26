@@ -169,7 +169,11 @@ async function auth(req, res, next) {
       const { rows, rowCount } = await req.tenantPool.query(
         `SELECT u.user_id, u.role_id, u.user_name, u.email, u.user_status,
                 u.token_version, u.two_factor_enabled, u.last_login_at,
-                r.role_name, r.role_code, r.hierarchy_level, r.is_client_admin
+                r.role_name, r.role_code, r.hierarchy_level, r.is_client_admin,
+                (SELECT MAX(worker_role.hierarchy_level)
+                   FROM roles worker_role
+                  WHERE worker_role.hierarchy_level > 1
+                    AND NOT worker_role.is_client_admin) AS deepest_role_level
          FROM users u
          JOIN roles r ON r.role_id = u.role_id
          WHERE u.user_id = $1`,
@@ -194,7 +198,7 @@ async function auth(req, res, next) {
       const u = rows[0];
       const panel = u.is_client_admin
         ? 'client_admin'
-        : u.role_code === 'employee'
+        : Number(u.hierarchy_level) >= Number(u.deepest_role_level || u.hierarchy_level)
           ? 'employee'
           : 'manager';
 
@@ -207,6 +211,7 @@ async function auth(req, res, next) {
         tenantMeta: req.tenantMeta,
         roleId: u.role_id,
         roleCode: u.role_code,
+        roleName: u.role_name,
         hierarchyLevel: u.hierarchy_level,
         user: u,
       };

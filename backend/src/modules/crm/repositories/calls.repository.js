@@ -6,7 +6,7 @@ async function createCall(auth, data, { client } = {}) {
        duration_seconds, outcome, notes, started_at
      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'outbound', $8, $9, $10, $11)
      RETURNING *, call_id AS id`,
-    [data.loggedByUserId || auth.userId, auth.userId, data.contactId || null, data.leadId || null,
+    [auth.userId, auth.userId, data.contactId || null, data.leadId || null,
       data.phoneNumber || null, data.entityType || null, data.entityId || null, data.durationSeconds, data.outcome,
       data.notes || null, data.startedAt]
   );
@@ -24,8 +24,7 @@ async function updateCall(auth, id, data, visibleClause, visibleParams = [], { c
        started_at = $12,
        outcome = $13,
        duration_seconds = $14,
-       notes = COALESCE($15, notes),
-       user_id = $16
+       notes = COALESCE($15, notes)
      WHERE call_id = $1 AND (${visibleClause})
      RETURNING *, call_id AS id`,
     [id, data.contactId || null, data.contactId !== undefined,
@@ -34,7 +33,7 @@ async function updateCall(auth, id, data, visibleClause, visibleParams = [], { c
       data.entityType || null, data.entityType !== undefined,
       data.entityId || null, data.entityId !== undefined,
       data.startedAt, data.outcome, data.durationSeconds, data.notes || null,
-      data.loggedByUserId || auth.userId, ...visibleParams]
+      ...visibleParams]
   );
 }
 

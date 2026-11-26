@@ -42,12 +42,22 @@
 .tasks-pagination button:hover:not(:disabled):not(.active) { border-color: #9db6d3; color: #245fa6; }
 .tasks-pagination button:disabled { opacity: .5; cursor: not-allowed; }
 .tasks-description { max-width: 250px; white-space: normal; color: #697584; }
+.tasks-review-cell { min-width: 180px; max-width: 260px; white-space: normal; color: #586575; font-size: 12px; }
+.tasks-review-cell > span { display: block; margin-top: 4px; }
+.tasks-response-body { display: grid; gap: 18px; padding: 22px 25px 24px; }
+.tasks-response-body label { display: grid; gap: 7px; color: #394554; font-size: 13px; font-weight: 650; }
+.tasks-response-body textarea { width: 100%; padding: 10px 12px; border: 1px solid #dfe4ea; border-radius: 8px; outline: none; color: #273342; font: inherit; font-weight: 400; resize: vertical; }
+.tasks-response-body footer { display: flex; justify-content: flex-end; gap: 10px; }
+.tasks-response-body footer button { min-height: 40px; padding: 0 16px; border-radius: 8px; cursor: pointer; }
 .tasks-priority { display: inline-flex; padding: 4px 9px; border-radius: 999px; background: #f1f3f5; color: #596575; font-size: 12px; font-weight: 650; }
 .tasks-priority.medium { background: #fff5df; color: #9b6a00; }
 .tasks-priority.high { background: #fff0ed; color: #c04d37; }
 .tasks-actions { display: flex; align-items: center; gap: 7px; }
 .tasks-actions button, .tasks-close { display: grid; width: 32px; height: 32px; place-items: center; border: 1px solid #e5e9ee; border-radius: 8px; background: white; color: #5f6b7a; cursor: pointer; }
 .tasks-actions button:hover { border-color: #b9c8dc; color: #245fa6; }
+.tasks-actions button.tasks-response-button { display: inline-flex; width: auto; min-width: 62px; height: 32px; align-items: center; justify-content: center; padding: 0 9px; color: #245fa6; font-size: 11px; font-weight: 650; white-space: nowrap; }
+.tasks-actions button.tasks-response-button:hover { border-color: #9db6d3; background: #f4f8fd; }
+.tasks-assignee-action-note { color: #87919e; font-size: 11px; white-space: nowrap; }
 .tasks-actions button.tasks-status-active { color: #218653; }
 .tasks-actions button.tasks-status-inactive { color: #87919e; }
 .tasks-actions button.tasks-status-active:hover { border-color: #9bd2b3; color: #167343; }

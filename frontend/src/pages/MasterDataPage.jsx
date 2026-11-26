@@ -2,12 +2,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Database, MessageCircle, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
+import { useAuth } from '../hooks/useAuth';
 import './MasterDataPage.css';
 
 const ENDPOINT = '/crm/master-data/task-categories';
 const emptyForm = { name: '', description: '', isActive: true };
 const unwrap = (response) => response.data?.data ?? response.data;
-const MASTER_DATA_TABS = [{ id: 'task-categories', label: 'Task Category' }, { id: 'whatsapp-templates', label: 'WhatsApp Template' }];
+const MASTER_DATA_TABS = [
+  { id: 'task-categories', label: 'Task Category', requiredFeature: 'workspace_settings_master_data' },
+  { id: 'whatsapp-templates', label: 'WhatsApp Template' },
+];
 const PAGE_SIZE = 10;
 
 function MasterDataPagination({ page, pageCount, onPageChange }) {
@@ -23,6 +27,13 @@ function MasterDataPagination({ page, pageCount, onPageChange }) {
 }
 
 export default function MasterDataPage() {
+  const { enabledFeatures = [] } = useAuth();
+  const hasTaskCategoriesFeature = enabledFeatures.some((feature) =>
+    (feature.feature_code || feature.code) === 'workspace_settings_master_data' && feature.enabled !== false
+  );
+  const visibleTabs = useMemo(() => MASTER_DATA_TABS.filter((tab) =>
+    !tab.requiredFeature || (tab.requiredFeature === 'workspace_settings_master_data' && hasTaskCategoriesFeature)
+  ), [hasTaskCategoriesFeature]);
   const [activeTab, setActiveTab] = useState(MASTER_DATA_TABS[0].id);
   const tabScrollerRef = useRef(null);
   const [tabScroll, setTabScroll] = useState({ canScrollLeft: false, canScrollRight: false });
@@ -53,7 +64,16 @@ export default function MasterDataPage() {
     }
   }, []);
 
-  useEffect(() => { loadCategories(); }, [loadCategories]);
+  useEffect(() => {
+    if (hasTaskCategoriesFeature) loadCategories();
+    else setLoading(false);
+  }, [hasTaskCategoriesFeature, loadCategories]);
+
+  useEffect(() => {
+    if (!visibleTabs.some((tab) => tab.id === activeTab)) {
+      setActiveTab(visibleTabs[0]?.id || '');
+    }
+  }, [activeTab, visibleTabs]);
 
   const loadWaTemplates = useCallback(async () => {
     setWaLoading(true);
@@ -182,7 +202,7 @@ export default function MasterDataPage() {
       <div className="master-data-tabbar">
         <button type="button" className="master-data-tab-scroll" aria-label="Scroll tabs left" disabled={!tabScroll.canScrollLeft} onClick={() => scrollTabs(-1)}><ChevronLeft size={17} /></button>
         <nav ref={tabScrollerRef} className="master-data-tabs" aria-label="Master data sections" onScroll={updateTabScroll}>
-          {MASTER_DATA_TABS.map((tab) => (
+          {visibleTabs.map((tab) => (
             <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id}
               className={activeTab === tab.id ? 'active' : ''} onClick={() => setActiveTab(tab.id)}>
               {tab.id === 'task-categories' ? <Database size={16} /> : <MessageCircle size={16} />}<span>{tab.label}</span>
@@ -192,7 +212,7 @@ export default function MasterDataPage() {
         <button type="button" className="master-data-tab-scroll" aria-label="Scroll tabs right" disabled={!tabScroll.canScrollRight} onClick={() => scrollTabs(1)}><ChevronRight size={17} /></button>
       </div>
 
-      {activeTab === 'task-categories' && <section className="master-data-section" role="tabpanel" aria-label="Task Category">
+      {activeTab === 'task-categories' && hasTaskCategoriesFeature && <section className="master-data-section" role="tabpanel" aria-label="Task Category">
         <header className="master-data-section-head">
           <div><h2><Database size={19} /> Task Category</h2><p>Create and manage categories used to organize tasks.</p></div>
           <button type="button" className="primary master-data-add" onClick={openCreate}><Plus size={16} /> Add Category</button>

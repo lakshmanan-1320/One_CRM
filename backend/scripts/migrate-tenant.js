@@ -47,6 +47,9 @@ async function main() {
 
   const modules = args.modules ? args.modules.split(',').map((s) => s.trim()) : [];
   const result = await applyTenantMigrations(connectionString, args.db || '', modules);
+  if (!result.success) {
+    console.error('[migrate-tenant] Migration failed:', result.error?.message || 'Unknown migration error');
+  }
   process.exit(result.success ? 0 : 1);
 }
 

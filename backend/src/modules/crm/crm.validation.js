@@ -132,7 +132,6 @@ const createTaskSchema = z.object({
   taskCategoryId: z.string().uuid().nullable().optional(),
   description: z.string().nullable().optional(),
   assignedTo: z.string().uuid(),
-  createdBy: z.string().uuid(),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   priority: z.enum(['low', 'medium', 'high']).optional(),
   status: z.enum(['open', 'in_progress', 'completed']).optional(),
@@ -143,13 +142,11 @@ const createTaskSchema = z.object({
 
 const updateTaskSchema = createTaskSchema.extend({
   assignedTo: z.string().uuid(),
-  createdBy: z.string().uuid(),
   priority: z.enum(['low', 'medium', 'high']),
   status: z.enum(['open', 'in_progress', 'completed']),
 });
 
 const callSchema = z.object({
-  loggedByUserId: z.string().uuid().optional(),
   contactId: z.string().uuid().nullable().optional(),
   leadId: z.string().uuid().nullable().optional(),
   phoneNumber: z.string().max(40).nullable().optional(),
@@ -163,6 +160,15 @@ const callSchema = z.object({
 
 const callStatusSchema = z.object({
   isActive: z.coerce.boolean(),
+});
+
+const taskResponseSchema = z.object({
+  action: z.enum(['accept', 'decline', 'complete', 'overdue_update']),
+  reason: z.string().trim().min(1).max(2000).optional(),
+}).superRefine((data, ctx) => {
+  if ((data.action === 'decline' || data.action === 'overdue_update') && !data.reason) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['reason'], message: 'Please provide a reason.' });
+  }
 });
 
 const taskCategorySchema = z.object({
@@ -206,7 +212,6 @@ const noteSchema = z.object({
   body: z.string().trim().min(1).max(10000),
   entityType: z.enum(['lead', 'contact']),
   entityId: z.string().uuid(),
-  authorId: z.string().uuid(),
 });
 
 function validate(schema) {
@@ -237,6 +242,7 @@ module.exports = {
   updateTaskSchema,
   callSchema,
   callStatusSchema,
+  taskResponseSchema,
   taskCategorySchema,
   createActivitySchema,
   followUpSchema,

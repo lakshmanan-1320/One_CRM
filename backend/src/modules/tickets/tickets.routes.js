@@ -19,7 +19,7 @@ const {
   validate,
 } = require('./tickets.validation');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
-const { requirePlatformNavigationPermission } = require('../../common/middlewares/permissions');
+const { requirePlatformNavigationPermission, requireTenantNavigationPermission } = require('../../common/middlewares/permissions');
 const { tenantResolverMiddleware } = require('../../common/middlewares/tenantResolver.middleware');
 const { tenantPoolMiddleware } = require('../../common/middlewares/tenantPool.middleware');
 
@@ -29,19 +29,18 @@ const tenantTicketsRouter = express.Router();
 tenantTicketsRouter.use(
   tenantResolverMiddleware,
   tenantPoolMiddleware,
-  auth,
-  requirePanel('client_admin')
+  auth
 );
 
-tenantTicketsRouter.get('/categories', ticketsController.listClientCategories);
-tenantTicketsRouter.post('/', validate(createTicketSchema), ticketsController.createClientTicket);
-tenantTicketsRouter.get('/attachments/:attachmentId/download', ticketsController.downloadAttachment);
-tenantTicketsRouter.get('/', ticketsController.listClientTickets);
-tenantTicketsRouter.get('/:id', ticketsController.getClientTicket);
-tenantTicketsRouter.post('/:id/close', ticketsController.closeClientTicket);
-tenantTicketsRouter.post('/:id/reopen', validate(clientReopenTicketSchema), ticketsController.reopenClientTicket);
-tenantTicketsRouter.post('/:id/reply', validate(addClientTicketReplySchema), ticketsController.addClientTicketReply);
-tenantTicketsRouter.patch('/:id/read', ticketsController.markClientTicketRead);
+tenantTicketsRouter.get('/categories', requireTenantNavigationPermission('support', 'create-ticket', ['view', 'create']), ticketsController.listClientCategories);
+tenantTicketsRouter.post('/', requireTenantNavigationPermission('support', 'create-ticket', 'create'), validate(createTicketSchema), ticketsController.createClientTicket);
+tenantTicketsRouter.get('/attachments/:attachmentId/download', requireTenantNavigationPermission('support', 'all-tickets', 'view'), ticketsController.downloadAttachment);
+tenantTicketsRouter.get('/', requireTenantNavigationPermission('support', 'all-tickets', 'view'), ticketsController.listClientTickets);
+tenantTicketsRouter.get('/:id', requireTenantNavigationPermission('support', 'all-tickets', 'view'), ticketsController.getClientTicket);
+tenantTicketsRouter.post('/:id/close', requireTenantNavigationPermission('support', 'all-tickets', 'edit'), ticketsController.closeClientTicket);
+tenantTicketsRouter.post('/:id/reopen', requireTenantNavigationPermission('support', 'all-tickets', 'edit'), validate(clientReopenTicketSchema), ticketsController.reopenClientTicket);
+tenantTicketsRouter.post('/:id/reply', requireTenantNavigationPermission('support', 'all-tickets', 'edit'), validate(addClientTicketReplySchema), ticketsController.addClientTicketReply);
+tenantTicketsRouter.patch('/:id/read', requireTenantNavigationPermission('support', 'all-tickets', 'view'), ticketsController.markClientTicketRead);
 
 // ── 2. Super Admin / Platform Tickets Router ────────────────────────────────
 const platformTicketsRouter = express.Router();

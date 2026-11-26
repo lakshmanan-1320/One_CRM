@@ -18,6 +18,7 @@ export function AppLayout() {
     <div className={`app ${collapsed ? 'collapsed' : ''}`}>
       <Sidebar
         navigation={navigation || []}
+        panel={panel}
         collapsed={collapsed}
         onToggleCollapse={() => setCollapsed((prev) => !prev)}
         activePath={`${location.pathname}${location.search}`}

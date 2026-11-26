@@ -8,7 +8,7 @@
 
 const masterDb = require('../../infrastructure/masterDb');
 
-function requireFeature(featureCode) {
+function requireFeature(featureCode, { exact = false } = {}) {
   return async (req, res, next) => {
     // Platform users (Super Admin) bypass tenant feature restrictions
     if (req.auth?.type === 'platform') {
@@ -86,6 +86,18 @@ function requireFeature(featureCode) {
 
       const row = result.rows[0];
 
+      // Child modules used as independent menu entitlements must be enabled
+      // explicitly. The legacy parent fallback below remains for older routes.
+      if (exact && !row.enabled) {
+        return res.status(403).json({
+          success: false,
+          error: {
+            code: 'MODULE_DISABLED',
+            message: `Feature '${featureCode}' is not enabled for this workspace`,
+          },
+        });
+      }
+
       // Handle LEGACY records: Allow grandfathered access ONLY if tenant already has enabled = true
       if (row.category_code === 'LEGACY') {
         if (row.enabled) {
@@ -110,7 +122,7 @@ function requireFeature(featureCode) {
         });
       }
 
-      const isCore = Boolean(row.is_core) || row.category_code === 'BASE';
+      const isCore = Boolean(row.is_core);
       if (!isCore && !row.enabled) {
         // If child feature requested, check if parent container is enabled
         if (row.parent_code) {

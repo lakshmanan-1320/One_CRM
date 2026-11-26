@@ -184,13 +184,9 @@ const leadsTimelineBase = location.pathname.startsWith('/module/') ? '/module/le
 
   if (resolvedType === 'follow-ups') return <FollowUpsPage />;
 
-  const fallback = resolvedType === 'leads' ? [] : (FALLBACK_DATA[resolvedType] || []);
-  const display =
-    rows.length > 0
-      ? resolvedType === 'leads'
-        ? rows
-        : rows.slice(0, 8).map((r) => Object.values(r).slice(0, 4))
-      : fallback;
+  const display = resolvedType === 'leads'
+    ? rows
+    : rows.slice(0, 8).map((row) => Object.values(row).slice(0, 4));
 
   return (
     <>
@@ -256,7 +252,11 @@ const leadsTimelineBase = location.pathname.startsWith('/module/') ? '/module/le
                     <td><Link className="lead-timeline-link" to={`${leadsTimelineBase}/${r.id || r.lead_id}/timeline`} aria-label={`View ${r.name} activity timeline`} title="View lead activity"><Activity size={17}/></Link></td>
                   </> : <>
                   <td>
-                    <b>{r[0]}</b>
+                    <b>
+                      {resolvedType === 'activities' && String(r[1] || '').trim().toLowerCase() === 'meeting'
+                        ? <Link to="/module/meetings">{r[0]}</Link>
+                        : r[0]}
+                    </b>
                     <span>{r[1]}</span>
                   </td>
                   <td>{r[1]}</td>

@@ -119,9 +119,19 @@ async function markUnknownOlderThan(pool, hours) {
   return rows;
 }
 
-async function list(pool, { leadId, status, search, page = 1, limit = 25 }) {
+async function list(pool, { leadId, status, search, page = 1, limit = 25, recordScope = 'own', scopeUserId }) {
   const params = [];
   const where = [`m.channel = 'sms'`];
+  if (recordScope !== 'all') {
+    if (!scopeUserId) {
+      where.push('FALSE');
+    } else {
+      params.push(scopeUserId);
+      const userParam = `$${params.length}`;
+      const scope = ['own', 'direct_reports', 'team', 'role_tree'].includes(recordScope) ? recordScope : 'own';
+      where.push(`m.user_id IN (SELECT visible.user_id FROM tenant_visible_user_ids(${userParam}, '${scope}') AS visible(user_id))`);
+    }
+  }
   if (leadId) { params.push(leadId); where.push(`m.lead_id = $${params.length}`); }
   if (status) { params.push(status); where.push(`m.status = $${params.length}`); }
   if (search) {

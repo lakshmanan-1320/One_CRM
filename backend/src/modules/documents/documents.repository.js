@@ -15,7 +15,7 @@ function sanitizeHtml(value) {
     });
 }
 
-async function list(auth) {
+async function list(auth, visibility = { clause: 'TRUE', params: [] }) {
   const { rows } = await auth.tenantPool.query(
     `SELECT d.document_id AS id, d.title, d.template_key, d.style,
             d.source_type, d.original_filename, d.mime_type,
@@ -28,18 +28,19 @@ async function list(auth) {
        FROM document_builder_records d
        LEFT JOIN users u ON u.user_id = d.created_by
        LEFT JOIN roles r ON r.role_id = u.role_id
-      ORDER BY d.updated_at DESC`
+      WHERE ${visibility.clause}
+      ORDER BY d.updated_at DESC`, visibility.params
   );
   return rows;
 }
 
-async function get(auth, id) {
+async function get(auth, id, visibility = { clause: 'TRUE', params: [] }) {
   const { rows } = await auth.tenantPool.query(
     `SELECT document_id AS id, title, template_key, header_html, body_html,
             pages_html, footer_html, style, source_type, original_filename, mime_type, category, signature_status,
             expiry_date, reminder_days, signature_data, signed_by_name, signed_at,
             created_at, updated_at
-       FROM document_builder_records WHERE document_id = $1`, [id]
+       FROM document_builder_records d WHERE d.document_id = $1 AND (${visibility.clause})`, [id, ...visibility.params]
   );
   return rows[0] || null;
 }
@@ -56,50 +57,50 @@ async function create(auth, data) {
   return rows[0];
 }
 
-async function update(auth, id, data) {
+async function update(auth, id, data, visibility = { clause: 'TRUE', params: [] }) {
   const { rows } = await auth.tenantPool.query(
-    `UPDATE document_builder_records
+    `UPDATE document_builder_records AS d
         SET title = $2, template_key = $3, header_html = $4, body_html = $5,
             pages_html = $6::jsonb, footer_html = $7, style = $8::jsonb,
             category = $9,
             signature_status = CASE WHEN signature_data IS NOT NULL THEN 'draft' ELSE $10 END,
             expiry_date = $11, reminder_days = $12,
             signature_data = NULL, signed_by_name = NULL, signed_at = NULL
-      WHERE document_id = $1
+      WHERE document_id = $1 AND (${visibility.clause})
       RETURNING document_id AS id, title, template_key, header_html, body_html,
                 pages_html, footer_html, style, created_at, updated_at`,
-    [id, data.title, data.templateKey, sanitizeHtml(data.headerHtml), sanitizeHtml(data.bodyHtml), JSON.stringify(data.pages.map(sanitizeHtml)), sanitizeHtml(data.footerHtml), JSON.stringify(data.style), data.category, data.signatureStatus, data.expiryDate, data.reminderDays]
+    [id, data.title, data.templateKey, sanitizeHtml(data.headerHtml), sanitizeHtml(data.bodyHtml), JSON.stringify(data.pages.map(sanitizeHtml)), sanitizeHtml(data.footerHtml), JSON.stringify(data.style), data.category, data.signatureStatus, data.expiryDate, data.reminderDays, ...visibility.params]
   );
   return rows[0] || null;
 }
 
-async function updateMetadata(auth, id, data) {
+async function updateMetadata(auth, id, data, visibility = { clause: 'TRUE', params: [] }) {
   const { rows } = await auth.tenantPool.query(
-    `UPDATE document_builder_records
+    `UPDATE document_builder_records AS d
         SET category = $2, signature_status = $3, expiry_date = $4, reminder_days = $5,
             signature_data = CASE WHEN $3 = 'signed' THEN signature_data ELSE NULL END,
             signed_by_name = CASE WHEN $3 = 'signed' THEN signed_by_name ELSE NULL END,
             signed_at = CASE WHEN $3 = 'signed' THEN signed_at ELSE NULL END
-      WHERE document_id = $1
+      WHERE document_id = $1 AND (${visibility.clause})
       RETURNING document_id AS id, category, signature_status, expiry_date, reminder_days`,
-    [id, data.category, data.signatureStatus, data.expiryDate || null, data.reminderDays]
+    [id, data.category, data.signatureStatus, data.expiryDate || null, data.reminderDays, ...visibility.params]
   );
   return rows[0] || null;
 }
 
-async function saveSignature(auth, id, { signatureData, signerName }) {
+async function saveSignature(auth, id, { signatureData, signerName }, visibility = { clause: 'TRUE', params: [] }) {
   const { rows } = await auth.tenantPool.query(
-    `UPDATE document_builder_records
+    `UPDATE document_builder_records AS d
         SET signature_data = $2, signed_by_name = $3, signed_at = NOW(), signature_status = 'signed'
-      WHERE document_id = $1 AND (source_type = 'builder' OR COALESCE(body_html, '') <> '')
+      WHERE document_id = $1 AND (${visibility.clause}) AND (source_type = 'builder' OR COALESCE(body_html, '') <> '')
       RETURNING document_id AS id, title, signature_status, signed_by_name, signed_at`,
-    [id, signatureData, signerName]
+    [id, signatureData, signerName, ...visibility.params]
   );
   return rows[0] || null;
 }
 
-async function remove(auth, id) {
-  const result = await auth.tenantPool.query('DELETE FROM document_builder_records WHERE document_id = $1', [id]);
+async function remove(auth, id, visibility = { clause: 'TRUE', params: [] }) {
+  const result = await auth.tenantPool.query(`DELETE FROM document_builder_records d WHERE d.document_id = $1 AND (${visibility.clause})`, [id, ...visibility.params]);
   return result.rowCount > 0;
 }
 
@@ -115,11 +116,11 @@ async function createUpload(auth, { title, filename, mimeType, fileData, categor
   return rows[0];
 }
 
-async function getFile(auth, id) {
+async function getFile(auth, id, visibility = { clause: 'TRUE', params: [] }) {
   const { rows } = await auth.tenantPool.query(
     `SELECT original_filename, mime_type, file_data
-       FROM document_builder_records
-      WHERE document_id = $1 AND source_type = 'uploaded'`, [id]
+       FROM document_builder_records d
+      WHERE document_id = $1 AND (${visibility.clause}) AND source_type = 'uploaded'`, [id, ...visibility.params]
   );
   return rows[0] || null;
 }

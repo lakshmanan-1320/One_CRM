@@ -3,7 +3,7 @@ const { ok, created } = require('../../common/utils/http');
 
 async function listUsers(req, res, next) {
   try {
-    const data = await usersService.listUsers(req.auth);
+    const data = await usersService.listUsers(req.auth, req.permission?.scope || 'all');
     return ok(res, data);
   } catch (err) {
     next(err);
@@ -29,6 +29,25 @@ async function listNavigationGrants(req, res, next) {
 
 async function saveNavigationGrants(req, res, next) {
   try { return ok(res, await usersService.saveNavigationGrants(req.auth, req.body.userId, req.body.grants)); } catch (err) { next(err); }
+}
+
+async function getAccessPolicyCatalog(req, res, next) {
+  try { return ok(res, await usersService.getAccessPolicyCatalog(req.auth)); } catch (err) { next(err); }
+}
+async function saveAccessHierarchyPreference(req, res, next) {
+  try { return ok(res, await usersService.saveAccessHierarchyPreference(req.auth, req.body.mode)); } catch (err) { next(err); }
+}
+async function getRoleAccessPolicy(req, res, next) {
+  try { return ok(res, await usersService.getRoleAccessPolicy(req.auth, req.params.roleId)); } catch (err) { next(err); }
+}
+async function saveRoleAccessPolicy(req, res, next) {
+  try { return ok(res, await usersService.saveRoleAccessPolicy(req.auth, req.params.roleId, req.body)); } catch (err) { next(err); }
+}
+async function getUserAccessPolicy(req, res, next) {
+  try { return ok(res, await usersService.getUserAccessPolicy(req.auth, req.params.userId)); } catch (err) { next(err); }
+}
+async function saveUserAccessPolicy(req, res, next) {
+  try { return ok(res, await usersService.saveUserAccessPolicy(req.auth, req.params.userId, req.body)); } catch (err) { next(err); }
 }
 
 async function getHierarchy(req, res, next) {
@@ -77,6 +96,12 @@ module.exports = {
   getNavigationCatalog,
   listNavigationGrants,
   saveNavigationGrants,
+  getAccessPolicyCatalog,
+  saveAccessHierarchyPreference,
+  getRoleAccessPolicy,
+  saveRoleAccessPolicy,
+  getUserAccessPolicy,
+  saveUserAccessPolicy,
   getHierarchy,
   saveHierarchy,
   createUser,

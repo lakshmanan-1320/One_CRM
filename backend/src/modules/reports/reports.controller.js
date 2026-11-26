@@ -5,6 +5,8 @@ const getReports = async (req, res, next) => {
     const data = await reportsService.getReports(req.auth, {
       startDate: req.query.startDate,
       endDate: req.query.endDate,
+      recordScope: req.auth?.panel === 'client_admin' ? 'all' : (req.permission?.scope || 'own'),
+      scopeUserId: req.auth?.userId,
     });
 
     return res.status(200).json({

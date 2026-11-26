@@ -1,0 +1,29 @@
+.ff-customers-page { padding-bottom: 28px; }
+.ff-customer-filters { flex-wrap: wrap; }
+.ff-customer-filter-input { min-height: 40px; min-width: 130px; padding: 0 12px; border: 1px solid #dfe4ea; border-radius: 8px; color: #273342; background: #fff; font: inherit; }
+.ff-customer-date-filter { display: inline-flex; align-items: center; gap: 7px; color: #596574; font-size: 12px; white-space: nowrap; }
+.ff-customer-date-filter input { min-height: 40px; padding: 0 9px; border: 1px solid #dfe4ea; border-radius: 8px; color: #273342; background: #fff; font: inherit; }
+.ff-customers-table-card { overflow-x: auto; }
+.ff-customers-table-card table { min-width: 1280px; }
+.ff-customers-table-card th, .ff-customers-table-card td { vertical-align: middle; }
+.ff-customers-table-card td.ff-customer-address { max-width: 260px; white-space: normal; }
+.ff-customer-map-link { display: inline-flex; align-items: center; gap: 5px; color: #1769d2; text-decoration: none; white-space: nowrap; }
+.ff-customer-map-link:hover { text-decoration: underline; }
+.ff-customer-no-gps { color: #8793a4; font-size: 11px; }
+.ff-customer-gps-panel { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 13px; border: 1px solid #e1e9f2; border-radius: 10px; background: #f8fafc; }
+.ff-customer-gps-panel > div { display: grid; gap: 4px; }
+.ff-customer-gps-panel b { color: #334155; font-size: 13px; }
+.ff-customer-gps-panel small { color: #7b8797; font-size: 11px; }
+.ff-customers-table-card .pill.muted { background: #f1f3f5; color: #657181; }
+.ff-customers-table-card .tasks-actions button.ff-customer-delete { color: #b42318; }
+.ff-customers-table-card .tasks-actions button.ff-customer-delete:hover { border-color: #f0b8b2; background: #fff6f5; }
+.ff-customer-modal { width: min(720px, 100%); }
+.ff-customer-modal form { display: grid; gap: 15px; padding: 22px 25px 24px; }
+.ff-customer-modal form > label, .ff-customer-modal .tasks-form-row > label { display: grid; gap: 7px; color: #394554; font-size: 13px; font-weight: 650; }
+.ff-customer-modal input, .ff-customer-modal textarea { width: 100%; min-height: 42px; padding: 10px 12px; border: 1px solid #dfe4ea; border-radius: 8px; outline: none; background: #fff; color: #273342; font: inherit; font-weight: 400; }
+.ff-customer-modal textarea { resize: vertical; }
+.ff-customer-modal input:focus, .ff-customer-modal textarea:focus { border-color: #7299c7; box-shadow: 0 0 0 3px rgba(65, 125, 193, .12); }
+.ff-customer-modal footer { display: flex; justify-content: flex-end; gap: 10px; padding-top: 5px; }
+.ff-customer-modal footer button { min-height: 40px; padding: 0 16px; border-radius: 8px; cursor: pointer; }
+.ff-customer-modal footer .primary:disabled { cursor: wait; opacity: .7; }
+@media (max-width: 580px) { .ff-customer-modal > header, .ff-customer-modal form { padding-left: 18px; padding-right: 18px; } .ff-customer-modal .tasks-form-row { grid-template-columns: 1fr; } }

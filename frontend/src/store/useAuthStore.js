@@ -19,6 +19,8 @@ export const useAuthStore = create(
       user: null,
       panel: null,
       navigation: [],
+      permissions: [],
+      enabledFeatures: [],
       isAuthenticated: false,
 
       // --- Volatile UI State ---
@@ -42,6 +44,9 @@ export const useAuthStore = create(
             refreshToken,
             panel: loginData.panel || 'client_admin',
             user: loginData.user || null,
+            navigation: [],
+            permissions: [],
+            enabledFeatures: [],
             isAuthenticated: true,
           });
 
@@ -50,6 +55,8 @@ export const useAuthStore = create(
             const meData = await authService.getMe();
             set({
               navigation: meData.navigation || [],
+              permissions: meData.permissions || [],
+              enabledFeatures: meData.enabledFeatures || [],
               panel: meData.panel || loginData.panel || 'client_admin',
               user: meData.user || loginData.user,
               isLoading: false,
@@ -78,6 +85,8 @@ export const useAuthStore = create(
             user: null,
             panel: null,
             navigation: [],
+            permissions: [],
+            enabledFeatures: [],
           });
 
           return { success: false, error: message };
@@ -101,6 +110,9 @@ export const useAuthStore = create(
             refreshToken,
             panel: loginData.panel || (loginData.user?.role === 'super_admin' ? 'super_admin' : 'platform_user'),
             user: loginData.user || null,
+            navigation: [],
+            permissions: [],
+            enabledFeatures: [],
             isAuthenticated: true,
           });
 
@@ -109,6 +121,8 @@ export const useAuthStore = create(
             const meData = await authService.getMe();
             set({
               navigation: meData.navigation || [],
+              permissions: meData.permissions || [],
+              enabledFeatures: meData.enabledFeatures || [],
               panel: meData.panel || (meData.user?.role === 'super_admin' ? 'super_admin' : 'platform_user'),
               user: meData.user || loginData.user,
               isLoading: false,
@@ -137,6 +151,7 @@ export const useAuthStore = create(
             user: null,
             panel: null,
             navigation: [],
+            enabledFeatures: [],
           });
 
           return { success: false, error: message };
@@ -158,6 +173,8 @@ export const useAuthStore = create(
           const meData = await authService.getMe();
           set({
             navigation: meData.navigation || [],
+            permissions: meData.permissions || [],
+            enabledFeatures: meData.enabledFeatures || [],
             panel: meData.panel || 'super_admin',
             user: meData.user || get().user,
             isAuthenticated: true,
@@ -196,6 +213,8 @@ export const useAuthStore = create(
           user: null,
           panel: null,
           navigation: [],
+          permissions: [],
+          enabledFeatures: [],
           isAuthenticated: false,
           isCheckingAuth: false,
           isLoading: false,
@@ -224,6 +243,8 @@ export const useAuthStore = create(
         user: state.user,
         panel: state.panel,
         navigation: state.navigation,
+        permissions: state.permissions,
+        enabledFeatures: state.enabledFeatures,
         isAuthenticated: state.isAuthenticated,
       }),
     }

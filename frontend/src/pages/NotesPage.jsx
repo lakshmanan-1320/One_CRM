@@ -4,6 +4,7 @@ import { CalendarClock, CalendarDays, CircleCheck, CircleX, FileText, Filter, Li
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../hooks/useAuth';
+import { currentUserOnly, getCurrentUserId } from '../utils/currentUser';
 import './NotesPage.css';
 
 const unwrap = (response) => response.data?.data ?? response.data;
@@ -61,6 +62,7 @@ function ContactLeadSearch({ people, value, onChange }) {
 
 export default function NotesPage() {
   const { user } = useAuth();
+  const currentUserId = getCurrentUserId(user);
   const [notes, setNotes] = useState([]);
   const [contacts, setContacts] = useState([]);
   const [leads, setLeads] = useState([]);
@@ -73,6 +75,7 @@ export default function NotesPage() {
   const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState('');
+  const authorOptions = currentUserOnly(users, user);
   const [page, setPage] = useState(1);
 
   const load = async () => {
@@ -118,17 +121,10 @@ export default function NotesPage() {
   const linkedTypes = [...new Set(notes.map((note) => note.linked_to_name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   useEffect(() => { setPage(1); }, [filters]);
   useEffect(() => { setPage((current) => Math.min(current, pageCount)); }, [pageCount]);
-  useEffect(() => {
-    if (users.length && !users.some((item) => item.id === form.authorId)) {
-      setForm((current) => ({ ...current, authorId: users.find((item) => item.id === (user?.user_id || user?.id))?.id || users[0].id }));
-    }
-  }, [users, user]);
-
-  const openCreate = () => { setEditingId(''); setForm(emptyForm(users.find((item) => item.id === (user?.user_id || user?.id))?.id || users[0]?.id || '')); setModalOpen(true); };
+  const openCreate = () => { setEditingId(''); setForm(emptyForm(currentUserId)); setModalOpen(true); };
   const openEdit = (note) => {
     setEditingId(note.id || note.note_id);
-    const authorId = users.some((item) => item.id === note.author_id) ? note.author_id : users[0]?.id || '';
-    setForm({ participant: `${note.entity_type}:${note.entity_id}`, body: note.body || '', authorId, createdAt: localDateTime(note.created_at) });
+    setForm({ participant: `${note.entity_type}:${note.entity_id}`, body: note.body || '', authorId: note.author_id || '', createdAt: localDateTime(note.created_at) });
     setModalOpen(true);
   };
   const closeModal = () => { if (!saving) { setModalOpen(false); setEditingId(''); } };
@@ -137,7 +133,7 @@ export default function NotesPage() {
     event.preventDefault();
     if (!participant) { toast.error('Choose a contact or lead for this note.'); return; }
     setSaving(true);
-    const payload = { body: form.body.trim(), authorId: form.authorId, entityType: participant.type, entityId: participant.id };
+    const payload = { body: form.body.trim(), entityType: participant.type, entityId: participant.id };
     try {
       if (editingId) await axiosClient.patch(`/crm/notes/${editingId}`, payload);
       else await axiosClient.post('/crm/notes', payload);
@@ -201,7 +197,7 @@ export default function NotesPage() {
           <label>Contact / Lead<ContactLeadSearch people={people} value={form.participant} onChange={(participantValue) => setForm((current) => ({ ...current, participant: participantValue }))} /></label>
           <label>Linked To<div className="notes-readonly-field"><Link2 size={16} /><input readOnly value={participant?.lead_type_name || ''} placeholder="Select a lead or contact to load its linked type" /></div></label>
           <div className="notes-form-row">
-            <label>Author<select value={form.authorId} onChange={(event) => setForm((current) => ({ ...current, authorId: event.target.value }))} required><option value="">Select an author</option>{users.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+            <label>Author<input value={editingId ? (notes.find((note) => (note.id || note.note_id) === editingId)?.author_name || user?.user_name || user?.name || 'Current user') : (authorOptions[0]?.name || authorOptions[0]?.user_name || user?.email || 'Current user')} readOnly /></label>
             <label>Created On<div className="notes-readonly-field"><CalendarClock size={16} /><input type="datetime-local" value={form.createdAt} readOnly /></div></label>
           </div>
           <footer><button type="button" onClick={closeModal} disabled={saving}>Cancel</button><button type="submit" className="primary" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save Changes' : 'Save Note'}</button></footer>

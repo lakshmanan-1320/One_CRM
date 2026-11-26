@@ -49,6 +49,8 @@ if (startDate && endDate && startDate > endDate) {
   const summary = await reportsRepository.getSummary(auth.tenantPool, {
     startDate: startDate || null,
     endDate: endDate || null,
+    recordScope: filters.recordScope || 'own',
+    scopeUserId: filters.scopeUserId || auth.userId,
   });
 
   return {

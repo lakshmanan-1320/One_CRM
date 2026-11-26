@@ -161,7 +161,10 @@ async function sendTest(req, res, next) {
 
 async function listMessages(req, res, next) {
   try {
-    const result = await smsService.listMessages(req.tenantPool, req.query);
+    const result = await smsService.listMessages(req.tenantPool, req.query, {
+      recordScope: req.auth?.panel === 'client_admin' ? 'all' : (req.permission?.scope || 'own'),
+      scopeUserId: req.auth?.userId,
+    });
     return res.json({ success: true, data: result.messages, pagination: result.pagination });
   } catch (err) {
     next(err);

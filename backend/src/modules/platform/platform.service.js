@@ -362,20 +362,27 @@ async function getTenantModuleEntitlements(auth, tenantId) {
 
   const { tenant, modules } = data;
   const tenantIndustry = String(tenant.industry_type || '').toLowerCase().trim();
+  const healthcareEnabled = Boolean(modules.find((module) => module.code === 'healthcare_crm')?.enabled);
+  const eligibleModules = modules.filter((module) => {
+    const requiredIndustry = String(module.configuration?.specialty_industry || '').toLowerCase().trim();
+    return !requiredIndustry
+      || requiredIndustry === tenantIndustry
+      || (requiredIndustry === 'healthcare' && healthcareEnabled);
+  });
 
   // Organize modules into categories and build parent-child hierarchy
   const moduleMap = new Map();
   const rootModules = [];
   const childModules = [];
 
-  for (const m of modules) {
-    const isCore = Boolean(m.is_core) || m.category_code === 'BASE';
+  for (const m of eligibleModules) {
+    const isCore = Boolean(m.is_core);
     const isRequired = isCore;
     const item = {
       ...m,
       isCore,
       required: isRequired,
-      // Core module is always enabled for active tenants
+      // Only platform-required modules are always enabled for active tenants.
       enabled: isRequired ? true : Boolean(m.enabled),
       source: isRequired && !m.source ? 'PACKAGE' : (m.source || 'CUSTOM'),
       children: [],
@@ -454,10 +461,10 @@ async function saveTenantModuleEntitlements(auth, tenantId, modulesToUpdate, con
     }
   }
 
-  // Validation 1: BASE core modules cannot be disabled
+  // Validation 1: Platform-required modules cannot be disabled.
   for (const item of modulesToUpdate) {
     const existing = existingMap.get(item.code);
-    const isCore = existing?.is_core || existing?.category_code === 'BASE' || item.code === 'lead_management';
+    const isCore = Boolean(existing?.is_core);
     if (isCore && item.enabled === false) {
       throw ApiError.badRequest(
         `Required core module '${existing?.name || item.code}' cannot be disabled for a tenant`,
@@ -471,20 +478,20 @@ async function saveTenantModuleEntitlements(auth, tenantId, modulesToUpdate, con
   const updateMap = new Map(modulesToUpdate.map((m) => [m.code, Boolean(m.enabled)]));
   for (const item of modulesToUpdate) {
     if (item.enabled) {
-      const existing = existingMap.get(item.code);
-      if (existing?.parent_id) {
-        const parentModule = existingModules.find((m) => m.id === existing.parent_id);
-        if (parentModule) {
-          const parentWillBeEnabled = updateMap.has(parentModule.code)
-            ? updateMap.get(parentModule.code)
-            : Boolean(parentModule.enabled);
-          if (!parentWillBeEnabled) {
-            throw ApiError.badRequest(
-              `Cannot enable child feature '${existing.name}' when its parent module '${parentModule.name}' is disabled`,
-              'PARENT_MODULE_REQUIRED'
-            );
-          }
+      let parentId = existingMap.get(item.code)?.parent_id;
+      while (parentId) {
+        const parentModule = existingModules.find((module) => module.id === parentId);
+        if (!parentModule) break;
+        const parentWillBeEnabled = updateMap.has(parentModule.code)
+          ? updateMap.get(parentModule.code)
+          : Boolean(parentModule.enabled);
+        if (!parentWillBeEnabled) {
+          throw ApiError.badRequest(
+            `Cannot enable child feature '${existingMap.get(item.code)?.name || item.code}' when its parent module '${parentModule.name}' is disabled`,
+            'PARENT_MODULE_REQUIRED'
+          );
         }
+        parentId = parentModule.parent_id;
       }
     }
   }

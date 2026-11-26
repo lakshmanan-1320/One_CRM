@@ -34,8 +34,7 @@ export default function RolesPage() {
   const selectedRoleDetails = available.find((role) => role.id === selectedRole);
   const selectedRoleIsCustom = selectedRoleDetails
     && !selectedRoleDetails.is_system
-    && !selectedRoleDetails.is_client_admin
-    && selectedRoleDetails.code !== 'client_admin';
+    && !selectedRoleDetails.is_client_admin;
 
   async function loadHierarchy() {
     const [hierarchyResponse, rolesResponse] = await Promise.all([
@@ -46,7 +45,7 @@ export default function RolesPage() {
     const listedRoles = rolesResponse.data?.data || rolesResponse.data || [];
     const catalog = new Map();
     [...(data.availableRoles || []), ...(data.roles || []), ...listedRoles]
-      .filter((role) => role.code !== 'client_admin' && !role.is_client_admin)
+      .filter((role) => !role.is_client_admin)
       .forEach((role) => catalog.set(role.id, role));
     const availableRoles = [...catalog.values()].sort((a, b) => a.name.localeCompare(b.name));
     setRoles(data.roles || []);
@@ -71,7 +70,7 @@ export default function RolesPage() {
   }
 
   function removeFromArrangement(role) {
-    if (role.is_client_admin || role.code === 'client_admin') return;
+    if (role.is_client_admin) return;
     setRoles((current) => {
       const remaining = current.filter((item) => item.id !== role.id);
       const removedLevel = Number(role.hierarchy_level);
@@ -94,9 +93,10 @@ export default function RolesPage() {
       const response = await axiosClient.post('/users/roles', { name });
       const role = response.data?.data || response.data;
       setAvailable((current) => [...current, role].sort((a, b) => a.name.localeCompare(b.name)));
-      setSelectedRole(role.id);
+      setRoles((current) => [...current, role]);
+      setFocusedRoleId(role.id);
       setNewName('');
-      setMessage('Role created. Add it to the hierarchy when you are ready.');
+      setMessage(`${role.name} created and added to the lowest hierarchy level.`);
     } catch (error) {
       setMessage(getErrorMessage(error, 'Could not create the role.'));
     } finally {
@@ -105,7 +105,7 @@ export default function RolesPage() {
   }
 
   async function deleteAvailableRole(role) {
-    if (!role || role.is_system || role.is_client_admin || role.code === 'client_admin') return;
+    if (!role || role.is_system || role.is_client_admin) return;
     if (!window.confirm(`Delete “${role.name}” from the role catalog?`)) return;
     setBusy(true);
     try {
@@ -205,7 +205,7 @@ export default function RolesPage() {
             <input id="new-role-name" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="e.g. Regional Manager" minLength={2} maxLength={120} required />
             <button type="submit" className="roles-secondary-button" disabled={busy || !newName.trim()}>{busy ? 'Adding…' : 'Create role'}</button>
           </form>
-          <p className="roles-helper-text">New roles appear in the catalog. Add them above to include them in the saved hierarchy.</p>
+          <p className="roles-helper-text">New roles are added automatically to the lowest hierarchy level and are ready to assign to users.</p>
         </section>
 
         <section className="roles-card roles-hierarchy-card">

@@ -218,12 +218,16 @@ async function createAttachment(dbClient, attachmentData) {
 /**
  * Finds a single ticket by its UUID with all associations.
  */
-async function findTicketById(ticketId, tenantId = null) {
+async function findTicketById(ticketId, tenantId = null, requesterTenantUserIds = null) {
   const params = [ticketId];
   let tenantFilter = '';
   if (tenantId) {
     params.push(tenantId);
     tenantFilter = ' AND t.tenant_id = $2';
+  }
+  if (Array.isArray(requesterTenantUserIds)) {
+    params.push(requesterTenantUserIds);
+    tenantFilter += ` AND t.requester_tenant_user_id = ANY($${params.length}::uuid[])`;
   }
 
   const res = await masterDb.query(
@@ -334,10 +338,15 @@ async function findTicketById(ticketId, tenantId = null) {
  * Lists tickets for a specific tenant (Client Admin portal).
  */
 async function findTicketsByTenant(tenantId, options = {}) {
-  const { status, needs_triage, search, limit = 50, offset = 0 } = options;
+  const { status, needs_triage, search, requesterTenantUserIds, limit = 50, offset = 0 } = options;
   const conditions = ['t.tenant_id = $1'];
   const values = [tenantId];
   let pIdx = 2;
+
+  if (Array.isArray(requesterTenantUserIds)) {
+    conditions.push(`t.requester_tenant_user_id = ANY($${pIdx++}::uuid[])`);
+    values.push(requesterTenantUserIds);
+  }
 
   if (status && status !== 'all') {
     conditions.push(`t.status = $${pIdx++}`);
@@ -418,6 +427,12 @@ async function findTicketsByTenant(tenantId, options = {}) {
   values.push(limit, offset);
   const dataRes = await masterDb.query(query, values);
 
+  const statsConditions = ['t.tenant_id = $1'];
+  const statsValues = [tenantId];
+  if (Array.isArray(requesterTenantUserIds)) {
+    statsConditions.push('t.requester_tenant_user_id = ANY($2::uuid[])');
+    statsValues.push(requesterTenantUserIds);
+  }
   const statsRes = await masterDb.query(
     `SELECT
        COUNT(*)::int AS total,
@@ -425,8 +440,8 @@ async function findTicketsByTenant(tenantId, options = {}) {
        COUNT(*) FILTER (WHERE t.status IN ('IN_PROGRESS', 'PENDING_CLIENT'))::int AS in_progress,
        COUNT(*) FILTER (WHERE t.status IN ('RESOLVED', 'CLOSED'))::int AS resolved
      FROM platform_tickets t
-     WHERE t.tenant_id = $1`,
-    [tenantId]
+     WHERE ${statsConditions.join(' AND ')}`,
+    statsValues
   );
 
   return {
@@ -1119,7 +1134,7 @@ async function escalateTicketToSuperAdmin(dbClient, ticketId, { escalation_reaso
 async function findAttachmentById(attachmentId) {
   const res = await masterDb.query(
     `SELECT a.attachment_id, a.ticket_id, a.file_name, a.file_size, a.file_type, a.storage_path, a.created_at,
-            t.tenant_id, t.department_id, t.assigned_to, t.escalated_to_manager_id, t.needs_triage, t.ticket_number
+            t.tenant_id, t.requester_tenant_user_id, t.department_id, t.assigned_to, t.escalated_to_manager_id, t.needs_triage, t.ticket_number
      FROM platform_ticket_attachments a
      INNER JOIN platform_tickets t ON t.ticket_id = a.ticket_id
      WHERE a.attachment_id = $1`,

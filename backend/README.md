@@ -90,9 +90,18 @@ The module middleware checks `tenant_features` before allowing industry routes.
 
 ## Permission model
 
-Permissions are fixed system capabilities such as `leads.view`, `leads.create`, `leads.edit`, `leads.delete`, `team.manage`, etc. Tenant roles receive permissions through `role_permissions`, with a scope of `own`, `team`, `branch`, or `all`.
+Permissions are system capabilities such as `leads.view`, `leads.create`, `leads.edit`, `leads.delete`, and `team.manage`. Clients define roles and hierarchy levels; role grants live in `role_permissions`. Per-user exceptions are stored separately and do not change the role policy.
 
-Visibility for own/team records is calculated from the recursive `users.reports_to_user_id` chain. This matches the FRD requirement that Managers see their team while Employees see their own assigned records.
+Each tenant selects one workspace-wide hierarchy preference: `reporting` or `role`. The preference applies to record queries across modules, not just Leads. Policies expose the matching scopes alongside `own` and `all`:
+
+- `own` includes records owned by the current user.
+- Under `reporting`, `direct_reports` includes the current user and direct reports; `team` includes the full recursive `reports_to_user_id` tree.
+- Under `role`, `role_tree` includes the current user and users in descendant roles from the custom role hierarchy.
+- `all` includes every record in the tenant.
+
+When the workspace preference changes, stored reporting/role scopes are interpreted through the selected hierarchy. The access policy UI only offers scopes supported by the selected preference.
+
+The API applies the effective scope to record queries; hiding a page in navigation is not an authorization boundary. Tenant auth also derives its compatibility `manager` / `employee` panel from the configured hierarchy depth rather than a role name, while retaining the role code and name for role-specific behavior and display.
 
 ## Security notes
 
