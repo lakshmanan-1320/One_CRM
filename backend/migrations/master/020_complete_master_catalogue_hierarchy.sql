@@ -324,6 +324,10 @@ VALUES
   (gen_random_uuid(), 'Appointment Management', 'hc_appointment_management', 'Clinical consultation and doctor appointment scheduling', 'industry', 'INDUSTRY', false, true, (SELECT id FROM public.module_definitions WHERE code = 'healthcare_crm' LIMIT 1), 3),
   (gen_random_uuid(), 'Doctor Management', 'hc_doctor_management', 'Doctor roster, specialties, and OPD availability schedules', 'industry', 'INDUSTRY', false, true, (SELECT id FROM public.module_definitions WHERE code = 'healthcare_crm' LIMIT 1), 4),
   (gen_random_uuid(), 'Department Management', 'hc_department_management', 'Hospital clinical departments and specialization units', 'industry', 'INDUSTRY', false, true, (SELECT id FROM public.module_definitions WHERE code = 'healthcare_crm' LIMIT 1), 5),
+  -- Part of the original catalogue (133 rows). Removed later by
+  -- 076_remove_healthcare_referral_management.sql; keep it here so fresh
+  -- databases replay the same history and the assertions below hold.
+  (gen_random_uuid(), 'Referral Management', 'hc_referral_management', 'Doctor and partner referral tracking', 'industry', 'INDUSTRY', false, true, (SELECT id FROM public.module_definitions WHERE code = 'healthcare_crm' LIMIT 1), 6),
   (gen_random_uuid(), 'Corporate / Insurance Tie-ups', 'hc_corporate_insurance_tieups', 'Corporate wellness packages and insurer agreements', 'industry', 'INDUSTRY', false, true, (SELECT id FROM public.module_definitions WHERE code = 'healthcare_crm' LIMIT 1), 7),
   (gen_random_uuid(), 'Patient Communication', 'hc_patient_communication', 'Patient appointment SMS, reminders, and discharge alerts', 'industry', 'INDUSTRY', false, true, (SELECT id FROM public.module_definitions WHERE code = 'healthcare_crm' LIMIT 1), 8),
   (gen_random_uuid(), 'Insurance / TPA', 'hc_insurance_tpa', 'Third-party administrator and cashless claims processing', 'industry', 'INDUSTRY', false, true, (SELECT id FROM public.module_definitions WHERE code = 'healthcare_crm' LIMIT 1), 9),

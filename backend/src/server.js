@@ -12,6 +12,7 @@ const { startEmailWorker, stopEmailWorker } = require('./modules/email/email.wor
 const { loadEmailSettings, startEmailSettingsRefresh, stopEmailSettingsRefresh } = require('./modules/email/emailSettings.store');
 const { startSmsWorker, stopSmsWorker } = require('./modules/sms');
 const { startCallingWorker, stopCallingWorker } = require('./modules/calling');
+const { startReferralAlertsCron, stopReferralAlertsCron } = require('./modules/industry/healthcareReferrals');
 
 const server = http.createServer(app);
 initSocketServer(server);
@@ -31,6 +32,8 @@ loadEmailSettings().finally(() => {
 startSmsWorker();
 // Call recording downloads (TCN).
 startCallingWorker();
+// Referral first-contact alerts + eye camp day-before reminders.
+startReferralAlertsCron(30 * 60000);
 
 server.listen(port, () => {
   console.log(`[server] Unified-CRM backend running on http://localhost:${port}`);
@@ -48,6 +51,7 @@ async function shutdown(signal) {
   stopEmailSettingsRefresh();
   stopSmsWorker();
   stopCallingWorker();
+  stopReferralAlertsCron();
   closeSocketServer();
   server.close(async () => {
     try {

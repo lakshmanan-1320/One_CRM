@@ -2,6 +2,7 @@ const express = require('express');
 const { z } = require('zod');
 const industryController = require('./industry.controller');
 const healthcareOphthalmologyController = require('./healthcareOphthalmology.controller');
+const healthcareReferrals = require('./healthcareReferrals');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
 const { requireFeature } = require('../../common/middlewares/feature.middleware');
 const { createCourseSchema, createFieldVisitSchema, validate } = require('./industry.validation');
@@ -17,6 +18,9 @@ const feedbackFeature = requireFeature('hc_feedback_complaints', { exact: true }
 const healthcareSettingsPermission = requireTenantNavigationPermission('healthcare_crm', 'settings', 'view');
 
 router.use(auth);
+
+// Referral & Eye Camp Tracking (layered sub-module: routes → controller → service → repository)
+router.use(healthcareReferrals.router);
 
 router.get('/healthcare/appointments', appointmentFeature, requireTenantNavigationPermission('healthcare_crm', 'appointments', 'view'), industryController.listHealthcareAppointments);
 router.get('/healthcare/appointments/options', appointmentFeature, requireTenantNavigationPermission('healthcare_crm', 'appointments', 'view'), industryController.getHealthcareAppointmentOptions);
