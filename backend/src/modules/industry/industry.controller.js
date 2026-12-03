@@ -1,6 +1,7 @@
 const industryService = require('./industry.service');
 const { ok, created } = require('../../common/utils/http');
 const { visibleOwnerSql, tenantModuleNavigationEnabled } = require('../../common/middlewares/permissions');
+const { syncReferralsFromAppointment } = require('./healthcareReferrals/referrals.service');
 
 async function getCourses(req, res, next) {
   try {
@@ -655,6 +656,7 @@ async function createHealthcareAppointment(req, res, next) {
        d.consultationFee === '' || d.consultationFee == null ? null : Number(d.consultationFee)]
     );
     if (!result.rowCount) return res.status(404).json({ success: false, error: { code: 'DOCTOR_NOT_FOUND', message: 'Doctor not found.' } });
+    await syncReferralsFromAppointment(req.auth, result.rows[0].appointment_id);
     return created(res, result.rows[0]);
   } catch (err) { next(err); }
 }
@@ -737,9 +739,11 @@ async function bookHealthcareAppointment(req, res, next) {
     if (req.params.appointmentId) {
       const result = await req.tenantPool.query(`UPDATE healthcare_appointments SET patient_id=$2,doctor_id=$3,department_id=$4,starts_at=$5,ends_at=$6,status=$7,visit_type=$8,consultation_fee=COALESCE($9::numeric,$10::numeric,0),appointment_type=$11,priority=$12,remarks=$13,updated_at=NOW() WHERE appointment_id=$1 RETURNING *`, [req.params.appointmentId,...values]);
       if (!result.rowCount) return res.status(404).json({ success: false, error: { code: 'APPOINTMENT_NOT_FOUND', message: 'Appointment not found.' } });
+      await syncReferralsFromAppointment(req.auth, result.rows[0].appointment_id);
       return ok(res,result.rows[0]);
     }
     const result = await req.tenantPool.query(`INSERT INTO healthcare_appointments(patient_id,doctor_id,department_id,starts_at,ends_at,status,visit_type,consultation_fee,appointment_type,priority,remarks) VALUES($1,$2,$3,$4,$5,$6,$7,COALESCE($8::numeric,$9::numeric,0),$10,$11,$12) RETURNING *`, [d.patientId,d.doctorId,d.departmentId,d.startsAt,endsAt,status,d.appointmentType==='returning_patient'?'follow_up':'new',d.consultationFee ? Number(d.consultationFee) : null,doctor.rows[0].consultation_fee,types.includes(d.appointmentType)?d.appointmentType:'new_patient',priorities.includes(d.priority)?d.priority:'normal',d.remarks||null]);
+    await syncReferralsFromAppointment(req.auth, result.rows[0].appointment_id);
     return created(res,result.rows[0]);
   } catch (err) { next(err); }
 }
@@ -1042,6 +1046,7 @@ async function updateHealthcareAppointmentStatus(req, res, next) {
       [req.params.appointmentId, status]
     );
     if (!result.rowCount) return res.status(404).json({ success: false, error: { code: 'APPOINTMENT_NOT_FOUND', message: 'Appointment not found.' } });
+    await syncReferralsFromAppointment(req.auth, result.rows[0].appointment_id);
     return ok(res, result.rows[0]);
   } catch (err) { next(err); }
 }
