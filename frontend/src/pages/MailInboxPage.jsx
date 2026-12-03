@@ -3,6 +3,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Inbox, Mail, Paperclip, RefreshCw, Search, Send, UserRound, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
+import SendBulkMailDialog from '../features/mail/SendBulkMailDialog';
+import CampaignPerformancePanel from '../features/mail/CampaignPerformancePanel';
+import EmailSuppressionManager from '../features/mail/EmailSuppressionManager';
+import { usePermissions } from '../hooks/usePermissions';
 import './MailInboxPage.css';
 import './MailComposeModal.css';
 
@@ -16,6 +20,7 @@ const fileAsBase64 = (file) => new Promise((resolve, reject) => {
 });
 
 export default function MailInboxPage({ leadId = null, leadEmail = '', leadName = '', embedded = false }) {
+  const { isClientAdmin } = usePermissions();
   const [searchParams] = useSearchParams();
   const routeLeadId = leadId || searchParams.get('leadId');
   const [providers, setProviders] = useState([]);
@@ -25,6 +30,10 @@ export default function MailInboxPage({ leadId = null, leadEmail = '', leadName 
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [composeNew, setComposeNew] = useState(false);
+  const [mailSection, setMailSection] = useState('inbox');
+  const [bulkCampaignOpen, setBulkCampaignOpen] = useState(false);
+  const [campaignLeadsLoading, setCampaignLeadsLoading] = useState(false);
+  const [campaignHistory, setCampaignHistory] = useState([]);
   const [composeProviderKey, setComposeProviderKey] = useState('');
   const [leadOptions, setLeadOptions] = useState([]);
   const [composeLeadId, setComposeLeadId] = useState(leadId || '');
@@ -137,20 +146,47 @@ export default function MailInboxPage({ leadId = null, leadEmail = '', leadName 
     }
   };
 
+  const startBulkCampaign = async () => {
+    if (!providers.length) { toast.info('Connect Gmail, Zoho Mail, or Outlook before creating a campaign.'); return; }
+    setCampaignLeadsLoading(true);
+    try {
+      if (!leadOptions.length) {
+        const result = await axiosClient.get('/crm/leads');
+        const leads = result.data?.data ?? result.data;
+        setLeadOptions(Array.isArray(leads) ? leads.filter((lead) => lead.email) : []);
+      }
+      setBulkCampaignOpen(true);
+    } catch (error) { toast.error(error.response?.data?.error?.message || 'Could not load CRM leads.'); }
+    finally { setCampaignLeadsLoading(false); }
+  };
+
+  const refreshCampaignHistory = useCallback(async () => {
+    try { const result=await axiosClient.get('/tenant/integrations/mail/campaigns'); setCampaignHistory(result.data?.data||[]); }
+    catch (error) { toast.error(error.response?.data?.error?.message || 'Could not load email campaign history.'); }
+  }, []);
+  useEffect(() => { if (mailSection === 'campaigns' && !embedded && !routeLeadId) refreshCampaignHistory(); }, [mailSection, embedded, routeLeadId, refreshCampaignHistory]);
+
   const activeProvider = providers.find((item) => item.key === providerKey);
   const conversationsForView = routeLeadId ? shownConversations : conversations;
   const activeConversation = conversationsForView.find((item) => item.id === selectedId) || conversationsForView[0];
 
   return <section className={`mail-inbox ${embedded ? 'mail-inbox-embedded' : ''}`}>
     {!embedded && <header className="mail-inbox-heading"><div><span className="eyebrow">COMMUNICATION</span><h1>Mail Inbox</h1><p>Lead conversations from connected mailboxes.</p></div><div className="mail-inbox-toolbar">
-      {!routeLeadId && providers.length > 1 && <select aria-label="Connected mailbox filter" value={providerKey} onChange={(event) => { setSelectedId(''); load(event.target.value); }}>
+      {mailSection==='inbox' && !routeLeadId && providers.length > 1 && <select aria-label="Connected mailbox filter" value={providerKey} onChange={(event) => { setSelectedId(''); load(event.target.value); }}>
         <option value="all">All connected mailboxes</option>{providers.map((provider) => <option key={provider.key} value={provider.key}>{provider.name}{provider.accountEmail ? ` · ${provider.accountEmail}` : ''}</option>)}
       </select>}
-      <button type="button" className="ghost" onClick={startNewMessage} disabled={!providers.length}><Mail size={15} /> New Mail</button><button type="button" className="ghost" onClick={() => load(providerKey)} disabled={loading}><RefreshCw size={15} /> Refresh</button>
+      {mailSection==='inbox' && <button type="button" className="ghost" onClick={startNewMessage} disabled={!providers.length}><Mail size={15} /> New Mail</button>}<button type="button" className="ghost" onClick={() => load(providerKey)} disabled={loading}><RefreshCw size={15} /> Refresh</button>
     </div></header>}
+    {!embedded && !routeLeadId && <nav className="mail-page-tabs" aria-label="Mail sections"><button type="button" className={mailSection==='inbox'?'active':''} onClick={()=>setMailSection('inbox')}>Inbox</button><button type="button" className={mailSection==='campaigns'?'active':''} onClick={()=>setMailSection('campaigns')}>Email Campaigns</button></nav>}
     {providers.filter((provider) => provider.connectionIssue).map((provider) => <div key={`${provider.key}-sync-issue`} role="alert" className="card" style={{ padding: 14, borderColor: '#f2c078', background: '#fffaf0', color: '#8a4b00', fontSize: 13 }}><strong>{provider.name} sync needs attention.</strong> {provider.connectionIssue.message} <Link to="/module/settings/integrations" style={{ color: '#245fa6', fontWeight: 700 }}>Open Integrations</Link></div>)}
     {(routeLeadId && providers.length > 1 || embedded && providers.length > 0) && <div className="mail-inbox-provider-tabs">{providers.map((provider) => <button type="button" key={provider.key} className={provider.key === providerKey ? 'active' : ''} onClick={() => { setProviderKey(provider.key); setComposeProviderKey(provider.key); const first = conversations.find((item) => item.provider === provider.key); if (first) setSelectedId(first.id); }}>{provider.name}{provider.accountEmail ? ` · ${provider.accountEmail}` : ''}</button>)}{embedded && <button type="button" className="mail-compose-new" onClick={startNewMessage}><Mail size={14} /> New Mail</button>}</div>}
-    {loading ? <div className="mail-inbox-empty">Loading connected mail…</div> : providers.length === 0 ? <div className="mail-inbox-empty"><Inbox size={28} /><strong>No connected mailboxes</strong><span>Connect Gmail, Zoho Mail, or Outlook in Workspace Settings → Integrations.</span><Link to="/module/settings/integrations">Open Integrations</Link></div> : <div className="mail-inbox-layout">
+    {mailSection==='campaigns' && !embedded && !routeLeadId ? <section className="mail-campaign-page">
+      <div className="mail-campaign-intro card"><div><span className="eyebrow">EMAIL MARKETING</span><h2>Email Campaigns</h2><p>Create a campaign, select CRM leads, choose a saved email template, then select Gmail, Zoho Mail, or Outlook as the sender.</p></div><button type="button" className="primary" onClick={startBulkCampaign} disabled={campaignLeadsLoading||!providers.length}><Send size={15}/>{campaignLeadsLoading?'Loading leads…':'Create Campaign'}</button></div>
+      <CampaignPerformancePanel title="Unified campaign performance"/>
+      {isClientAdmin&&<EmailSuppressionManager/>}
+      {!providers.length&&<div className="card mail-campaign-connect"><Inbox size={22}/><b>No connected email account</b><span>Connect Gmail, Zoho Mail, or Outlook in Workspace Settings → Integrations before sending a campaign.</span><Link to="/module/settings/integrations">Open Integrations</Link></div>}
+      {campaignHistory.length>0&&<section className="card mail-campaign-history"><div><span className="eyebrow">HISTORY</span><h3>Email campaign results</h3></div>{campaignHistory.map((campaign)=><article key={campaign.campaignId}><div><b>{campaign.name}</b><small>{campaign.provider==='gmail'?'Gmail':campaign.provider==='zoho_mail'?'Zoho Mail':'Outlook'} · {campaign.total} recipients · {new Date(campaign.createdAt).toLocaleString()}</small></div><span className={campaign.failed?'partial':'completed'}>{campaign.sent} sent · {campaign.opened||0} opened · {campaign.clicked||0} clicked · {campaign.bounced||0} bounced · {campaign.failed} failed</span></article>)}</section>}
+    </section> : loading ? <div className="mail-inbox-empty">Loading connected mail…</div> : providers.length === 0 ? <div className="mail-inbox-empty"><Inbox size={28} /><strong>No connected mailboxes</strong><span>Connect Gmail, Zoho Mail, or Outlook in Workspace Settings → Integrations.</span><Link to="/module/settings/integrations">Open Integrations</Link></div> : <div className="mail-inbox-layout">
       <aside className="mail-inbox-list" aria-label="Email conversations">{conversationsForView.length ? conversationsForView.map((item) => <button type="button" key={item.id} className={`mail-conversation ${item.id === activeConversation?.id ? 'active' : ''}`} onClick={() => chooseConversation(item)}>
         <span className="mail-conversation-avatar"><UserRound size={17} /></span><span className="mail-conversation-content"><strong>{item.leadName || item.leadEmail}</strong><b>{item.subject}</b><small>{item.preview}</small><time>{prettyDate(item.latestAt)}</time></span>{item.unreadCount > 0 && <span className="mail-unread-count">{item.unreadCount}</span>}
       </button>) : <div className="mail-inbox-list-empty">No lead emails in this mailbox yet.</div>}</aside>
@@ -172,5 +208,6 @@ export default function MailInboxPage({ leadId = null, leadEmail = '', leadName 
         </form>
       </section>
     </div>}
+    <SendBulkMailDialog open={bulkCampaignOpen} onClose={()=>setBulkCampaignOpen(false)} selectedLeads={leadOptions} onSent={refreshCampaignHistory}/>
   </section>;
 }

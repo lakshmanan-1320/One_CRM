@@ -1,5 +1,7 @@
 const crypto = require('crypto');
 const mail = require('./mail.service');
+const { resolveById } = require('../../../infrastructure/tenant/TenantResolver');
+const { getTenantPool } = require('../../../infrastructure/tenant/TenantConnectionManager');
 
 const GRAPH = 'https://graph.microsoft.com/v1.0';
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
@@ -163,6 +165,69 @@ async function ensureTenantSchema(pool) {
     PRIMARY KEY(provider, account_email)
   )`);
   await pool.query('ALTER TABLE mailbox_sync_state ADD COLUMN IF NOT EXISTS history_id TEXT');
+  await pool.query(`CREATE TABLE IF NOT EXISTS email_templates (
+    template_id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name TEXT NOT NULL,
+    subject TEXT NOT NULL, body TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_email_templates_name ON email_templates(LOWER(name))');
+  await pool.query(`CREATE TABLE IF NOT EXISTS email_campaigns (
+    campaign_id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name TEXT NOT NULL,
+    provider TEXT NOT NULL CHECK(provider IN ('gmail','zoho_mail','outlook_mail')),
+    status TEXT NOT NULL DEFAULT 'sending' CHECK(status IN ('sending','completed','completed_with_errors','failed')),
+    total_recipients INT NOT NULL DEFAULT 0, sent_count INT NOT NULL DEFAULT 0, failed_count INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), completed_at TIMESTAMPTZ)`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS email_campaign_recipients (
+    campaign_id UUID NOT NULL REFERENCES email_campaigns(campaign_id) ON DELETE CASCADE,
+    lead_id UUID NOT NULL REFERENCES leads(lead_id) ON DELETE CASCADE, recipient_email TEXT NOT NULL,
+    recipient_name TEXT, status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','sent','failed','suppressed')),
+    error TEXT, sent_at TIMESTAMPTZ, opened_at TIMESTAMPTZ, open_count INT NOT NULL DEFAULT 0,
+    clicked_at TIMESTAMPTZ, click_count INT NOT NULL DEFAULT 0, bounce_at TIMESTAMPTZ, bounce_reason TEXT,
+    unsubscribed_at TIMESTAMPTZ, external_message_id TEXT, PRIMARY KEY(campaign_id,lead_id))`);
+  await pool.query('ALTER TABLE email_campaign_recipients ADD COLUMN IF NOT EXISTS opened_at TIMESTAMPTZ');
+  await pool.query('ALTER TABLE email_campaign_recipients ADD COLUMN IF NOT EXISTS open_count INT NOT NULL DEFAULT 0');
+  await pool.query('ALTER TABLE email_campaign_recipients ADD COLUMN IF NOT EXISTS clicked_at TIMESTAMPTZ');
+  await pool.query('ALTER TABLE email_campaign_recipients ADD COLUMN IF NOT EXISTS click_count INT NOT NULL DEFAULT 0');
+  await pool.query('ALTER TABLE email_campaign_recipients ADD COLUMN IF NOT EXISTS bounce_at TIMESTAMPTZ');
+  await pool.query('ALTER TABLE email_campaign_recipients ADD COLUMN IF NOT EXISTS bounce_reason TEXT');
+  await pool.query('ALTER TABLE email_campaign_recipients ADD COLUMN IF NOT EXISTS unsubscribed_at TIMESTAMPTZ');
+  await pool.query('ALTER TABLE email_campaign_recipients ADD COLUMN IF NOT EXISTS external_message_id TEXT');
+  await pool.query('ALTER TABLE email_campaign_recipients DROP CONSTRAINT IF EXISTS email_campaign_recipients_status_check');
+  await pool.query(`CREATE TABLE IF NOT EXISTS email_suppressions (
+    email TEXT PRIMARY KEY, reason TEXT NOT NULL DEFAULT 'Do not email', source TEXT NOT NULL DEFAULT 'manual',
+    lead_id UUID, campaign_id UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS email_campaign_events (
+    event_id BIGSERIAL PRIMARY KEY, campaign_id UUID NOT NULL REFERENCES email_campaigns(campaign_id) ON DELETE CASCADE,
+    lead_id UUID NOT NULL, event_type TEXT NOT NULL CHECK(event_type IN ('open','click','unsubscribe')),
+    target_url TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_email_campaign_events_campaign ON email_campaign_events(campaign_id,event_type,created_at DESC)');
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_email_campaign_recipient_email ON email_campaign_recipients(LOWER(recipient_email))');
+}
+
+function validateEmailTemplate(input) {
+  const name=String(input.name||'').trim(), subject=String(input.subject||'').trim(), body=String(input.body||'').trim();
+  if(!name||!subject||!body) throw fail('Enter a template name, subject, and message.',400);
+  if(name.length>120||subject.length>250||body.length>100000) throw fail('Template name, subject, or message is too long.',400);
+  const unsupported=[...`${subject}\n${body}`.matchAll(/\{\{\s*([^{}]+?)\s*\}\}/g)].map(match=>match[1].trim().toLowerCase()).filter(key=>!['name','email'].includes(key));
+  if(unsupported.length) throw fail(`Unsupported placeholder: {{${unsupported[0]}}}. Use {{name}} or {{email}}.`,400);
+  return {name,subject,body};
+}
+async function listEmailTemplates(pool) {
+  await ensureTenantSchema(pool);
+  return (await pool.query('SELECT template_id AS "templateId",name,subject,body,created_at AS "createdAt",updated_at AS "updatedAt" FROM email_templates ORDER BY LOWER(name)')).rows;
+}
+async function createEmailTemplate(pool,input) {
+  await ensureTenantSchema(pool); const {name,subject,body}=validateEmailTemplate(input);
+  try { const result=await pool.query('INSERT INTO email_templates(name,subject,body) VALUES($1,$2,$3) RETURNING template_id AS "templateId",name,subject,body,created_at AS "createdAt",updated_at AS "updatedAt"',[name,subject,body]); return result.rows[0]; }
+  catch(error) { if(error.code==='23505') throw fail('A template with this name already exists.',409); throw error; }
+}
+async function updateEmailTemplate(pool,templateId,input) {
+  await ensureTenantSchema(pool); const {name,subject,body}=validateEmailTemplate(input);
+  try { const result=await pool.query('UPDATE email_templates SET name=$2,subject=$3,body=$4,updated_at=NOW() WHERE template_id=$1 RETURNING template_id AS "templateId",name,subject,body,created_at AS "createdAt",updated_at AS "updatedAt"',[templateId,name,subject,body]); if(!result.rowCount)throw fail('Email template not found.',404); return result.rows[0]; }
+  catch(error) { if(error.code==='23505') throw fail('A template with this name already exists.',409); throw error; }
+}
+async function deleteEmailTemplate(pool,templateId) {
+  await ensureTenantSchema(pool); const result=await pool.query('DELETE FROM email_templates WHERE template_id=$1',[templateId]);
+  if(!result.rowCount)throw fail('Email template not found.',404); return {deleted:true};
 }
 
 async function request(mailbox, url, options = {}) {
@@ -383,6 +448,15 @@ async function syncProvider(provider, tenantId, pool) {
     const participants = [...emailAddresses(message.from), ...emailAddresses(message.to)];
     const lead = participants.map((email) => leadsByEmail.get(email)).find(Boolean);
     if (!lead || !message.externalId) continue;
+    const bounceSender=/(?:mailer-daemon|postmaster|mail delivery subsystem)/i.test(message.from||'');
+    const bounceNotice=!message.outbound&&bounceSender&&(/(?:undeliver(?:ed|able)|delivery status notification|failure notice|returned mail|delivery incomplete)/i.test(message.subject||'')||/(?:undeliver(?:ed|able)|delivery status notification|delivery incomplete|recipient address rejected|mailbox unavailable)/i.test(message.body||''));
+    if(bounceNotice){
+      const reason=String(message.body||message.subject||'Delivery status notification').replace(/\s+/g,' ').slice(0,1000);
+      await pool.query(`WITH target AS (SELECT r.campaign_id,r.lead_id FROM email_campaign_recipients r JOIN email_campaigns c ON c.campaign_id=r.campaign_id
+        WHERE c.provider=$1 AND LOWER(r.recipient_email)=LOWER($2) AND r.sent_at<=COALESCE($4::timestamptz,NOW()) AND r.bounce_at IS NULL ORDER BY r.sent_at DESC LIMIT 1)
+        UPDATE email_campaign_recipients r SET bounce_at=COALESCE(r.bounce_at,NOW()),bounce_reason=COALESCE(r.bounce_reason,$3)
+        FROM target t WHERE r.campaign_id=t.campaign_id AND r.lead_id=t.lead_id`,[provider,lead.email,reason,message.sentAt||null]);
+    }
     if (message.outbound) {
       const pending = await pool.query(`SELECT external_message_id FROM mailbox_messages WHERE provider=$1 AND lead_id=$2
         AND is_outbound=true AND external_message_id LIKE 'local-%' AND subject=$3 AND body_text=$4
@@ -518,15 +592,73 @@ function encodeMimeHeader(value) {
   if (chunk) words.push(chunk);
   return words.map((word)=>`=?UTF-8?B?${Buffer.from(word,'utf8').toString('base64')}?=`).join('\r\n ');
 }
-function mimeMessage({ from, to, subject, body, files, replyTo }) {
+function mimeMessage({ from, to, subject, body, html, files, replyTo, listUnsubscribe }) {
   const boundary=`crm_${crypto.randomBytes(12).toString('hex')}`;
+  const alternativeBoundary=`crm_alt_${crypto.randomBytes(12).toString('hex')}`;
   const encodedSubject = encodeMimeHeader(subject);
   const headers=[`From: ${from}`,`To: ${to}`,`Subject: ${encodedSubject}`,'MIME-Version: 1.0'];
+  if(listUnsubscribe){headers.push(`List-Unsubscribe: <${listUnsubscribe}>`);headers.push('List-Unsubscribe-Post: List-Unsubscribe=One-Click');}
   const replyMessageId = String(replyTo?.internetMessageId || '').replace(/[\r\n]/g, '').trim();
   if(replyMessageId){headers.push(`In-Reply-To: ${replyMessageId}`);headers.push(`References: ${replyMessageId}`);}
   const encodedBody = wrapBase64(Buffer.from(String(body), 'utf8').toString('base64'));
-  if(!files.length)return `${headers.join('\r\n')}\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${encodedBody}`;
-  return `${headers.join('\r\n')}\r\nContent-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n--${boundary}\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${encodedBody}\r\n${files.map((file) => { const encodedName=encodeURIComponent(file.name).replace(/'/g,'%27'); return `--${boundary}\r\nContent-Type: ${file.contentType}; name*=UTF-8''${encodedName}\r\nContent-Disposition: attachment; filename*=UTF-8''${encodedName}\r\nContent-Transfer-Encoding: base64\r\n\r\n${wrapBase64(file.bytes.toString('base64'))}`; }).join('\r\n')}\r\n--${boundary}--`;
+  const encodedHtml=html?wrapBase64(Buffer.from(String(html),'utf8').toString('base64')):null;
+  const bodyPart=html?`Content-Type: multipart/alternative; boundary="${alternativeBoundary}"\r\n\r\n--${alternativeBoundary}\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${encodedBody}\r\n--${alternativeBoundary}\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${encodedHtml}\r\n--${alternativeBoundary}--`: `Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${encodedBody}`;
+  if(!files.length)return `${headers.join('\r\n')}\r\n${bodyPart}`;
+  return `${headers.join('\r\n')}\r\nContent-Type: multipart/mixed; boundary="${boundary}"\r\n\r\n--${boundary}\r\n${bodyPart}\r\n${files.map((file) => { const encodedName=encodeURIComponent(file.name).replace(/'/g,'%27'); return `--${boundary}\r\nContent-Type: ${file.contentType}; name*=UTF-8''${encodedName}\r\nContent-Disposition: attachment; filename*=UTF-8''${encodedName}\r\nContent-Transfer-Encoding: base64\r\n\r\n${wrapBase64(file.bytes.toString('base64'))}`; }).join('\r\n')}\r\n--${boundary}--`;
+}
+
+function trackingSecret() {
+  const secret=process.env.MAIL_TRACKING_SECRET||process.env.INTEGRATION_ENCRYPTION_KEY||process.env.JWT_SECRET;
+  if(!secret||String(secret).length<32)throw fail('Configure MAIL_TRACKING_SECRET (at least 32 characters) to enable email campaign tracking.',503);
+  return String(secret);
+}
+function signedMailToken(payload) {
+  const encoded=Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const signature=crypto.createHmac('sha256',trackingSecret()).update(encoded).digest('base64url');
+  return `${encoded}.${signature}`;
+}
+function readMailToken(token) {
+  const [encoded,signature,...rest]=String(token||'').split('.');
+  if(!encoded||!signature||rest.length)throw fail('This email link is invalid.',400);
+  const expected=crypto.createHmac('sha256',trackingSecret()).update(encoded).digest();
+  let supplied;try{supplied=Buffer.from(signature,'base64url');}catch{supplied=Buffer.alloc(0);}
+  if(expected.length!==supplied.length||!crypto.timingSafeEqual(expected,supplied))throw fail('This email link is invalid.',400);
+  let payload;try{payload=JSON.parse(Buffer.from(encoded,'base64url').toString('utf8'));}catch{throw fail('This email link is invalid.',400);}
+  if(!payload?.tenantId||!payload?.campaignId||!payload?.leadId||!['open','click','unsubscribe'].includes(payload.type))throw fail('This email link is invalid.',400);
+  if(payload.type==='click'){
+    let target;try{target=new URL(payload.url);}catch{throw fail('This email link is invalid.',400);}
+    if(!['http:','https:'].includes(target.protocol))throw fail('This email link is invalid.',400);
+  }
+  return payload;
+}
+function mailTrackingBase() {
+  let base=String(process.env.MAIL_TRACKING_PUBLIC_URL||process.env.PUBLIC_API_URL||process.env.WHATSAPP_PUBLIC_API_URL||'').replace(/\/$/,'');
+  if(process.env.NODE_ENV!=='production'&&process.env.WHATSAPP_PUBLIC_API_URL){
+    try{const current=new URL(base),tunnel=new URL(process.env.WHATSAPP_PUBLIC_API_URL);if(['localhost','127.0.0.1','::1'].includes(current.hostname)&&tunnel.protocol==='https:')base=tunnel.origin;}catch{/* Keep PUBLIC_API_URL errors visible below. */}
+  }
+  if(!base)throw fail('Configure PUBLIC_API_URL to enable campaign unsubscribe and tracking links.',503);
+  if(process.env.NODE_ENV==='production'){try{const url=new URL(base);if(url.protocol==='http:'){url.protocol='https:';base=url.origin;}}catch{throw fail('PUBLIC_API_URL is invalid.',503);}}
+  return `${base}/api/public/mail`;
+}
+function trackingLink(tenantId,campaignId,leadId,type,url) {
+  const token=signedMailToken({tenantId,campaignId,leadId,type,...(url?{url}:{})});
+  return `${mailTrackingBase()}/${type==='open'?'open':type==='click'?'click':'unsubscribe'}?token=${encodeURIComponent(token)}`;
+}
+function escapeHtml(value) { return String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function trackedCampaignContent(body,tenantId,campaignId,leadId) {
+  const unsubscribeUrl=trackingLink(tenantId,campaignId,leadId,'unsubscribe');
+  const openUrl=trackingLink(tenantId,campaignId,leadId,'open');
+  const linkRegex=/https?:\/\/[^\s<>"']+/gi;
+  const text=String(body).replace(linkRegex,(value)=>{
+    const trailing=(value.match(/[),.!?;:]+$/)||[''])[0],raw=value.slice(0,value.length-trailing.length);
+    return `${trackingLink(tenantId,campaignId,leadId,'click',raw)}${trailing}`;
+  })+`\n\nUnsubscribe: ${unsubscribeUrl}`;
+  const linked=escapeHtml(String(body)).replace(linkRegex,(escaped)=>{
+    const raw=escaped.replace(/&amp;/g,'&'),trailing=(raw.match(/[),.!?;:]+$/)||[''])[0],target=raw.slice(0,raw.length-trailing.length);
+    return `<a href="${escapeHtml(trackingLink(tenantId,campaignId,leadId,'click',target))}">${escapeHtml(target)}</a>${escapeHtml(trailing)}`;
+  }).replace(/\r?\n/g,'<br>');
+  const html=`<!doctype html><html><body style="font-family:Arial,sans-serif;line-height:1.5">${linked}<hr><p style="font-size:12px;color:#687386">You received this email because you are a contact of this business. <a href="${escapeHtml(unsubscribeUrl)}">Unsubscribe</a></p><img src="${escapeHtml(openUrl)}" width="1" height="1" alt="" style="display:none!important" /></body></html>`;
+  return {text,html,unsubscribeUrl};
 }
 
 async function send(provider, tenantId, pool, input) {
@@ -538,13 +670,15 @@ async function send(provider, tenantId, pool, input) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) throw fail('The selected lead has an invalid email address. Update the lead email and try again.', 400);
   if (!subject || !body) throw fail('Enter both an email subject and message.', 400);
   if (subject.length > 250 || body.length > 100000) throw fail('Email subject or message is too long.', 400);
+  const tracked=input.tracking?trackedCampaignContent(body,input.tracking.tenantId,input.tracking.campaignId,lead.lead_id):null;
+  const deliveredBody=tracked?.text||body;
   const files = validateFiles(input.attachments || []);
   const totalAttachmentBytes=files.reduce((sum, file) => sum + file.bytes.length, 0);
   if (totalAttachmentBytes > 5 * 1024 * 1024) throw fail('Total attachments must be 5 MB or less.', 400);
   if (provider==='outlook_mail'&&totalAttachmentBytes>2.5*1024*1024) throw fail('Outlook simple attachments must total 2.5 MB or less.', 400);
   let externalId=null,threadId=input.threadId||null,internetMessageId=null,folderId=null;
   if(provider==='gmail'){
-    const raw=mimeMessage({from:mailbox.email,to:recipient,subject,body,files,replyTo:input.replyTo});
+    const raw=mimeMessage({from:mailbox.email,to:recipient,subject,body:deliveredBody,html:tracked?.html,files,replyTo:input.replyTo,listUnsubscribe:tracked?.unsubscribeUrl});
     const result=await request(mailbox,`${GMAIL}/messages/send`,{method:'POST',body:JSON.stringify({raw:b64url(raw),...(threadId?{threadId}:{})})});
     if (!result?.id) throw fail('Gmail did not confirm the message was accepted. Nothing was marked as sent.', 502);
     externalId=result.id;threadId=result.threadId||threadId||result.id;
@@ -553,11 +687,11 @@ async function send(provider, tenantId, pool, input) {
     if(input.replyTo?.id){
       const draft=await request(mailbox,`${GRAPH}/me/messages/${encodeURIComponent(input.replyTo.id)}/createReply`,{method:'POST'});
       if (!draft?.id) throw fail('Outlook did not create a reply draft. Nothing was sent.', 502);
-      await request(mailbox,`${GRAPH}/me/messages/${encodeURIComponent(draft.id)}`,{method:'PATCH',body:JSON.stringify({subject,body:{contentType:'Text',content:body},toRecipients:[{emailAddress:{address:recipient}}],...(attachments.length?{attachments}:{})})});
+      await request(mailbox,`${GRAPH}/me/messages/${encodeURIComponent(draft.id)}`,{method:'PATCH',body:JSON.stringify({subject,body:{contentType:tracked?'HTML':'Text',content:tracked?.html||body},toRecipients:[{emailAddress:{address:recipient}}],...(attachments.length?{attachments}:{})})});
       await request(mailbox,`${GRAPH}/me/messages/${encodeURIComponent(draft.id)}/send`,{method:'POST'});
       threadId=input.threadId||threadId;
     }else{
-      const message={subject,body:{contentType:'Text',content:body},toRecipients:[{emailAddress:{address:recipient}}],attachments};
+      const message={subject,body:{contentType:tracked?'HTML':'Text',content:tracked?.html||body},toRecipients:[{emailAddress:{address:recipient}}],attachments};
       await request(mailbox,`${GRAPH}/me/sendMail`,{method:'POST',body:JSON.stringify({message,saveToSentItems:true})});
     }
   }else{
@@ -569,7 +703,7 @@ async function send(provider, tenantId, pool, input) {
       attachments.push(...list.map((item)=>({storeName:item.storeName,attachmentPath:item.attachmentPath,attachmentName:item.attachmentName})));
     }
     const replyId=input.replyTo?.id;
-    const messagePayload={fromAddress:mailbox.email,toAddress:recipient,subject,content:body,mailFormat:'plaintext',encoding:'UTF-8',...(attachments.length?{attachments}:{}),...(replyId?{action:'reply'}:{})};
+    const messagePayload={fromAddress:mailbox.email,toAddress:recipient,subject,content:tracked?.html||body,mailFormat:tracked?'html':'plaintext',encoding:'UTF-8',...(attachments.length?{attachments}:{}),...(replyId?{action:'reply'}:{})};
     const endpoint=replyId?`${mailbox.apiBase}/accounts/${encodeURIComponent(accountId)}/messages/${encodeURIComponent(replyId)}`:`${mailbox.apiBase}/accounts/${encodeURIComponent(accountId)}/messages`;
     const result=await request(mailbox,endpoint,{method:'POST',body:JSON.stringify(messagePayload)});
     const data=zohoData(result);
@@ -581,9 +715,119 @@ async function send(provider, tenantId, pool, input) {
   await pool.query(`INSERT INTO mailbox_messages(provider,external_message_id,thread_id,lead_id,from_email,to_email,subject,body_text,sent_at,is_read,is_outbound,attachments,internet_message_id,folder_id)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,true,true,$10::jsonb,$11,$12)
     ON CONFLICT(provider,external_message_id) DO UPDATE SET thread_id=EXCLUDED.thread_id,subject=EXCLUDED.subject,body_text=EXCLUDED.body_text,sent_at=EXCLUDED.sent_at,attachments=EXCLUDED.attachments,synced_at=NOW()`,
-  [provider,savedExternalId,String(threadId||savedExternalId),lead.lead_id,mailbox.email,recipient,subject,body,sentAt,JSON.stringify(files.map(({name,contentType})=>({name,contentType}))),internetMessageId,folderId]);
+    [provider,savedExternalId,String(threadId||savedExternalId),lead.lead_id,mailbox.email,recipient,subject,deliveredBody,sentAt,JSON.stringify(files.map(({name,contentType})=>({name,contentType}))),internetMessageId,folderId]);
   return { sent:true,provider,leadId:lead.lead_id,leadName:lead.name,leadEmail:recipient,to:recipient,subject,body,
     threadId,externalId:savedExternalId,from:mailbox.email,sentAt,attachments:files.map(({name,contentType})=>({name,contentType})),internetMessageId,folderId };
+}
+
+async function sendBulk(provider, tenantId, pool, input) {
+  await ensureTenantSchema(pool);
+  if(input.consentConfirmed!==true) throw fail('Confirm that the selected recipients may be contacted by email.',400);
+  const leadIds=[...new Set((Array.isArray(input.leadIds)?input.leadIds:[]).map(String))];
+  const campaignName=String(input.name||'').trim();
+  const subject=String(input.subject||'').trim(), body=String(input.body||'').trim();
+  if(!campaignName||campaignName.length>120) throw fail('Enter a campaign name up to 120 characters.',400);
+  if(!leadIds.length) throw fail('Select at least one lead with an email address.',400);
+  if(leadIds.length>100) throw fail('A bulk email can include at most 100 leads.',400);
+  if(leadIds.some(id=>! /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))) throw fail('One or more selected leads are invalid. Refresh the list and try again.',400);
+  if(!subject||!body) throw fail('Enter both an email subject and message.',400);
+  if(subject.length>250||body.length>100000) throw fail('Email subject or message is too long.',400);
+  const {rows}=await pool.query('SELECT lead_id,name,email FROM leads WHERE lead_id=ANY($1::uuid[])',[leadIds]);
+  const byId=new Map(rows.map(row=>[String(row.lead_id),row]));
+  if(leadIds.some(id=>!byId.has(id)||!byId.get(id).email)) throw fail('One or more selected leads no longer have a valid email address.',400);
+  trackingSecret(); mailTrackingBase();
+  const suppressionRows=(await pool.query('SELECT email,reason FROM email_suppressions WHERE email=ANY($1::text[])',[[...new Set(rows.map(row=>String(row.email).trim().toLowerCase()))]])).rows;
+  const suppressions=new Map(suppressionRows.map(row=>[row.email.toLowerCase(),row.reason]));
+  const campaign=(await pool.query('INSERT INTO email_campaigns(name,provider,total_recipients) VALUES($1,$2,$3) RETURNING campaign_id',[campaignName,provider,leadIds.length])).rows[0];
+  const campaignId=campaign.campaign_id;
+  for(const leadId of leadIds){const lead=byId.get(leadId),suppressed=suppressions.has(String(lead.email).trim().toLowerCase());await pool.query("INSERT INTO email_campaign_recipients(campaign_id,lead_id,recipient_email,recipient_name,status,error) VALUES($1,$2,$3,$4,$5,$6)",[campaignId,leadId,lead.email,lead.name||null,suppressed?'suppressed':'queued',suppressed?`Do not email: ${suppressions.get(String(lead.email).trim().toLowerCase())}`:null]);}
+  const results=[];
+  for(const leadId of leadIds) {
+    const lead=byId.get(leadId);
+    if(suppressions.has(String(lead.email).trim().toLowerCase())){results.push({leadId,name:lead.name,email:lead.email,status:'suppressed',error:'Recipient is on the Do-not-email list.'});continue;}
+    const personalized=(value)=>String(value).replace(/\{\{\s*(name|email)\s*\}\}/gi,(_,key)=>String(key).toLowerCase()==='name'?(lead.name||''):lead.email);
+    try {
+      const sent=await send(provider,tenantId,pool,{leadId,subject:personalized(subject),body:personalized(body),tracking:{tenantId,campaignId}});
+      results.push({leadId,name:lead.name,email:lead.email,status:'sent',sentAt:sent.sentAt});
+      await pool.query("UPDATE email_campaign_recipients SET status='sent',sent_at=NOW(),external_message_id=$3 WHERE campaign_id=$1 AND lead_id=$2",[campaignId,leadId,sent.externalId||null]);
+    } catch(error) {
+      results.push({leadId,name:lead.name,email:lead.email,status:'failed',error:String(error.message||'Send failed').slice(0,1000)});
+      await pool.query("UPDATE email_campaign_recipients SET status='failed',error=$3 WHERE campaign_id=$1 AND lead_id=$2",[campaignId,leadId,String(error.message||'Send failed').slice(0,1000)]);
+    }
+  }
+  const sent=results.filter(result=>result.status==='sent').length;
+  const failed=results.filter(result=>result.status==='failed').length, status=failed===0?'completed':sent?'completed_with_errors':'failed';
+  await pool.query('UPDATE email_campaigns SET status=$2,sent_count=$3,failed_count=$4,completed_at=NOW() WHERE campaign_id=$1',[campaignId,status,sent,failed]);
+  return {campaignId,name:campaignName,provider,status,total:results.length,sent,failed,suppressed:results.filter(result=>result.status==='suppressed').length,createdAt:new Date().toISOString(),results};
+}
+async function listEmailCampaigns(pool) {
+  await ensureTenantSchema(pool);
+  return (await pool.query(`SELECT c.campaign_id AS "campaignId",c.name,c.provider,c.status,c.total_recipients AS total,c.sent_count AS sent,c.failed_count AS failed,
+    COUNT(r.lead_id) FILTER (WHERE r.status='suppressed')::int AS suppressed,
+    COUNT(r.lead_id) FILTER (WHERE r.opened_at IS NOT NULL)::int AS opened,COALESCE(SUM(r.open_count),0)::int AS opens,
+    COUNT(r.lead_id) FILTER (WHERE r.clicked_at IS NOT NULL)::int AS clicked,COALESCE(SUM(r.click_count),0)::int AS clicks,
+    COUNT(r.lead_id) FILTER (WHERE r.bounce_at IS NOT NULL)::int AS bounced,
+    COUNT(r.lead_id) FILTER (WHERE r.unsubscribed_at IS NOT NULL)::int AS unsubscribed,
+    c.created_at AS "createdAt",c.completed_at AS "completedAt" FROM email_campaigns c LEFT JOIN email_campaign_recipients r ON r.campaign_id=c.campaign_id
+    GROUP BY c.campaign_id ORDER BY c.created_at DESC LIMIT 100`)).rows;
+}
+
+async function listEmailSuppressions(pool) {
+  await ensureTenantSchema(pool);
+  return (await pool.query('SELECT email,reason,source,created_at AS "createdAt" FROM email_suppressions ORDER BY created_at DESC,email')).rows;
+}
+async function addEmailSuppression(pool,input) {
+  await ensureTenantSchema(pool);
+  const email=String(input.email||'').trim().toLowerCase(),reason=String(input.reason||'Do not email').trim().slice(0,500)||'Do not email';
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw fail('Enter a valid email address.',400);
+  return (await pool.query(`INSERT INTO email_suppressions(email,reason,source) VALUES($1,$2,'manual') ON CONFLICT(email) DO UPDATE SET reason=CASE WHEN email_suppressions.source='unsubscribe' THEN email_suppressions.reason ELSE EXCLUDED.reason END,source=CASE WHEN email_suppressions.source='unsubscribe' THEN 'unsubscribe' ELSE 'manual' END,created_at=CASE WHEN email_suppressions.source='unsubscribe' THEN email_suppressions.created_at ELSE NOW() END RETURNING email,reason,source,created_at AS "createdAt"`,[email,reason])).rows[0];
+}
+async function removeEmailSuppression(pool,emailValue) {
+  await ensureTenantSchema(pool);
+  const email=String(emailValue||'').trim().toLowerCase();
+  const result=await pool.query('DELETE FROM email_suppressions WHERE email=$1',[email]);
+  if(!result.rowCount)throw fail('Do-not-email entry was not found.',404);
+  return {deleted:true,email};
+}
+
+async function resolveTrackingContext(token,type) {
+  const payload=readMailToken(token);
+  if(payload.type!==type)throw fail('This email link is invalid.',400);
+  const tenant=await resolveById(payload.tenantId);
+  const pool=getTenantPool(payload.tenantId,tenant);
+  await ensureTenantSchema(pool);
+  const recipient=(await pool.query(`SELECT r.recipient_email FROM email_campaign_recipients r JOIN email_campaigns c ON c.campaign_id=r.campaign_id
+    WHERE c.campaign_id=$1 AND r.lead_id=$2`,[payload.campaignId,payload.leadId])).rows[0];
+  if(!recipient)throw fail('This email link is no longer available.',404);
+  return {payload,pool,email:recipient.recipient_email};
+}
+async function recordEmailEvent(payload,pool,type,targetUrl=null) {
+  await pool.query('INSERT INTO email_campaign_events(campaign_id,lead_id,event_type,target_url) VALUES($1,$2,$3,$4)',[payload.campaignId,payload.leadId,type,targetUrl]);
+  if(type==='open')await pool.query('UPDATE email_campaign_recipients SET opened_at=COALESCE(opened_at,NOW()),open_count=open_count+1 WHERE campaign_id=$1 AND lead_id=$2',[payload.campaignId,payload.leadId]);
+  if(type==='click')await pool.query('UPDATE email_campaign_recipients SET clicked_at=COALESCE(clicked_at,NOW()),click_count=click_count+1 WHERE campaign_id=$1 AND lead_id=$2',[payload.campaignId,payload.leadId]);
+}
+async function trackCampaignOpen(token) {
+  const {payload,pool}=await resolveTrackingContext(token,'open');
+  await recordEmailEvent(payload,pool,'open');
+}
+async function trackCampaignClick(token) {
+  const {payload,pool}=await resolveTrackingContext(token,'click');
+  await recordEmailEvent(payload,pool,'click',payload.url);
+  return payload.url;
+}
+async function unsubscribeLanding(token) {
+  await resolveTrackingContext(token,'unsubscribe');
+  const action=`${mailTrackingBase()}/unsubscribe?token=${encodeURIComponent(token)}`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unsubscribe</title></head><body style="font:16px Arial,sans-serif;max-width:520px;margin:12vh auto;padding:24px;color:#27364a"><h1>Unsubscribe from marketing emails?</h1><p>Confirm below to stop marketing emails from this business.</p><form method="post" action="${escapeHtml(action)}"><button style="padding:11px 18px;background:#176b4a;color:white;border:0;border-radius:7px;font-size:15px" type="submit">Unsubscribe</button></form></body></html>`;
+}
+async function applyEmailUnsubscribe(token) {
+  const {payload,pool,email}=await resolveTrackingContext(token,'unsubscribe');
+  const existing=(await pool.query('SELECT source FROM email_suppressions WHERE email=$1',[email.toLowerCase()])).rows[0];
+  await pool.query(`INSERT INTO email_suppressions(email,reason,source,lead_id,campaign_id) VALUES($1,'Unsubscribed from campaign email','unsubscribe',$2,$3)
+    ON CONFLICT(email) DO UPDATE SET reason=CASE WHEN email_suppressions.source='unsubscribe' THEN email_suppressions.reason ELSE EXCLUDED.reason END,source='unsubscribe',lead_id=COALESCE(email_suppressions.lead_id,EXCLUDED.lead_id),campaign_id=EXCLUDED.campaign_id,created_at=CASE WHEN email_suppressions.source='unsubscribe' THEN email_suppressions.created_at ELSE NOW() END`,[email.toLowerCase(),payload.leadId,payload.campaignId]);
+  await pool.query('UPDATE email_campaign_recipients SET unsubscribed_at=COALESCE(unsubscribed_at,NOW()) WHERE campaign_id=$1 AND lead_id=$2',[payload.campaignId,payload.leadId]);
+  if(existing?.source!=='unsubscribe')await recordEmailEvent(payload,pool,'unsubscribe');
+  return '<!doctype html><html><head><meta charset="utf-8"><title>Unsubscribed</title></head><body style="font:16px Arial,sans-serif;max-width:520px;margin:12vh auto;padding:24px;color:#27364a"><h1>You are unsubscribed</h1><p>This address will be excluded from future bulk email campaigns.</p></body></html>';
 }
 
 async function markRead(provider, tenantId, pool, leadId, threadIdOrIds) {
@@ -604,4 +848,4 @@ async function markRead(provider, tenantId, pool, leadId, threadIdOrIds) {
   return {read:true};
 }
 
-module.exports={inbox,leadMail,send,markRead};
+module.exports={inbox,leadMail,send,sendBulk,listEmailCampaigns,listEmailSuppressions,addEmailSuppression,removeEmailSuppression,trackCampaignOpen,trackCampaignClick,unsubscribeLanding,applyEmailUnsubscribe,listEmailTemplates,createEmailTemplate,updateEmailTemplate,deleteEmailTemplate,markRead};

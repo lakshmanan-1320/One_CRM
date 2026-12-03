@@ -39,6 +39,7 @@ import PaymentsBilling from '../pages/platform/subscriptions/PaymentsBilling';
 import ModuleManagementPage from '../pages/ModuleManagementPage';
 import SystemSettingsPage from '../pages/SystemSettingsPage';
 import ReportsPage from '../pages/ReportsPage';
+import CampaignReportsPage from '../pages/CampaignReportsPage';
 import DepartmentManagement from '../pages/platform/departments/DepartmentManagement';
 import ShiftManagement from '../pages/platform/shifts/ShiftManagement';
 import TicketCategoryManagement from '../pages/platform/ticket-categories/TicketCategoryManagement';
@@ -198,6 +199,7 @@ export function AppRoutes() {
           <Route path="/module/sms" element={<SmsMessagesPage />} />
           <Route path="/module/auto-dialer" element={<AutoDialerPage />} />
           <Route path="/module/whatsapp" element={<WhatsAppPage panel="workspace" />} />
+          <Route path="/module/reports/campaigns" element={<CampaignReportsPage />} />
           
           {/* Dynamic Products & Services / Catalogue */}
           <Route path="/module/catalog" element={<CatalogPage />} />

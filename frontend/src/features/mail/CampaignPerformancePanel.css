@@ -1,0 +1,21 @@
+.campaign-performance-panel{display:grid;gap:16px;padding:20px;color:#293748}
+.campaign-performance-panel>header{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
+.campaign-performance-panel h2{margin:4px 0;color:#263547;font-size:19px}
+.campaign-performance-panel p{margin:4px 0 0;color:#718093;font-size:12px;line-height:1.5}
+.campaign-performance-actions{display:flex;gap:8px;flex-wrap:wrap}
+.campaign-performance-actions button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.campaign-performance-filters{display:flex;gap:10px;flex-wrap:wrap}
+.campaign-performance-filters label{display:grid;gap:4px;color:#59687a;font-size:11px;font-weight:650}
+.campaign-performance-filters input{border:1px solid #dbe2e8;border-radius:7px;padding:7px 9px;color:#344255;font:inherit}
+.campaign-performance-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:9px}
+.campaign-performance-metrics article{display:grid;gap:7px;padding:12px;border:1px solid #e7ecf0;border-radius:9px;background:#fbfcfd}
+.campaign-performance-metrics small{color:#718093;font-size:11px}
+.campaign-performance-metrics b{color:#263547;font-size:20px}
+.campaign-performance-table-wrap{overflow:auto;border:1px solid #e7ecf0;border-radius:9px}
+.campaign-performance-table-wrap table{width:100%;border-collapse:collapse;min-width:780px;font-size:12px}
+.campaign-performance-table-wrap th,.campaign-performance-table-wrap td{padding:10px 12px;border-bottom:1px solid #edf0f3;text-align:left;white-space:nowrap}
+.campaign-performance-table-wrap th{background:#f7f9fb;color:#607084;font-size:10px;text-transform:uppercase;letter-spacing:.04em}
+.campaign-performance-table-wrap td:nth-child(6){white-space:normal;min-width:290px}
+.campaign-performance-table-wrap tbody tr:last-child td{border-bottom:0}
+.campaign-performance-footnote{color:#788697;font-size:11px;line-height:1.5}
+@media(max-width:650px){.campaign-performance-panel>header{flex-direction:column}.campaign-performance-actions{width:100%}}

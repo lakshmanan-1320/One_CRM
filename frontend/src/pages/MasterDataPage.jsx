@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Database, MessageCircle, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Database, Mail, MessageCircle, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../hooks/useAuth';
@@ -11,6 +11,7 @@ const unwrap = (response) => response.data?.data ?? response.data;
 const MASTER_DATA_TABS = [
   { id: 'task-categories', label: 'Task Category', requiredFeature: 'workspace_settings_master_data' },
   { id: 'whatsapp-templates', label: 'WhatsApp Template' },
+  { id: 'email-templates', label: 'Email Template' },
 ];
 const PAGE_SIZE = 10;
 
@@ -52,6 +53,13 @@ export default function MasterDataPage() {
   const [waEditing, setWaEditing] = useState(null);
   const [waForm, setWaForm] = useState({ name: '', language: 'en_US', category: 'UTILITY', body: '' });
   const WA_ENDPOINT = '/tenant/integrations/whatsapp/templates/manage';
+  const [emailTemplates, setEmailTemplates] = useState([]);
+  const [emailLoading, setEmailLoading] = useState(false);
+  const [emailSaving, setEmailSaving] = useState(false);
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
+  const [emailEditing, setEmailEditing] = useState(null);
+  const [emailForm, setEmailForm] = useState({ name: '', subject: '', body: '' });
+  const EMAIL_ENDPOINT = '/tenant/integrations/mail/templates';
 
   const loadCategories = useCallback(async () => {
     try {
@@ -82,6 +90,13 @@ export default function MasterDataPage() {
     finally { setWaLoading(false); }
   }, []);
   useEffect(() => { if (activeTab === 'whatsapp-templates') loadWaTemplates(); }, [activeTab, loadWaTemplates]);
+  const loadEmailTemplates = useCallback(async () => {
+    setEmailLoading(true);
+    try { setEmailTemplates(unwrap(await axiosClient.get(EMAIL_ENDPOINT)) || []); }
+    catch (error) { toast.error(error.response?.data?.error?.message || 'Unable to load email templates.'); }
+    finally { setEmailLoading(false); }
+  }, []);
+  useEffect(() => { if (activeTab === 'email-templates') loadEmailTemplates(); }, [activeTab, loadEmailTemplates]);
 
   const openWaCreate = () => { setWaEditing(null); setWaForm({ name: '', language: 'en_US', category: 'UTILITY', body: '' }); setWaModalOpen(true); };
   const openWaEdit = (template) => { setWaEditing(template); setWaForm({ name: template.name, language: template.language, category: template.category, body: template.components?.find((part) => part.type === 'BODY')?.text || '' }); setWaModalOpen(true); };
@@ -99,6 +114,23 @@ export default function MasterDataPage() {
     if (!window.confirm(`Delete WhatsApp template “${template.name}” from Meta?`)) return;
     try { await axiosClient.delete(`${WA_ENDPOINT}/${encodeURIComponent(template.name)}`); setWaTemplates((items) => items.filter((item) => item.name !== template.name)); toast.success('WhatsApp template deleted.'); }
     catch (error) { toast.error(error.response?.data?.error?.message || 'Unable to delete WhatsApp template.'); }
+  };
+  const openEmailCreate = () => { setEmailEditing(null); setEmailForm({ name: '', subject: '', body: '' }); setEmailModalOpen(true); };
+  const openEmailEdit = (template) => { setEmailEditing(template); setEmailForm({ name: template.name, subject: template.subject, body: template.body }); setEmailModalOpen(true); };
+  const saveEmailTemplate = async (event) => {
+    event.preventDefault(); setEmailSaving(true);
+    try {
+      if (emailEditing) await axiosClient.put(`${EMAIL_ENDPOINT}/${encodeURIComponent(emailEditing.templateId)}`, emailForm);
+      else await axiosClient.post(EMAIL_ENDPOINT, emailForm);
+      await loadEmailTemplates(); setEmailModalOpen(false);
+      toast.success(emailEditing ? 'Email template updated.' : 'Email template created.');
+    } catch (error) { toast.error(error.response?.data?.error?.message || 'Unable to save email template.'); }
+    finally { setEmailSaving(false); }
+  };
+  const deleteEmailTemplate = async (template) => {
+    if (!window.confirm(`Delete email template “${template.name}”?`)) return;
+    try { await axiosClient.delete(`${EMAIL_ENDPOINT}/${encodeURIComponent(template.templateId)}`); setEmailTemplates((items) => items.filter((item) => item.templateId !== template.templateId)); toast.success('Email template deleted.'); }
+    catch (error) { toast.error(error.response?.data?.error?.message || 'Unable to delete email template.'); }
   };
 
   const updateTabScroll = useCallback(() => {
@@ -246,6 +278,13 @@ export default function MasterDataPage() {
         </tbody></table></div>
       </section>}
 
+      {activeTab === 'email-templates' && <section className="master-data-section" role="tabpanel" aria-label="Email Template">
+        <header className="master-data-section-head"><div><h2><Mail size={19} /> Email Template</h2><p>Create reusable subject and message templates for Bulk Mail campaigns.</p></div><button type="button" className="primary master-data-add" onClick={openEmailCreate}><Plus size={16} /> Create Template</button></header>
+        <div className="card table-card master-data-table-wrap"><table className="master-data-table"><thead><tr><th>Name</th><th>Subject</th><th>Message</th><th>Updated</th><th>Actions</th></tr></thead><tbody>
+          {emailLoading ? <tr><td colSpan="5" className="empty">Loading email templates…</td></tr> : emailTemplates.length === 0 ? <tr><td colSpan="5" className="empty">No email templates yet. Create one to use it in Bulk Mail.</td></tr> : emailTemplates.map((template) => <tr key={template.templateId}><td><strong>{template.name}</strong></td><td>{template.subject}</td><td>{template.body}</td><td>{template.updatedAt ? new Date(template.updatedAt).toLocaleDateString() : '—'}</td><td><div className="master-data-actions"><button type="button" title="Edit template" aria-label={`Edit ${template.name}`} onClick={() => openEmailEdit(template)}><Pencil size={16} /></button><button type="button" title="Delete template" aria-label={`Delete ${template.name}`} onClick={() => deleteEmailTemplate(template)}><Trash2 size={16} /></button></div></td></tr>)}
+        </tbody></table></div>
+      </section>}
+
       {modalOpen && <div className="master-data-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setModalOpen(false); }}>
         <section className="master-data-modal" role="dialog" aria-modal="true" aria-labelledby="master-data-modal-title">
           <header><div><span className="eyebrow">TASK CATEGORY</span><h2 id="master-data-modal-title">{editingId ? 'Edit Category' : 'Add Category'}</h2></div><button type="button" aria-label="Close" onClick={() => setModalOpen(false)}><X size={19} /></button></header>
@@ -261,6 +300,14 @@ export default function MasterDataPage() {
       {waModalOpen && <div className="master-data-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !waSaving) setWaModalOpen(false); }}><section className="master-data-modal" role="dialog" aria-modal="true" aria-labelledby="wa-template-title"><header><div><span className="eyebrow">WHATSAPP TEMPLATE</span><h2 id="wa-template-title">{waEditing ? 'Edit Template' : 'Create Template'}</h2></div><button type="button" aria-label="Close" onClick={() => setWaModalOpen(false)}><X size={19} /></button></header><form onSubmit={saveWaTemplate}>
         {!waEditing && <><label>Template Name<input value={waForm.name} onChange={(event) => setWaForm((value) => ({ ...value, name: event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') }))} required maxLength="512" pattern="[a-z0-9_]+" placeholder="order_update" /></label><label>Language<input value={waForm.language} onChange={(event) => setWaForm((value) => ({ ...value, language: event.target.value }))} required maxLength="20" placeholder="en_US" /></label><label>Category<select value={waForm.category} onChange={(event) => setWaForm((value) => ({ ...value, category: event.target.value }))}><option value="UTILITY">Utility</option><option value="MARKETING">Marketing</option></select></label></>}
         <label>Message Body<textarea value={waForm.body} onChange={(event) => setWaForm((value) => ({ ...value, body: event.target.value }))} required maxLength="1024" rows="5" placeholder="Hello {{1}}, your order is ready." /></label><p className="muted" style={{ margin: 0, fontSize: 12 }}>Use numbered placeholders such as {'{{1}}'}. Meta reviews new and edited templates; they appear in the WhatsApp sender after approval.</p><footer><button type="button" onClick={() => setWaModalOpen(false)}>Cancel</button><button type="submit" className="primary" disabled={waSaving}>{waSaving ? 'Submitting…' : waEditing ? 'Save and Resubmit' : 'Submit for Review'}</button></footer>
+      </form></section></div>}
+
+      {emailModalOpen && <div className="master-data-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !emailSaving) setEmailModalOpen(false); }}><section className="master-data-modal" role="dialog" aria-modal="true" aria-labelledby="email-template-title"><header><div><span className="eyebrow">EMAIL TEMPLATE</span><h2 id="email-template-title">{emailEditing ? 'Edit Template' : 'Create Template'}</h2></div><button type="button" aria-label="Close" onClick={() => setEmailModalOpen(false)}><X size={19} /></button></header><form onSubmit={saveEmailTemplate}>
+        <label>Template Name<input value={emailForm.name} onChange={(event) => setEmailForm((value) => ({ ...value, name: event.target.value }))} required maxLength="120" placeholder="e.g. New lead introduction" /></label>
+        <label>Email Subject<input value={emailForm.subject} onChange={(event) => setEmailForm((value) => ({ ...value, subject: event.target.value }))} required maxLength="250" placeholder="e.g. Hello {{name}}, welcome" /></label>
+        <label>Message Body<textarea value={emailForm.body} onChange={(event) => setEmailForm((value) => ({ ...value, body: event.target.value }))} required maxLength="100000" rows="7" placeholder="Write your reusable email message…" /></label>
+        <p className="muted" style={{ margin: 0, fontSize: 12 }}>Personalize with {'{{name}}'} and {'{{email}}'}. These values are filled from each selected lead when the campaign sends.</p>
+        <footer><button type="button" onClick={() => setEmailModalOpen(false)}>Cancel</button><button type="submit" className="primary" disabled={emailSaving}>{emailSaving ? 'Saving…' : emailEditing ? 'Save Changes' : 'Create Template'}</button></footer>
       </form></section></div>}
     </main>
   );

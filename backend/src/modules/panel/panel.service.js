@@ -303,6 +303,7 @@ const MODULE_META = {
     getSubItems: (scope) => {
       if (scope === 'all') {
         return [
+          { label: 'Campaign Reports', path: '/module/reports/campaigns' },
           'Sales Reports',
           'Lead Source Reports',
           'Activity Reports',
@@ -312,13 +313,14 @@ const MODULE_META = {
 
       if (scope === 'team') {
         return [
+          { label: 'Campaign Reports', path: '/module/reports/campaigns' },
           'Team Sales Report',
           'Individual Performance Report',
           'Export',
         ];
       }
 
-      return ['My Performance'];
+      return [{ label: 'Campaign Reports', path: '/module/reports/campaigns' }, 'My Performance'];
     },
   },
 
@@ -462,8 +464,18 @@ async function buildRoleNavigationFromGrants(auth, includeAll = false) {
   // stored with each module as configuration.navigation_key and route.
   const dynamicRows = moduleResult.rows || [];
   const menuByCode = new Map(dynamicRows.filter((m) => !m.parent_id).map((m) => [m.code, m]));
+  const seenLeadNavigationLabels = new Set();
   const filteredCatalogRows = filterModuleNavigationRows(catalogResult.rows, moduleDefinitions.rows)
     .filter((row) => !(row.menu_key === 'healthcare_crm' && ['enquiries','communication'].includes(row.submenu_key)))
+    .filter((row) => {
+      const label=String(row.submenu_label||'').trim().toLowerCase().replace(/\s+/g,' ');
+      if (label === 'reminder' || label === 'reminders') return false;
+      if (row.menu_key !== 'leads') return true;
+      if (label !== 'all leads') return true;
+      if (seenLeadNavigationLabels.has(label)) return false;
+      seenLeadNavigationLabels.add(label);
+      return true;
+    })
     .map((row) => {
       if (row.menu_key !== 'healthcare_crm') return row;
       if (row.submenu_key === 'appointments') return { ...row, submenu_label: 'Appointment', parent_submenu_key: 'patients' };
@@ -511,18 +523,28 @@ async function buildRoleNavigationFromGrants(auth, includeAll = false) {
       .filter((grant) => grant.menu_key === menuKey && (grant.submenu_key || '') === (submenuKey || ''))
       .map((grant) => grant.action_code))];
   const menus = new Map();
-  const orderedCatalogRows = [...catalogRows.values()].sort((a, b) => Number(Boolean(a.parent_submenu_key)) - Number(Boolean(b.parent_submenu_key)) || (a.submenu_sort_order || 0) - (b.submenu_sort_order || 0));
+  const seenAllLeads = new Set();
+  const orderedCatalogRows = [...catalogRows.values()]
+    .filter((row) => {
+      const label=String(row.submenu_label||'').trim().toLowerCase().replace(/\s+/g,' ');
+      if(label==='reminder'||label==='reminders')return false;
+      if (row.menu_key !== 'leads') return true;
+      if(label!=='all leads')return true;
+      if(seenAllLeads.has(label))return false;
+      seenAllLeads.add(label);
+      return true;
+    })
+    .sort((a, b) => Number(Boolean(a.parent_submenu_key)) - Number(Boolean(b.parent_submenu_key)) || (a.submenu_sort_order || 0) - (b.submenu_sort_order || 0));
   for (const row of orderedCatalogRows) {
     const menuGrant = viewGrants.get(`${row.menu_key}.`);
     const submenuGrant = row.submenu_key
       ? viewGrants.get(`${row.menu_key}.${row.submenu_key}`)
       : null;
-    const parentGrant = row.parent_submenu_key
-      ? viewGrants.get(`${row.menu_key}.${row.parent_submenu_key}`)
-      : null;
     const grant = includeAll
       ? { scope: 'all' }
-      : submenuGrant || (!row.submenu_key ? menuGrant : null) || parentGrant;
+      // A group's view grant only makes the dropdown available. Nested pages
+      // require their own view grant so unselected children stay hidden.
+      : submenuGrant || (!row.submenu_key ? menuGrant : null);
     if (!grant) continue;
 
     if (!menus.has(row.menu_key)) {
@@ -553,9 +575,7 @@ async function buildRoleNavigationFromGrants(auth, includeAll = false) {
         path: submenuPath,
         sortOrder: row.submenu_sort_order,
         scope: grant.scope || (includeAll ? 'all' : 'own'),
-        actions: actionsFor(row.menu_key, row.submenu_key).length
-          ? actionsFor(row.menu_key, row.submenu_key)
-          : actionsFor(row.menu_key, row.parent_submenu_key),
+        actions: actionsFor(row.menu_key, row.submenu_key),
         subItems: [],
       };
       const menu = menus.get(row.menu_key);

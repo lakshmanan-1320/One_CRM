@@ -60,7 +60,9 @@ async function run() {
 
     for (const file of files) {
       const migrationName = path.basename(file, '.sql');
-      if (appliedSet.has(migrationName)) {
+      // Older migration files may record the full filename (including .sql),
+      // while this runner records the basename without the extension.
+      if (appliedSet.has(migrationName) || appliedSet.has(file)) {
         console.log(`[migrate-master]   SKIP  ${file} (already applied)`);
         skippedCount++;
         continue;

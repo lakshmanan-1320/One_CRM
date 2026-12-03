@@ -201,7 +201,8 @@ async function findNavigationCatalog(auth) {
             s.module_code AS submenu_module_code,
             COALESCE(s.module_code,m.module_code) AS module_code,
             ARRAY_REMOVE(ARRAY[m.module_code,s.module_code],NULL) AS module_codes,
-            s.submenu_key, s.submenu_label, s.submenu_path, s.sort_order AS submenu_sort_order
+            s.submenu_key, s.submenu_label, s.submenu_path, s.sort_order AS submenu_sort_order,
+            s.parent_submenu_key
      FROM client_navigation_menus m
      LEFT JOIN client_navigation_submenus s ON s.menu_key = m.menu_key AND s.is_active
      WHERE m.is_active ORDER BY m.sort_order, s.sort_order`

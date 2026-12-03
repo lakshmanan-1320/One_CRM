@@ -5,6 +5,8 @@ const { filterModuleNavigationRows } = require('../panel/moduleNavigation');
 const { audit } = require('../../common/services/audit.service');
 const ApiError = require('../../common/errors/ApiError');
 
+const flattenNavigationItems = (items = []) => items.flatMap((item) => [item, ...flattenNavigationItems(item.subItems || [])]);
+
 async function listUsers(auth, scope = 'own') {
   const result = await usersRepository.findUsers(auth, scope);
   return result.rows;
@@ -31,9 +33,10 @@ async function getNavigationCatalog(auth) {
       key: row.menu_key, label: row.menu_label, path: row.menu_path,
       icon: row.icon, sortOrder: row.menu_sort_order, subItems: [],
     });
-    if (row.submenu_key) menus.get(row.menu_key).subItems.push({
+    if (row.submenu_key && !menus.get(row.menu_key).subItems.some((item) => item.key === row.submenu_key)) menus.get(row.menu_key).subItems.push({
       key: row.submenu_key, label: row.submenu_label, path: row.submenu_path,
       sortOrder: row.submenu_sort_order, actions: ['view', 'create', 'edit', 'delete'],
+      parentSubmenuKey: row.parent_submenu_key || null,
     });
   }
   const roots = new Map((enabledModules.rows || [])
@@ -72,6 +75,34 @@ async function getNavigationCatalog(auth) {
   }
   const catalog = [...menus.values()];
   catalog.forEach((menu) => {
+    const itemsByKey = new Map(menu.subItems.map((item) => [item.key, item]));
+    menu.subItems.forEach((item) => { item.subItems = []; });
+    menu.subItems.forEach((item) => {
+      const parent = item.parentSubmenuKey && itemsByKey.get(item.parentSubmenuKey);
+      if (parent) parent.subItems.push(item);
+    });
+    menu.subItems = menu.subItems.filter((item) => !item.parentSubmenuKey || !itemsByKey.has(item.parentSubmenuKey));
+    menu.subItems.forEach((item) => {
+      item.subItems.sort((a, b) => a.sortOrder - b.sortOrder);
+      delete item.parentSubmenuKey;
+      if (!item.subItems.length) delete item.subItems;
+    });
+  });
+  catalog.forEach((menu) => {
+    const isLeadsMenu=String(menu.key||'').toLowerCase()==='leads';
+    const seenAllLeads=new Set();
+    const removeLeadDuplicatesAndReminders=(items=[])=>items.flatMap((item)=>{
+      const label=String(item.label||'').trim().toLowerCase().replace(/\s+/g,' ');
+      if(label==='reminder'||label==='reminders')return [];
+      if(isLeadsMenu&&label==='all leads'){
+        if(seenAllLeads.has(label))return [];
+        seenAllLeads.add(label);
+      }
+      return [{...item,...(item.subItems?{subItems:removeLeadDuplicatesAndReminders(item.subItems)}:{})}];
+    });
+    menu.subItems=removeLeadDuplicatesAndReminders(menu.subItems);
+  });
+  catalog.forEach((menu) => {
     if (!menu.subItems.length) menu.actions = ['view', 'create', 'edit', 'delete'];
   });
   if (auth.panel !== 'manager') return catalog;
@@ -82,15 +113,22 @@ async function getNavigationCatalog(auth) {
     if (!actionsBySubmenu.has(key)) actionsBySubmenu.set(key, []);
     actionsBySubmenu.get(key).push(grant.action_code);
   });
+  const projectSubmenu = (menu, subItem) => {
+    const subItems = (subItem.subItems || []).map((child) => projectSubmenu(menu, child))
+      .filter((child) => child.actions.length > 0 || child.subItems.length > 0);
+    return {
+      ...subItem,
+      actions: actionsBySubmenu.get(`${menu.key}.${subItem.key}`) || [],
+      subItems,
+    };
+  };
   return catalog.map((menu) => ({
     ...menu,
     ...(menu.subItems.length === 0
       ? { actions: actionsBySubmenu.get(`${menu.key}.`) || [] }
       : {}),
-    subItems: menu.subItems.map((subItem) => ({
-      ...subItem,
-      actions: actionsBySubmenu.get(`${menu.key}.${subItem.key}`) || [],
-    })).filter((subItem) => subItem.actions.length > 0),
+    subItems: menu.subItems.map((subItem) => projectSubmenu(menu, subItem))
+      .filter((subItem) => subItem.actions.length > 0 || subItem.subItems.length > 0),
   })).filter((menu) => menu.subItems.length > 0 || menu.actions?.length > 0);
 }
 
@@ -122,7 +160,7 @@ async function saveNavigationGrants(auth, userId, grants) {
   if (unique.size !== grants.length) throw ApiError.badRequest('Duplicate access grants are not allowed', 'DUPLICATE_ACCESS_GRANT');
   const catalog = await getNavigationCatalog(auth);
   const allowed = new Set(catalog.flatMap((menu) => menu.subItems.length
-    ? menu.subItems.map((item) => `${menu.key}.${item.key}`)
+    ? flattenNavigationItems(menu.subItems).map((item) => `${menu.key}.${item.key}`)
     : [`${menu.key}.`]));
   if (keys.some(([menuKey, submenuKey]) => !allowed.has(`${menuKey}.${submenuKey}`))) {
     throw ApiError.badRequest('One or more selected menu items are unavailable', 'INVALID_ACCESS_MENU');
@@ -140,7 +178,7 @@ async function saveNavigationGrants(auth, userId, grants) {
 
 function validateNavigationGrantList(grants, catalog, allowedScopes = ['own', 'direct_reports', 'team', 'role_tree', 'all']) {
   const keys = new Set(catalog.flatMap((menu) => menu.subItems.length
-    ? menu.subItems.map((item) => `${menu.key}.${item.key}`)
+    ? flattenNavigationItems(menu.subItems).map((item) => `${menu.key}.${item.key}`)
     : [`${menu.key}.`]));
   const seen = new Set();
   for (const grant of grants) {

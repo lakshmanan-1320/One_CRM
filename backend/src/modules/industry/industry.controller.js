@@ -2,6 +2,9 @@ const industryService = require('./industry.service');
 const { ok, created } = require('../../common/utils/http');
 const { visibleOwnerSql, tenantModuleNavigationEnabled } = require('../../common/middlewares/permissions');
 const { syncReferralsFromAppointment } = require('./healthcareReferrals/referrals.service');
+const appointmentWhatsapp = require('./healthcareAppointmentWhatsapp');
+const masterDb = require('../../infrastructure/masterDb');
+const whatsappService = require('../platform/whatsapp/whatsapp.service');
 
 async function getCourses(req, res, next) {
   try {
@@ -99,7 +102,7 @@ async function listPatients(req, res, next) {
       `SELECT patient_id, patient_code, patient_name, date_of_birth, age, gender,
               mobile_number, alternate_number, email, blood_group, address, city, state,
               emergency_contact, registration_date, aadhaar_number, patient_type,
-              linked_record_type, linked_record_id, linked_record_name,
+              linked_record_type, linked_record_id, linked_record_name, registration_source,
               patient_photo, is_active, created_at, updated_at
          FROM healthcare_patients ORDER BY created_at DESC`
     );
@@ -131,11 +134,11 @@ async function getPatientTimeline(req, res, next) {
            SELECT menu_key,submenu_key,action_code FROM role_navigation_permissions
             WHERE role_id=$2 AND NOT EXISTS(SELECT 1 FROM client_user_navigation_overrides WHERE user_id=$1 AND updated_by IS NOT NULL)
          ) SELECT DISTINCT menu_key,submenu_key FROM effective_navigation
-            WHERE action_code='view' AND menu_key='healthcare_crm'`, [req.auth.userId, req.auth.roleId]
+            WHERE action_code='view' AND menu_key IN ('healthcare_crm','communication','activities')`, [req.auth.userId, req.auth.roleId]
       );
-      allowed = new Set(permissions.rows.map((row) => row.submenu_key));
+      allowed = new Set(permissions.rows.map((row) => `${row.menu_key}.${row.submenu_key}`));
     }
-    const can = (submenu) => !allowed || allowed.has(submenu);
+    const can = (submenu, menu = 'healthcare_crm') => !allowed || allowed.has(`${menu}.${submenu}`);
     const timeline = [{
       eventId: `patient:${patientId}`, specialtyKey: 'healthcare', moduleCode: 'hc_patient_management',
       eventType: 'patient_registered', title: 'Patient registered', summary: 'Patient profile created',
@@ -176,6 +179,45 @@ async function getPatientTimeline(req, res, next) {
       }));
     }
 
+    if (can('call_logs','communication') || can('calls','activities')) {
+      const callMenu=can('call_logs','communication')?'communication':'activities';
+      const callSubmenu=callMenu==='communication'?'call_logs':'calls';
+      const calls = await req.tenantPool.query(`SELECT call_id,direction,phone_number,call_status,outcome,duration_seconds,notes,
+          COALESCE(started_at,created_at) AS occurred_at
+        FROM calls WHERE patient_id=$1 ORDER BY COALESCE(started_at,created_at) DESC`,[patientId]);
+      calls.rows.forEach((row)=>timeline.push({
+        eventId:`call:${row.call_id}`,specialtyKey:'healthcare',moduleCode:'comm_calling',menuKey:callMenu,submenuKey:callSubmenu,
+        eventType:'call',title:`${String(row.direction||'phone').replaceAll('_',' ')} call`,
+        summary:[row.outcome,row.call_status,row.duration_seconds?`${row.duration_seconds}s`:null,row.notes].filter(Boolean).join(' · '),
+        status:row.call_status||row.outcome||null,occurredAt:row.occurred_at,sourceType:'call',sourceId:row.call_id,
+        metadata:{phoneNumber:row.phone_number,direction:row.direction},
+      }));
+    }
+
+    if (can('sms','communication')) {
+      const messages = await req.tenantPool.query(`SELECT message_id,channel,direction,recipient,sender,body,status,sent_at,status_updated_at
+        FROM messages WHERE patient_id=$1 AND channel='sms' ORDER BY COALESCE(sent_at,status_updated_at) DESC NULLS LAST`,[patientId]);
+      messages.rows.forEach((row)=>timeline.push({
+        eventId:`message:${row.message_id}`,specialtyKey:'healthcare',moduleCode:`comm_${row.channel||'messaging'}`,menuKey:'communication',submenuKey:row.channel==='sms'?'sms':'sms',
+        eventType:`${row.channel||'message'}_message`,title:`${String(row.direction||'').replaceAll('_',' ')} ${row.channel||'message'}`,
+        summary:String(row.body||'').slice(0,240),status:row.status||null,occurredAt:row.sent_at||row.status_updated_at,
+        sourceType:'message',sourceId:row.message_id,metadata:{recipient:row.recipient,sender:row.sender},
+      }));
+    }
+
+    const tenantId = req.auth?.tenantId || req.tenantMeta?.tenant_id;
+    if (tenantId && can('whatsapp','communication')) {
+      await whatsappService.ensureSchema();
+      const { rows: whatsappMessages } = await masterDb.query(`SELECT message_id,direction,message_type,body,status,timestamp,wa_id
+        FROM public.whatsapp_messages WHERE tenant_id=$1 AND patient_id=$2 ORDER BY timestamp DESC`,[tenantId,patientId]);
+      whatsappMessages.forEach((row)=>timeline.push({
+        eventId:`whatsapp:${row.message_id}`,specialtyKey:'healthcare',moduleCode:'comm_whatsapp',menuKey:'communication',submenuKey:'whatsapp',
+        eventType:'whatsapp_message',title:`${String(row.direction||'').replaceAll('_',' ')} WhatsApp message`,
+        summary:String(row.body||row.message_type||'').slice(0,240),status:row.status||null,occurredAt:row.timestamp,
+        sourceType:'whatsapp_message',sourceId:row.message_id,metadata:{messageType:row.message_type,phone:row.wa_id},
+      }));
+    }
+
     const generic = await req.tenantPool.query(
       `SELECT event_id,patient_id,specialty_key,module_code,menu_key,submenu_key,event_type,title,summary,status,occurred_at,source_type,source_id,metadata
          FROM healthcare_patient_timeline_events WHERE patient_id=$1 ORDER BY occurred_at DESC`, [patientId]
@@ -188,7 +230,6 @@ async function getPatientTimeline(req, res, next) {
 
     const navigationTargets = [...new Map(timeline.filter((event) => event.submenuKey)
       .map((event) => [`${event.menuKey}.${event.submenuKey}`, { menuKey: event.menuKey, submenuKey: event.submenuKey }])).values()];
-    const tenantId = req.auth?.tenantId || req.tenantMeta?.tenant_id;
     const enabledTargets = await Promise.all(navigationTargets.map(async (target) => ({
       key: `${target.menuKey}.${target.submenuKey}`,
       enabled: await tenantModuleNavigationEnabled(tenantId, req.tenantPool, [target]),
@@ -232,24 +273,27 @@ async function resolvePatientPerson(pool, type, id) {
 async function createPatient(req, res, next) {
   try {
     const d = req.body || {};
-    if (!Number.isInteger(Number(d.age)) || Number(d.age) < 0 || Number(d.age) > 120 || !d.gender || !String(d.mobileNumber || '').trim()) {
-      return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Select a contact or lead, age, gender, and mobile number.' } });
+    if (!String(d.patientName || '').trim() || !Number.isInteger(Number(d.age)) || Number(d.age) < 0 || Number(d.age) > 120 || !['Male','Female','Other'].includes(d.gender) || !String(d.mobileNumber || '').trim()) {
+      return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Enter patient name, valid age, gender, and mobile number.' } });
     }
-    const linkedRecord = await resolvePatientPerson(req.tenantPool, d.linkedRecordType, d.linkedRecordId);
-    if (!linkedRecord) return res.status(400).json({ success: false, error: { code: 'INVALID_PATIENT_LINK', message: 'Select an active contact or an existing lead.' } });
+    const source = d.registrationSource || d.linkedRecordType || 'walk_in';
+    if (!['walk_in','lead','contact'].includes(source)) return res.status(400).json({ success: false, error: { code: 'INVALID_REGISTRATION_SOURCE', message: 'Choose Walk-in, Lead, or Contact as the registration source.' } });
+    const linkedRecord = source === 'walk_in' ? null : await resolvePatientPerson(req.tenantPool, source, d.linkedRecordId);
+    if (source !== 'walk_in' && !linkedRecord) return res.status(400).json({ success: false, error: { code: 'INVALID_PATIENT_LINK', message: 'Select an active contact or an existing lead for this registration source.' } });
+    const patientName = String(linkedRecord?.name || d.patientName).trim();
     const result = await req.tenantPool.query(
       `INSERT INTO healthcare_patients
         (patient_name,date_of_birth,age,gender,mobile_number,alternate_number,email,blood_group,
          address,city,state,emergency_contact,registration_date,aadhaar_number,patient_type,patient_photo,
-         linked_record_type,linked_record_id,linked_record_name)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,COALESCE($13::date,CURRENT_DATE),$14,$15,$16,$17,$18,$19)
+         linked_record_type,linked_record_id,linked_record_name,registration_source)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,COALESCE($13::date,CURRENT_DATE),$14,$15,$16,$17,$18,$19,$20)
        RETURNING patient_id, patient_code, patient_name, date_of_birth, age, gender, mobile_number,
          alternate_number,email,blood_group,address,city,state,emergency_contact,registration_date,
-         aadhaar_number,patient_type,patient_photo,linked_record_type,linked_record_id,linked_record_name,is_active,created_at,updated_at`,
-      [linkedRecord.name, d.dateOfBirth || null, Number(d.age), d.gender, String(d.mobileNumber).trim(), d.alternateNumber || null,
+         aadhaar_number,patient_type,patient_photo,linked_record_type,linked_record_id,linked_record_name,registration_source,is_active,created_at,updated_at`,
+      [patientName, d.dateOfBirth || null, Number(d.age), d.gender, String(d.mobileNumber).trim(), d.alternateNumber || null,
        d.email || null, d.bloodGroup || null, d.address || null, d.city || null, d.state || null,
        d.emergencyContact || null, d.registrationDate || null, d.aadhaarNumber || null,
-       d.patientType || 'New', d.patientPhoto || null, d.linkedRecordType, d.linkedRecordId, linkedRecord.name]
+       d.patientType || 'New', d.patientPhoto || null, source === 'walk_in' ? null : source, source === 'walk_in' ? null : d.linkedRecordId, linkedRecord?.name || null, source]
     );
     return created(res, result.rows[0]);
   } catch (err) { next(err); }
@@ -258,23 +302,27 @@ async function createPatient(req, res, next) {
 async function updatePatient(req, res, next) {
   try {
     const d = req.body || {};
-    const linkedRecord = await resolvePatientPerson(req.tenantPool, d.linkedRecordType, d.linkedRecordId);
-    if (!linkedRecord) return res.status(400).json({ success: false, error: { code: 'INVALID_PATIENT_LINK', message: 'Select an active contact or an existing lead.' } });
+    const source = d.registrationSource || d.linkedRecordType || 'walk_in';
+    if (!['walk_in','lead','contact'].includes(source)) return res.status(400).json({ success: false, error: { code: 'INVALID_REGISTRATION_SOURCE', message: 'Choose Walk-in, Lead, or Contact as the registration source.' } });
+    const linkedRecord = source === 'walk_in' ? null : await resolvePatientPerson(req.tenantPool, source, d.linkedRecordId);
+    if (source !== 'walk_in' && !linkedRecord) return res.status(400).json({ success: false, error: { code: 'INVALID_PATIENT_LINK', message: 'Select an active contact or an existing lead for this registration source.' } });
+    const patientName = String(linkedRecord?.name || d.patientName || '').trim();
+    if (!patientName) return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Enter the patient name.' } });
     const result = await req.tenantPool.query(
       `UPDATE healthcare_patients SET patient_name=$2,date_of_birth=$3,age=$4,gender=$5,
          mobile_number=$6,alternate_number=$7,email=$8,blood_group=$9,address=$10,city=$11,
          state=$12,emergency_contact=$13,registration_date=$14,aadhaar_number=$15,
          patient_type=$16,patient_photo=$17,linked_record_type=$18,linked_record_id=$19,
-         linked_record_name=$20,updated_at=NOW()
+         linked_record_name=$20,registration_source=$21,updated_at=NOW()
        WHERE patient_id=$1
        RETURNING patient_id,patient_code,patient_name,date_of_birth,age,gender,mobile_number,
          alternate_number,email,blood_group,address,city,state,emergency_contact,registration_date,
-         aadhaar_number,patient_type,patient_photo,linked_record_type,linked_record_id,linked_record_name,is_active,created_at,updated_at`,
-      [req.params.patientId, linkedRecord.name, d.dateOfBirth || null, Number(d.age),
+         aadhaar_number,patient_type,patient_photo,linked_record_type,linked_record_id,linked_record_name,registration_source,is_active,created_at,updated_at`,
+      [req.params.patientId, patientName, d.dateOfBirth || null, Number(d.age),
        d.gender, String(d.mobileNumber || '').trim(), d.alternateNumber || null, d.email || null,
        d.bloodGroup || null, d.address || null, d.city || null, d.state || null,
        d.emergencyContact || null, d.registrationDate, d.aadhaarNumber || null,
-       d.patientType || 'New', d.patientPhoto || null, d.linkedRecordType, d.linkedRecordId, linkedRecord.name]
+       d.patientType || 'New', d.patientPhoto || null, source === 'walk_in' ? null : source, source === 'walk_in' ? null : d.linkedRecordId, linkedRecord?.name || null, source]
     );
     if (!result.rowCount) return res.status(404).json({ success: false, error: { code: 'PATIENT_NOT_FOUND', message: 'Patient not found.' } });
     return ok(res, result.rows[0]);
@@ -663,7 +711,9 @@ async function createHealthcareAppointment(req, res, next) {
 
 async function listHealthcareAppointments(req, res, next) {
   try {
-    const result = await req.tenantPool.query(`SELECT a.appointment_id,a.appointment_code,a.patient_id,p.patient_code,p.patient_name,p.mobile_number,a.doctor_id,d.doctor_name,d.doctor_code,a.department_id,dep.department_name,a.starts_at,a.ends_at,a.status,a.appointment_type,a.priority,a.remarks,a.created_at
+    const result = await req.tenantPool.query(`SELECT a.appointment_id,a.appointment_code,a.patient_id,p.patient_code,p.patient_name,p.mobile_number,a.doctor_id,d.doctor_name,d.doctor_code,a.department_id,dep.department_name,a.starts_at,a.ends_at,a.status,a.appointment_type,a.priority,a.remarks,a.appointment_whatsapp_opt_in,
+        COALESCE((SELECT json_agg(json_build_object('type',n.notification_type,'status',n.status,'lastError',n.last_error) ORDER BY n.scheduled_at)
+          FROM healthcare_appointment_whatsapp_notifications n WHERE n.appointment_id=a.appointment_id),'[]'::json) AS whatsapp_notifications,a.created_at
       FROM healthcare_appointments a LEFT JOIN healthcare_patients p ON p.patient_id=a.patient_id
       JOIN healthcare_doctors d ON d.doctor_id=a.doctor_id LEFT JOIN healthcare_departments dep ON dep.department_id=a.department_id
       ORDER BY a.starts_at DESC LIMIT 2000`);
@@ -735,9 +785,15 @@ async function bookHealthcareAppointment(req, res, next) {
     const status = ['scheduled','completed','cancelled','no_show','reschedule_required'].includes(d.status) ? d.status : 'scheduled';
     const endMinute = minute + duration;
     const endsAt = `${date}T${String(Math.floor(endMinute/60)).padStart(2,'0')}:${String(endMinute%60).padStart(2,'0')}:00`;
-    const values = [d.patientId,d.doctorId,d.departmentId,d.startsAt,endsAt,status,d.appointmentType==='returning_patient'?'follow_up':'new',d.consultationFee ? Number(d.consultationFee) : null,doctor.rows[0].consultation_fee,types.includes(d.appointmentType)?d.appointmentType:'new_patient',priorities.includes(d.priority)?d.priority:'normal',d.remarks||null];
+    const whatsappConsent = d.whatsappConsentConfirmed === true;
+    if (whatsappConsent) {
+      const config = await req.tenantPool.query(`SELECT COUNT(*)::int AS configured FROM healthcare_whatsapp_reminder_configs WHERE event_key IN ('appointment_confirmation','appointment_reminder') AND is_active=true`);
+      if (config.rows[0]?.configured !== 2) return res.status(400).json({ success:false,error:{code:'APPOINTMENT_WHATSAPP_NOT_CONFIGURED',message:'Set up approved confirmation and reminder templates in Appointments → WhatsApp reminder settings before choosing WhatsApp consent.'} });
+    }
+    const values = [d.patientId,d.doctorId,d.departmentId,d.startsAt,endsAt,status,d.appointmentType==='returning_patient'?'follow_up':'new',d.consultationFee ? Number(d.consultationFee) : null,doctor.rows[0].consultation_fee,types.includes(d.appointmentType)?d.appointmentType:'new_patient',priorities.includes(d.priority)?d.priority:'normal',d.remarks||null,whatsappConsent,req.auth?.userId || null];
     if (req.params.appointmentId) {
-      const result = await req.tenantPool.query(`UPDATE healthcare_appointments SET patient_id=$2,doctor_id=$3,department_id=$4,starts_at=$5,ends_at=$6,status=$7,visit_type=$8,consultation_fee=COALESCE($9::numeric,$10::numeric,0),appointment_type=$11,priority=$12,remarks=$13,updated_at=NOW() WHERE appointment_id=$1 RETURNING *`, [req.params.appointmentId,...values]);
+      const previousResult = await req.tenantPool.query(`SELECT patient_id,doctor_id,department_id,starts_at,appointment_whatsapp_opt_in FROM healthcare_appointments WHERE appointment_id=$1`, [req.params.appointmentId]);
+      const result = await req.tenantPool.query(`UPDATE healthcare_appointments SET patient_id=$2,doctor_id=$3,department_id=$4,starts_at=$5,ends_at=$6,status=$7,visit_type=$8,consultation_fee=COALESCE($9::numeric,$10::numeric,0),appointment_type=$11,priority=$12,remarks=$13,appointment_whatsapp_opt_in=$14,appointment_whatsapp_opt_in_at=CASE WHEN $14 THEN NOW() ELSE NULL END,appointment_whatsapp_opt_in_by=CASE WHEN $14 THEN $15::uuid ELSE NULL END,updated_at=NOW() WHERE appointment_id=$1 RETURNING *`, [req.params.appointmentId,...values]);
       if (!result.rowCount) return res.status(404).json({ success: false, error: { code: 'APPOINTMENT_NOT_FOUND', message: 'Appointment not found.' } });
       await syncReferralsFromAppointment(req.auth, result.rows[0].appointment_id);
       return ok(res,result.rows[0]);
@@ -745,6 +801,23 @@ async function bookHealthcareAppointment(req, res, next) {
     const result = await req.tenantPool.query(`INSERT INTO healthcare_appointments(patient_id,doctor_id,department_id,starts_at,ends_at,status,visit_type,consultation_fee,appointment_type,priority,remarks) VALUES($1,$2,$3,$4,$5,$6,$7,COALESCE($8::numeric,$9::numeric,0),$10,$11,$12) RETURNING *`, [d.patientId,d.doctorId,d.departmentId,d.startsAt,endsAt,status,d.appointmentType==='returning_patient'?'follow_up':'new',d.consultationFee ? Number(d.consultationFee) : null,doctor.rows[0].consultation_fee,types.includes(d.appointmentType)?d.appointmentType:'new_patient',priorities.includes(d.priority)?d.priority:'normal',d.remarks||null]);
     await syncReferralsFromAppointment(req.auth, result.rows[0].appointment_id);
     return created(res,result.rows[0]);
+      const previous = previousResult.rows[0];
+      const changed = !previous || previous.patient_id !== d.patientId || previous.doctor_id !== d.doctorId || previous.department_id !== d.departmentId || new Date(previous.starts_at).getTime() !== new Date(d.startsAt).getTime() || previous.appointment_whatsapp_opt_in !== whatsappConsent;
+      if (changed || status !== 'scheduled') {
+        try {
+          if (whatsappConsent && status === 'scheduled') await appointmentWhatsapp.scheduleForAppointment(req.tenantPool, { appointmentId: result.rows[0].appointment_id, startsAt: result.rows[0].starts_at, status, consentConfirmed: true, refreshConfirmation: true });
+          else await appointmentWhatsapp.cancelForAppointment(req.tenantPool, result.rows[0].appointment_id);
+        } catch (notificationError) { console.error('[HealthcareAppointmentWhatsApp] could not update queued notifications:', notificationError.message); }
+      }
+      return ok(res,result.rows[0]);
+    }
+    const result = await req.tenantPool.query(`INSERT INTO healthcare_appointments(patient_id,doctor_id,department_id,starts_at,ends_at,status,visit_type,consultation_fee,appointment_type,priority,remarks,appointment_whatsapp_opt_in,appointment_whatsapp_opt_in_at,appointment_whatsapp_opt_in_by) VALUES($1,$2,$3,$4,$5,$6,$7,COALESCE($8::numeric,$9::numeric,0),$10,$11,$12,$13,CASE WHEN $13 THEN NOW() ELSE NULL END,CASE WHEN $13 THEN $14::uuid ELSE NULL END) RETURNING *`, [d.patientId,d.doctorId,d.departmentId,d.startsAt,endsAt,status,d.appointmentType==='returning_patient'?'follow_up':'new',d.consultationFee ? Number(d.consultationFee) : null,doctor.rows[0].consultation_fee,types.includes(d.appointmentType)?d.appointmentType:'new_patient',priorities.includes(d.priority)?d.priority:'normal',d.remarks||null,whatsappConsent,req.auth?.userId || null]);
+    let whatsappNotificationsQueued = 0, whatsappQueueError = null;
+    if (whatsappConsent && status === 'scheduled') {
+      try { whatsappNotificationsQueued = await appointmentWhatsapp.scheduleForAppointment(req.tenantPool, { appointmentId: result.rows[0].appointment_id, startsAt: result.rows[0].starts_at, status, consentConfirmed: true }); }
+      catch (notificationError) { whatsappQueueError = notificationError.message; console.error('[HealthcareAppointmentWhatsApp] could not queue notifications:', notificationError.message); }
+    }
+    return created(res,{ ...result.rows[0], whatsappNotificationsQueued, whatsappQueueError });
   } catch (err) { next(err); }
 }
 
@@ -1042,11 +1115,17 @@ async function updateHealthcareAppointmentStatus(req, res, next) {
     const status = req.body?.status;
     if (!allowed.includes(status)) return res.status(400).json({ success: false, error: { code: 'INVALID_APPOINTMENT_STATUS', message: 'Choose a valid appointment outcome.' } });
     const result = await req.tenantPool.query(
-      `UPDATE healthcare_appointments SET status=$2,updated_at=NOW() WHERE appointment_id=$1 RETURNING appointment_id,status,updated_at`,
+      `UPDATE healthcare_appointments SET status=$2,updated_at=NOW() WHERE appointment_id=$1 RETURNING appointment_id,status,updated_at,starts_at,appointment_whatsapp_opt_in,appointment_whatsapp_opt_in_at,appointment_whatsapp_opt_in_by`,
       [req.params.appointmentId, status]
     );
     if (!result.rowCount) return res.status(404).json({ success: false, error: { code: 'APPOINTMENT_NOT_FOUND', message: 'Appointment not found.' } });
     await syncReferralsFromAppointment(req.auth, result.rows[0].appointment_id);
+    if (status === 'scheduled' && result.rows[0].appointment_whatsapp_opt_in) {
+      try { await appointmentWhatsapp.scheduleForAppointment(req.tenantPool, { appointmentId: result.rows[0].appointment_id, startsAt: result.rows[0].starts_at, status, consentConfirmed: true }); }
+      catch (notificationError) { console.error('[HealthcareAppointmentWhatsApp] could not reschedule notifications:', notificationError.message); }
+    } else {
+      await appointmentWhatsapp.cancelForAppointment(req.tenantPool, result.rows[0].appointment_id);
+    }
     return ok(res, result.rows[0]);
   } catch (err) { next(err); }
 }

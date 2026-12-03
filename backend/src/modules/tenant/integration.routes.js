@@ -8,7 +8,7 @@ const { smsService, workspaceRouter: smsRoutes } = require('../sms');
 const whatsapp = require('../platform/whatsapp/whatsapp.service');
 const { callingService, workspaceRouter: callingRoutes } = require('../calling');
 const { requirePanel } = require('../../common/middlewares/auth');
-const { requirePermission } = require('../../common/middlewares/permissions');
+const { requirePermission, requireTenantNavigationPermission } = require('../../common/middlewares/permissions');
 
 const router = express.Router();
 // SMS checks access per action (team members can send), so it is mounted before the admin-only guard.
@@ -86,6 +86,17 @@ router.get('/meetings/records', requirePermission('meetings.view'), async (req, 
     );
     return res.json({ success: true, data: rows });
   } catch (error) { return sendError(res, error); }
+});
+
+router.get('/mail/campaign-performance', requirePermission('reports.view'), async (req,res) => {
+  try {
+    const [emailCampaigns,whatsappCampaigns]=await Promise.all([
+      mailbox.listEmailCampaigns(req.auth.tenantPool),
+      whatsapp.reportCampaigns(req.auth.tenantId)
+    ]);
+    const summary={campaigns:emailCampaigns.length+whatsappCampaigns.length,emailSent:emailCampaigns.reduce((sum,item)=>sum+Number(item.sent||0),0),emailOpened:emailCampaigns.reduce((sum,item)=>sum+Number(item.opened||0),0),emailClicks:emailCampaigns.reduce((sum,item)=>sum+Number(item.clicked||0),0),emailBounced:emailCampaigns.reduce((sum,item)=>sum+Number(item.bounced||0),0),emailUnsubscribed:emailCampaigns.reduce((sum,item)=>sum+Number(item.unsubscribed||0),0),whatsappDelivered:whatsappCampaigns.reduce((sum,item)=>sum+Number(item.delivered||0),0),whatsappRead:whatsappCampaigns.reduce((sum,item)=>sum+Number(item.read||0),0),whatsappFailed:whatsappCampaigns.reduce((sum,item)=>sum+Number(item.failed||0),0)};
+    return res.json({success:true,data:{summary,emailCampaigns,whatsappCampaigns}});
+  } catch(error) { return sendError(res,error); }
 });
 
 router.use(requirePanel('client_admin'));
@@ -313,6 +324,9 @@ router.get('/whatsapp/inbox', async (req,res) => { try { return res.json({succes
 router.post('/whatsapp/send', async (req,res) => { try { return res.status(202).json({success:true,data:await whatsapp.send(req.auth.tenantId,req.body,req.auth.tenantPool)}); } catch(error) { return sendError(res,error); } });
 router.post('/whatsapp/send-file', express.raw({ type: 'application/octet-stream', limit: '100mb' }), async (req,res) => { try { return res.status(202).json({success:true,data:await whatsapp.sendDocument(req.auth.tenantId,{leadId:req.query.leadId,filename:req.query.filename,caption:req.query.caption},req.body,req.auth.tenantPool)}); } catch(error) { return sendError(res,error); } });
 router.post('/whatsapp/send-template', async (req,res) => { try { return res.status(202).json({success:true,data:await whatsapp.sendTemplate(req.auth.tenantId,req.body,req.auth.tenantPool,req.auth.userId)}); } catch(error) { return sendError(res,error); } });
+router.get('/whatsapp/campaigns', async (req,res) => { try { return res.json({success:true,data:await whatsapp.listCampaigns(req.auth.tenantId)}); } catch(error) { return sendError(res,error); } });
+router.get('/whatsapp/campaigns/:campaignId', async (req,res) => { try { return res.json({success:true,data:await whatsapp.campaignDetails(req.auth.tenantId,req.params.campaignId)}); } catch(error) { return sendError(res,error); } });
+router.post('/whatsapp/campaigns', async (req,res) => { try { return res.status(202).json({success:true,data:await whatsapp.createCampaign(req.auth.tenantId,req.body,req.auth.tenantPool,req.auth.userId)}); } catch(error) { return sendError(res,error); } });
 
 
 
@@ -336,10 +350,48 @@ router.get('/mail/lead/:leadId', async (req,res) => {
   try { return res.json({success:true,data:await mailbox.leadMail(req.params.leadId,req.auth.tenantId,req.auth.tenantPool)}); }
   catch(error) { return sendError(res,error); }
 });
+router.get('/mail/campaigns', async (req,res) => {
+  try { return res.json({success:true,data:await mailbox.listEmailCampaigns(req.auth.tenantPool)}); }
+  catch(error) { return sendError(res,error); }
+});
+router.get('/mail/suppressions', requirePanel('client_admin'), async (req,res) => {
+  try { return res.json({success:true,data:await mailbox.listEmailSuppressions(req.auth.tenantPool)}); }
+  catch(error) { return sendError(res,error); }
+});
+router.post('/mail/suppressions', requirePanel('client_admin'), async (req,res) => {
+  try { return res.status(201).json({success:true,data:await mailbox.addEmailSuppression(req.auth.tenantPool,req.body)}); }
+  catch(error) { return sendError(res,error); }
+});
+router.delete('/mail/suppressions/:email', requirePanel('client_admin'), async (req,res) => {
+  try { return res.json({success:true,data:await mailbox.removeEmailSuppression(req.auth.tenantPool,req.params.email)}); }
+  catch(error) { return sendError(res,error); }
+});
+router.get('/mail/templates', requireTenantNavigationPermission('settings','master-data','view'), async (req,res) => {
+  try { return res.json({success:true,data:await mailbox.listEmailTemplates(req.auth.tenantPool)}); }
+  catch(error) { return sendError(res,error); }
+});
+router.post('/mail/templates', requireTenantNavigationPermission('settings','master-data','create'), async (req,res) => {
+  try { return res.status(201).json({success:true,data:await mailbox.createEmailTemplate(req.auth.tenantPool,req.body)}); }
+  catch(error) { return sendError(res,error); }
+});
+router.put('/mail/templates/:templateId', requireTenantNavigationPermission('settings','master-data','edit'), async (req,res) => {
+  try { return res.json({success:true,data:await mailbox.updateEmailTemplate(req.auth.tenantPool,req.params.templateId,req.body)}); }
+  catch(error) { return sendError(res,error); }
+});
+router.delete('/mail/templates/:templateId', requireTenantNavigationPermission('settings','master-data','delete'), async (req,res) => {
+  try { return res.json({success:true,data:await mailbox.deleteEmailTemplate(req.auth.tenantPool,req.params.templateId)}); }
+  catch(error) { return sendError(res,error); }
+});
 router.post('/mail/:provider/send', async (req,res) => {
   try {
     const provider=mailProviders.providerOf(req.params.provider);
     return res.status(202).json({success:true,data:await mailbox.send(provider,req.auth.tenantId,req.auth.tenantPool,req.body)});
+  } catch(error) { return sendError(res,error); }
+});
+router.post('/mail/:provider/send-bulk', async (req,res) => {
+  try {
+    const provider=mailProviders.providerOf(req.params.provider);
+    return res.status(202).json({success:true,data:await mailbox.sendBulk(provider,req.auth.tenantId,req.auth.tenantPool,req.body)});
   } catch(error) { return sendError(res,error); }
 });
 router.patch('/mail/:provider/conversations/:threadId/read', async (req,res) => {

@@ -39,6 +39,8 @@ import AutoDialerDialog from '../../features/calling/components/AutoDialerDialog
 import { useCallingStore } from '../../features/calling/store/useCallingStore';
 import SendBulkSmsDialog from '../../features/sms/components/SendBulkSmsDialog';
 import { useSmsStore } from '../../features/sms/store/useSmsStore';
+import SendBulkMailDialog from '../../features/mail/SendBulkMailDialog';
+import SendBulkWhatsAppDialog from '../../features/mail/SendBulkWhatsAppDialog';
 
 const DEFAULT_STATUS_OPTIONS = [
   { value: 'new', label: 'New', color: 'bg-blue-100 text-blue-800 border-blue-200' },
@@ -104,6 +106,8 @@ export default function LeadsPage() {
   const [smsLead, setSmsLead] = useState(null);
   const [selectedLeadIds, setSelectedLeadIds] = useState(new Set());
   const [bulkSmsOpen, setBulkSmsOpen] = useState(false);
+  const [bulkMailOpen, setBulkMailOpen] = useState(false);
+  const [bulkWhatsAppOpen, setBulkWhatsAppOpen] = useState(false);
   const [autoDialerOpen, setAutoDialerOpen] = useState(false);
   const canCall = useCallingStore((state) => state.status?.canCall);
 
@@ -979,6 +983,24 @@ const handleConvertLead = async () => {
                 </button>
               </div>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBulkWhatsAppOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-green-600 hover:bg-green-700 text-white text-xs font-semibold rounded-lg shadow-sm transition cursor-pointer"
+                  title="Send a WhatsApp campaign to selected leads"
+                >
+                  <MessageSquareText size={14} />
+                  Bulk WhatsApp
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBulkMailOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition cursor-pointer"
+                  title="Send an email campaign to selected leads"
+                >
+                  <Mail size={14} />
+                  Bulk Email
+                </button>
                 {(smsStatus?.canSend || isClientAdmin) && (
                   <button
                     type="button"
@@ -1899,6 +1921,23 @@ const handleConvertLead = async () => {
           setSelectedLeadIds(new Set());
           loadLeads();
         }}
+      />
+
+      <SendBulkMailDialog
+        open={bulkMailOpen}
+        onClose={() => setBulkMailOpen(false)}
+        selectedLeads={leads.filter((lead) => selectedLeadIds.has(lead.lead_id || lead.id))}
+        onSent={() => {
+          setSelectedLeadIds(new Set());
+          loadLeads();
+        }}
+      />
+
+      <SendBulkWhatsAppDialog
+        open={bulkWhatsAppOpen}
+        onClose={() => setBulkWhatsAppOpen(false)}
+        selectedLeads={leads.filter((lead) => selectedLeadIds.has(lead.lead_id || lead.id))}
+        onSent={() => setSelectedLeadIds(new Set())}
       />
 
       {/* Destructive confirmation for lead deletion */}

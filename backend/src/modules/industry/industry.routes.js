@@ -3,6 +3,8 @@ const { z } = require('zod');
 const industryController = require('./industry.controller');
 const healthcareOphthalmologyController = require('./healthcareOphthalmology.controller');
 const healthcareReferrals = require('./healthcareReferrals');
+const healthcareAppointmentWhatsappController = require('./healthcareAppointmentWhatsapp.controller');
+const healthcareOpticalWhatsappController = require('./healthcareOpticalWhatsapp.controller');
 const { auth, requirePanel } = require('../../common/middlewares/auth');
 const { requireFeature } = require('../../common/middlewares/feature.middleware');
 const { createCourseSchema, createFieldVisitSchema, validate } = require('./industry.validation');
@@ -25,6 +27,8 @@ router.use(healthcareReferrals.router);
 router.get('/healthcare/appointments', appointmentFeature, requireTenantNavigationPermission('healthcare_crm', 'appointments', 'view'), industryController.listHealthcareAppointments);
 router.get('/healthcare/appointments/options', appointmentFeature, requireTenantNavigationPermission('healthcare_crm', 'appointments', 'view'), industryController.getHealthcareAppointmentOptions);
 router.get('/healthcare/appointments/slots', appointmentFeature, requireTenantNavigationPermission('healthcare_crm', 'appointments', 'view'), industryController.getHealthcareAppointmentSlots);
+router.get('/healthcare/appointments/whatsapp-reminder-config', appointmentFeature, requireTenantNavigationPermission('healthcare_crm', 'appointments', 'view'), healthcareAppointmentWhatsappController.getConfig);
+router.put('/healthcare/appointments/whatsapp-reminder-config', appointmentFeature, requireTenantNavigationPermission('healthcare_crm', 'appointments', 'edit'), healthcareAppointmentWhatsappController.saveConfig);
 router.post('/healthcare/appointments', appointmentFeature, requireTenantNavigationPermission('healthcare_crm', 'appointments', 'create'), industryController.bookHealthcareAppointment);
 router.put('/healthcare/appointments/:appointmentId', appointmentFeature, requireTenantNavigationPermission('healthcare_crm', 'appointments', 'edit'), industryController.bookHealthcareAppointment);
 router.patch('/healthcare/appointments/:appointmentId/status', appointmentFeature, requireTenantNavigationPermission('healthcare_crm', 'appointments', 'edit'), industryController.updateHealthcareAppointmentStatus);
@@ -92,6 +96,14 @@ for (const feature of healthcareOphthalmologyController.OPHTHALMOLOGY_FEATURES) 
   const featureEnabled = requireFeature(feature.code, { exact: true });
   const featureSubmenu = `ophthalmology-${feature.key}`;
   const canView = requireTenantNavigationPermission('healthcare_crm', featureSubmenu, 'view');
+  if (feature.key === 'optical-prescription') {
+    router.get('/healthcare/ophthalmology/optical-prescription/ready-alert-config', featureEnabled, canView, healthcareOpticalWhatsappController.getConfig);
+    router.put('/healthcare/ophthalmology/optical-prescription/ready-alert-config', featureEnabled, requireTenantNavigationPermission('healthcare_crm', featureSubmenu, 'edit'), healthcareOpticalWhatsappController.saveConfig);
+  }
+  if (feature.key === 'surgery-planning') {
+    router.get('/healthcare/ophthalmology/surgery-planning/review-reminder-config', featureEnabled, canView, healthcareOphthalmologyController.getSurgeryReviewReminderConfig);
+    router.put('/healthcare/ophthalmology/surgery-planning/review-reminder-config', featureEnabled, requireTenantNavigationPermission('healthcare_crm', featureSubmenu, 'edit'), healthcareOphthalmologyController.saveSurgeryReviewReminderConfig);
+  }
   if (feature.key === 'reports') {
     router.get(`/healthcare/ophthalmology/${feature.key}`, featureEnabled, canView, healthcareOphthalmologyController.getReports);
     continue;

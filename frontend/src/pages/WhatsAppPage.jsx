@@ -53,6 +53,15 @@ function WorkspaceWhatsApp() {
   const [templateValues, setTemplateValues] = useState([]);
   const [optInConfirmed, setOptInConfirmed] = useState(false);
   const [registrationPin, setRegistrationPin] = useState('');
+  const [waSection, setWaSection] = useState('inbox');
+  const [campaigns, setCampaigns] = useState([]);
+  const [campaignDetails, setCampaignDetails] = useState({});
+  const [campaignDetailsBusy, setCampaignDetailsBusy] = useState('');
+  const [campaignName, setCampaignName] = useState('');
+  const [campaignLeadIds, setCampaignLeadIds] = useState([]);
+  const [campaignSaving, setCampaignSaving] = useState(false);
+  const [campaignOptIn, setCampaignOptIn] = useState(false);
+  const [campaignModalOpen, setCampaignModalOpen] = useState(false);
 
   useEffect(() => {
     setAttachment(null);
@@ -94,6 +103,23 @@ function WorkspaceWhatsApp() {
     finally { setTemplateBusy(false); }
   }, []);
   useEffect(() => { if (info?.connected) refreshTemplates(); }, [info?.connected, refreshTemplates]);
+  const refreshCampaigns = useCallback(async () => {
+    try { setCampaigns(unwrap(await axiosClient.get('/tenant/integrations/whatsapp/campaigns')) || []); }
+    catch (error) { toast.error(error.response?.data?.error?.message || 'Could not load WhatsApp campaigns.'); }
+  }, []);
+  const toggleCampaignDetails = useCallback(async (campaignId) => {
+    if (campaignDetails[campaignId]) { setCampaignDetails(current => { const next={...current}; delete next[campaignId]; return next; }); return; }
+    setCampaignDetailsBusy(campaignId);
+    try { const details=unwrap(await axiosClient.get(`/tenant/integrations/whatsapp/campaigns/${campaignId}`)); setCampaignDetails(current=>({...current,[campaignId]:details})); }
+    catch(error) { toast.error(error.response?.data?.error?.message||'Could not load recipient delivery statuses.'); }
+    finally { setCampaignDetailsBusy(''); }
+  }, [campaignDetails]);
+  useEffect(() => { if (info?.connected) refreshCampaigns(); }, [info?.connected, refreshCampaigns]);
+  useEffect(() => {
+    if (waSection !== 'campaigns' || !campaigns.some(campaign => ['queued','sending'].includes(campaign.status))) return undefined;
+    const timer = setInterval(refreshCampaigns, 2500);
+    return () => clearInterval(timer);
+  }, [waSection, campaigns, refreshCampaigns]);
 
   const finishSignup = useCallback(async (code, metadata) => {
     if (!code || !metadata?.waba_id || !metadata?.phone_number_id) return;
@@ -199,6 +225,27 @@ function WorkspaceWhatsApp() {
     } finally { setBusy(false); }
   };
 
+  const sendCampaign = async event => {
+    event.preventDefault();
+    if (!campaignName.trim() || !selectedTemplate || !campaignLeadIds.length || !campaignOptIn) return;
+    setCampaignSaving(true);
+    try {
+      const result = unwrap(await axiosClient.post('/tenant/integrations/whatsapp/campaigns', {
+        name: campaignName.trim(), templateName: selectedTemplate.name, language: selectedTemplate.language,
+        parameters: templateValues, leadIds: campaignLeadIds, optInConfirmed: campaignOptIn
+      }));
+      toast.success(`Campaign queued for ${result.totalRecipients} leads. Delivery status will update here.`);
+      setCampaignName(''); setCampaignLeadIds([]); setCampaignOptIn(false); setTemplateValues([]); setTemplateKey('');
+      await refreshCampaigns();
+      setCampaignModalOpen(false);
+    } catch (error) { toast.error(error.response?.data?.error?.message || 'Could not send WhatsApp campaign.'); }
+    finally { setCampaignSaving(false); }
+  };
+  const openCampaignModal = () => {
+    setCampaignName(''); setCampaignLeadIds(recipients.slice(0,100).map(person=>person.leadId)); setCampaignOptIn(false); setTemplateKey(''); setTemplateValues([]);
+    setCampaignModalOpen(true);
+  };
+
   const selectedLead = recipients.find(person => person.leadId === leadId);
   const selectedTemplate = templates.find(template => `${template.name}|${template.language}` === templateKey);
   const templateBody = selectedTemplate?.components?.find(component => component.type === 'BODY')?.text || '';
@@ -214,7 +261,12 @@ function WorkspaceWhatsApp() {
     <header className="card" style={{ padding: 22 }}><span className="eyebrow">COMMUNICATION</span><h1 style={{ margin: '5px 0 8px' }}>WhatsApp</h1><p className="muted" style={{ margin: 0 }}>Connect your business number and message CRM leads from your workspace.</p></header>
     {!info.connected ? <section className="card" style={{ padding: 24, display: 'grid', justifyItems: 'start', gap: 10 }}><MessageCircle size={28}/><b>{info.configured ? 'Connect your WhatsApp Business number' : 'WhatsApp setup is unavailable'}</b><p className="muted" style={{ margin: 0 }}>{info.configured ? 'Connect a new number to this workspace to start messaging.' : 'Ask your Super Admin to configure WhatsApp for this workspace.'}</p>{info.configured && <><label style={{display:'grid',gap:6,fontSize:13,fontWeight:600}}>WhatsApp registration PIN<input type="text" inputMode="numeric" autoComplete="off" maxLength={6} value={registrationPin} onChange={event=>setRegistrationPin(event.target.value.replace(/\D/g,'').slice(0,6))} placeholder="Type six digits here" aria-label="WhatsApp registration PIN" style={{width:240,height:44,padding:'8px 12px',border:'2px solid #64748b',borderRadius:8,background:'#fff',color:'#172033',fontSize:16,letterSpacing:3}}/><span className="muted" style={{fontWeight:400}}>Use the number’s existing two-step PIN, or choose a new six digit PIN if you have not set one.</span></label><button className="primary" type="button" disabled={busy||registrationPin.length!==6} onClick={connect}>{busy ? 'Connecting…' : 'Connect new number'}</button></>}</section> : <>
       <section className="card" style={{ padding: 16, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><Phone size={18}/><b>{info.businessName || 'WhatsApp Business'}</b><span className="muted">{info.phoneNumber}</span><label style={{display:'grid',gap:4,fontSize:12}}>WhatsApp registration PIN<input inputMode="numeric" autoComplete="off" maxLength={6} value={registrationPin} onChange={event=>setRegistrationPin(event.target.value.replace(/\D/g,'').slice(0,6))} placeholder="6 digits" aria-label="WhatsApp registration PIN" style={{...inputStyle,minHeight:36,width:120}}/><span className="muted">Choose a new PIN, or enter the number’s existing two-step PIN.</span></label><button type="button" className="primary" style={{ marginLeft: 'auto' }} disabled={busy||registrationPin.length!==6} onClick={connect}>{busy ? 'Connecting…' : 'Connect new number'}</button><button type="button" className="ghost" disabled={busy} onClick={async () => { await axiosClient.delete('/tenant/integrations/whatsapp/connection'); toast.success('WhatsApp disconnected.'); load(); }}>Disconnect</button></section>
-      <section className="wa-inbox card">
+      <nav className="wa-campaign-tabs"><button type="button" className={waSection==='inbox'?'active':''} onClick={()=>setWaSection('inbox')}>Inbox</button><button type="button" className={waSection==='campaigns'?'active':''} onClick={()=>{setWaSection('campaigns');refreshCampaigns();}}>Campaigns</button></nav>
+      {waSection==='campaigns' ? <section className="wa-campaign-page">
+        <div className="card wa-campaign-intro"><div><span className="eyebrow">WHATSAPP MARKETING</span><h2>WhatsApp Campaigns</h2><p>Create a campaign, select CRM leads, choose an approved Meta template, then send using your connected WhatsApp Business number.</p></div><button type="button" className="primary" onClick={openCampaignModal} disabled={!templates.length}><Send size={15}/>{templates.length?'Create Campaign':templateBusy?'Loading templates…':'No approved templates'}</button></div>
+        {!templates.length&&!templateBusy&&<div className="card wa-campaign-connect"><MessageCircle size={22}/><b>No approved WhatsApp templates</b><span>Create a template in Settings → Master Data and wait for Meta approval before creating a campaign.</span></div>}
+        <section className="card wa-campaign-history"><div className="wa-campaign-history-head"><div><span className="eyebrow">HISTORY</span><h3>Campaign results</h3><p className="muted">Accepted means Meta received the request; delivered and read are confirmed by WhatsApp status updates.</p></div><button type="button" className="ghost" onClick={()=>{setCampaignDetails({});refreshCampaigns();}}><RefreshCw size={14}/> Refresh status</button></div>{campaigns.length===0?<p className="muted">No campaigns yet.</p>:campaigns.map(campaign=><article key={campaign.campaignId}><div><b>{campaign.name}</b><small>{campaign.templateName} · {new Date(campaign.createdAt).toLocaleString()}</small></div><span className={`wa-campaign-status ${campaign.status}`}>{campaign.status.replaceAll('_',' ')}</span><small>{campaign.delivered||0}/{campaign.totalRecipients} delivered · {campaign.read||0} read · {campaign.accepted||0} accepted{campaign.failed?` · ${campaign.failed} failed`:''}</small><button type="button" className="ghost" disabled={campaignDetailsBusy===campaign.campaignId} onClick={()=>toggleCampaignDetails(campaign.campaignId)}>{campaignDetailsBusy===campaign.campaignId?'Loading…':campaignDetails[campaign.campaignId]?'Hide recipients':'Recipient status'}</button>{campaignDetails[campaign.campaignId]?.recipients?.map(recipient=><div key={recipient.leadId} className="wa-campaign-recipient"><b>{recipient.name||recipient.phone}</b><small>{recipient.phone} · {recipient.status}{recipient.error?` · ${recipient.error}`:''}</small></div>)}</article>)}</section>
+      </section> : <section className="wa-inbox card">
         <aside className="wa-chat-list">
           <div className="wa-chat-list-head"><div><b>Chats</b><span>{recipients.length} CRM lead{recipients.length === 1 ? '' : 's'}</span></div><button type="button" className="ghost wa-add-lead-button" aria-label="Add lead to chats" onClick={() => { setLeadSearch(''); setShowLeadPicker(value => !value); }}><Plus size={16}/>Add lead</button></div>
           {showLeadPicker && <div className="wa-picker"><label className="wa-chat-search"><Search size={15}/><input autoFocus value={leadSearch} onChange={event => setLeadSearch(event.target.value)} placeholder="Search by name, email, or phone" aria-label="Search leads by name, email, or phone"/></label><div className="wa-picker-options" role="listbox">{visibleRecipients.map(person => <button key={person.leadId} type="button" role="option" aria-selected={leadId === person.leadId} onClick={() => { setLeadId(person.leadId); setShowLeadPicker(false); setLeadSearch(''); }}><b>{person.personName || person.leadName}</b><small>{[person.email, person.phone].filter(Boolean).join(' · ')}</small></button>)}{visibleRecipients.length === 0 && <p>{recipients.length ? 'No matching leads.' : 'No CRM leads with phone numbers. Add a lead in CRM first.'}</p>}</div></div>}
@@ -241,7 +293,19 @@ function WorkspaceWhatsApp() {
             <p className="wa-message-hint">Use an approved template to contact a lead first or outside the 24-hour reply window. Send only to people who agreed to receive WhatsApp messages from this business.</p>
           </> : <div className="wa-thread-empty"><MessageCircle size={28}/><b>Select a CRM lead to chat</b><span>Click Add lead, search by name, email, or phone, then select the CRM lead.</span></div>}
         </div>
-      </section>
+      </section>}
+      {campaignModalOpen&&<div className="wa-campaign-modal-overlay" onMouseDown={event=>{if(event.target===event.currentTarget&&!campaignSaving)setCampaignModalOpen(false);}}><section className="wa-campaign-modal card" role="dialog" aria-modal="true" aria-labelledby="wa-campaign-modal-title"><header><div><span className="eyebrow">WHATSAPP CAMPAIGN</span><h2 id="wa-campaign-modal-title">Create Campaign</h2></div><button type="button" aria-label="Close" disabled={campaignSaving} onClick={()=>setCampaignModalOpen(false)}><X size={19}/></button></header>
+        <form className="wa-campaign-form" onSubmit={sendCampaign}>
+          <p className="muted">Choose an approved template and CRM recipients. Messages are sent sequentially; each recipient must have opted in.</p>
+          <label>Campaign name<input style={inputStyle} value={campaignName} onChange={event=>setCampaignName(event.target.value)} maxLength={120} required placeholder="e.g. December product update" disabled={campaignSaving}/></label>
+          <label>Approved message template<select style={inputStyle} value={templateKey} onChange={event=>{const nextKey=event.target.value;setTemplateKey(nextKey);const next=templates.find(template=>`${template.name}|${template.language}`===nextKey);const body=next?.components?.find(component=>component.type==='BODY')?.text||'';const count=Math.max(0,...[...body.matchAll(/\{\{(\d+)\}\}/g)].map(match=>Number(match[1])));setTemplateValues(Array(count).fill(''));}} required disabled={campaignSaving}><option value="">{templateBusy?'Loading templates…':'Choose an approved template'}</option>{templates.map(template=><option key={`${template.name}|${template.language}`} value={`${template.name}|${template.language}`}>{template.name} · {template.language}</option>)}</select></label>
+          {selectedTemplate&&templateVariableCount>0&&<div className="wa-template-params">{Array.from({length:templateVariableCount},(_,index)=><label key={index}>Message value {index+1}<input style={inputStyle} value={templateValues[index]||''} onChange={event=>setTemplateValues(current=>current.map((value,i)=>i===index?event.target.value:value))} required placeholder={`Value for {{${index+1}}}`} disabled={campaignSaving}/></label>)}</div>}
+          {selectedTemplate&&<div className="wa-template-preview"><b>Preview</b><span>{templatePreview}</span></div>}
+          <div className="wa-campaign-leads"><b>Select recipients ({campaignLeadIds.length}/100)</b>{recipients.map(person=><label key={person.leadId}><input type="checkbox" checked={campaignLeadIds.includes(person.leadId)} disabled={campaignSaving||(!campaignLeadIds.includes(person.leadId)&&campaignLeadIds.length>=100)} onChange={event=>setCampaignLeadIds(ids=>event.target.checked?[...ids,person.leadId]:ids.filter(id=>id!==person.leadId))}/><span><b>{person.personName||person.leadName}</b><small>{person.phone}</small></span></label>)}{recipients.length===0&&<small>No CRM leads with phone numbers.</small>}</div>
+          <label className="wa-optin-confirm"><input type="checkbox" checked={campaignOptIn} onChange={event=>setCampaignOptIn(event.target.checked)} disabled={campaignSaving}/><span>I confirm every selected lead agreed to receive WhatsApp messages from this business.</span></label>
+          <div className="wa-campaign-note">Campaigns start immediately. Maximum 100 leads per campaign. A failed recipient does not stop other messages.</div>
+          <footer><button type="button" className="ghost" disabled={campaignSaving} onClick={()=>setCampaignModalOpen(false)}>Cancel</button><button className="primary" disabled={campaignSaving||!selectedTemplate||!campaignName.trim()||!campaignLeadIds.length||!campaignOptIn||templateValues.some(value=>!value.trim())}><Send size={16}/>{campaignSaving?'Queueing campaign…':`Send campaign to ${campaignLeadIds.length}`}</button></footer>
+        </form></section></div>}
     </>}
   </section>;
 }

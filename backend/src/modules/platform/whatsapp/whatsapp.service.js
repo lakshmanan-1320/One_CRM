@@ -39,6 +39,23 @@ async function ensureSchema() {
   await db.query('ALTER TABLE public.whatsapp_messages ADD COLUMN IF NOT EXISTS error_details JSONB');
   await db.query('ALTER TABLE public.whatsapp_messages ADD COLUMN IF NOT EXISTS opt_in_confirmed_at TIMESTAMPTZ');
   await db.query('ALTER TABLE public.whatsapp_messages ADD COLUMN IF NOT EXISTS opt_in_confirmed_by UUID');
+  await db.query('ALTER TABLE public.whatsapp_messages ADD COLUMN IF NOT EXISTS patient_id UUID');
+  await db.query('ALTER TABLE public.whatsapp_messages ADD COLUMN IF NOT EXISTS healthcare_appointment_id UUID');
+  await db.query('ALTER TABLE public.whatsapp_messages ADD COLUMN IF NOT EXISTS healthcare_ophthalmology_record_id UUID');
+  await db.query(`CREATE TABLE IF NOT EXISTS public.whatsapp_campaigns (
+   campaign_id UUID PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id UUID NOT NULL REFERENCES public.tenants(tenant_id) ON DELETE CASCADE,
+   name TEXT NOT NULL, template_name TEXT NOT NULL, template_language TEXT NOT NULL, parameters JSONB NOT NULL DEFAULT '[]'::jsonb,
+   status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','sending','completed','completed_with_errors','failed')),
+   total_recipients INT NOT NULL DEFAULT 0, sent_count INT NOT NULL DEFAULT 0, failed_count INT NOT NULL DEFAULT 0,
+   created_by UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), completed_at TIMESTAMPTZ)`);
+  await db.query(`CREATE TABLE IF NOT EXISTS public.whatsapp_campaign_recipients (
+   campaign_id UUID NOT NULL REFERENCES public.whatsapp_campaigns(campaign_id) ON DELETE CASCADE,
+   lead_id UUID NOT NULL, contact_name TEXT, phone TEXT, status TEXT NOT NULL DEFAULT 'queued',
+   message_id TEXT, error TEXT, sent_at TIMESTAMPTZ, PRIMARY KEY(campaign_id,lead_id))`);
+  await db.query("ALTER TABLE public.whatsapp_campaign_recipients DROP CONSTRAINT IF EXISTS whatsapp_campaign_recipients_status_check");
+  await db.query("UPDATE public.whatsapp_campaign_recipients SET status='accepted' WHERE status='sent'");
+  await db.query("ALTER TABLE public.whatsapp_campaign_recipients ADD CONSTRAINT whatsapp_campaign_recipients_status_check CHECK(status IN ('queued','accepted','delivered','read','failed'))");
+  await db.query('CREATE INDEX IF NOT EXISTS idx_whatsapp_campaigns_tenant_created ON public.whatsapp_campaigns(tenant_id,created_at DESC)');
   await db.query('CREATE INDEX IF NOT EXISTS idx_whatsapp_messages_tenant_time ON public.whatsapp_messages(tenant_id,timestamp DESC)');
   await db.query('ALTER TABLE public.whatsapp_app_config ALTER COLUMN verify_token_encrypted DROP NOT NULL');
   await db.query(`INSERT INTO public.module_definitions(id,name,code,description,module_type,category_code,is_core,active,parent_id,sort_order,configuration)
@@ -67,7 +84,12 @@ async function linkedRecords(pool,phone) {
       OR regexp_replace(COALESCE(NULLIF(c.phone,''),NULLIF(c.mobile,''),''),'[^0-9]','','g')=$1
    ORDER BY l.updated_at DESC LIMIT 1`,[digits]);
   const row=rows[0];
-  return row?{leadId:row.lead_id,contactId:row.contact_id||null,personName:row.person_name||''}:{};
+  const last10=digits.slice(-10);
+  const patients=last10.length===10?await pool.query(`SELECT patient_id,patient_name FROM healthcare_patients
+    WHERE RIGHT(regexp_replace(COALESCE(mobile_number,''),'[^0-9]','','g'),10)=$1
+       OR RIGHT(regexp_replace(COALESCE(alternate_number,''),'[^0-9]','','g'),10)=$1`,[last10]):{rows:[]};
+  const patient=patients.rows.length===1?patients.rows[0]:null;
+  return {leadId:row?.lead_id||null,contactId:row?.contact_id||null,personName:row?.person_name||patient?.patient_name||'',patientId:patient?.patient_id||null};
  } catch { return {}; }
 }
 async function leadRecipients(tenantId,pool) {
@@ -219,6 +241,171 @@ async function sendTemplate(tenantId,body,pool,userId) {
  await db.query(`INSERT INTO public.whatsapp_messages(tenant_id,message_id,phone_number_id,wa_id,direction,message_type,body,status,timestamp,contact_name,lead_id,contact_id,opt_in_confirmed_at,opt_in_confirmed_by) VALUES($1,$2,$3,$4,'outbound','template',$5,'sent',NOW(),$6,$7,$8,NOW(),$9) ON CONFLICT DO NOTHING`,[tenantId,messageId,connection.phone_number_id,lead.phone,rendered||`Template: ${template.name}`,lead.person_name,lead.lead_id,lead.contact_id,userId||null]);
  return {messageId,leadId:lead.lead_id,contactId:lead.contact_id,accepted:true};
 }
+async function listCampaigns(tenantId) {
+ await entitled(tenantId);
+ return reportCampaigns(tenantId);
+}
+async function reportCampaigns(tenantId) {
+ await ensureSchema();
+ return (await db.query(`SELECT c.campaign_id AS "campaignId",c.name,c.template_name AS "templateName",c.template_language AS language,c.status,c.total_recipients AS "totalRecipients",
+  COUNT(r.lead_id) FILTER (WHERE r.status='accepted')::int AS accepted,COUNT(r.lead_id) FILTER (WHERE r.status='delivered')::int AS delivered,COUNT(r.lead_id) FILTER (WHERE r.status='read')::int AS read,COUNT(r.lead_id) FILTER (WHERE r.status='failed')::int AS failed,c.created_at AS "createdAt",c.completed_at AS "completedAt"
+  FROM public.whatsapp_campaigns c LEFT JOIN public.whatsapp_campaign_recipients r ON r.campaign_id=c.campaign_id WHERE c.tenant_id=$1 GROUP BY c.campaign_id ORDER BY c.created_at DESC LIMIT 100`,[tenantId])).rows;
+}
+async function runCampaign(tenantId,campaignId,templateName,language,parameters,leadIds,pool,userId) {
+ let sent=0,failed=0;
+ await db.query("UPDATE public.whatsapp_campaigns SET status='sending' WHERE campaign_id=$1",[campaignId]);
+ for(const leadId of leadIds) {
+  try {
+   const result=await sendTemplate(tenantId,{leadId,templateName,language,parameters,optInConfirmed:true},pool,userId);
+   await db.query("UPDATE public.whatsapp_campaign_recipients SET status='accepted',message_id=$3,sent_at=NOW() WHERE campaign_id=$1 AND lead_id=$2",[campaignId,leadId,result.messageId||null]); sent++;
+  } catch(error) {
+   await db.query("UPDATE public.whatsapp_campaign_recipients SET status='failed',error=$3 WHERE campaign_id=$1 AND lead_id=$2",[campaignId,leadId,String(error.message||'Send failed').slice(0,1000)]); failed++;
+  }
+  await db.query('UPDATE public.whatsapp_campaigns SET sent_count=$2,failed_count=$3 WHERE campaign_id=$1',[campaignId,sent,failed]);
+ }
+ const status=sent===leadIds.length?'completed':sent?'completed_with_errors':'failed';
+ await db.query('UPDATE public.whatsapp_campaigns SET status=$2,sent_count=$3,failed_count=$4,completed_at=NOW() WHERE campaign_id=$1',[campaignId,status,sent,failed]);
+}
+async function createCampaign(tenantId,body,pool,userId) {
+ await entitled(tenantId);
+ if(body.optInConfirmed!==true) throw Object.assign(new Error('Confirm that all selected leads agreed to receive WhatsApp messages.'),{status:400});
+ const name=String(body.name||'').trim().slice(0,120), templateName=String(body.templateName||'').trim(), language=String(body.language||'').trim();
+ const leadIds=[...new Set((Array.isArray(body.leadIds)?body.leadIds:[]).map(String))];
+ const parameters=Array.isArray(body.parameters)?body.parameters.map(value=>String(value||'').trim()):[];
+ if(!name||!templateName||!language||!leadIds.length) throw Object.assign(new Error('Enter a campaign name, choose an approved template, and select at least one lead.'),{status:400});
+ if(leadIds.length>100) throw Object.assign(new Error('A campaign can include at most 100 leads.'),{status:400});
+ if(leadIds.some(id=>! /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))) throw Object.assign(new Error('One or more selected CRM leads are invalid. Refresh the page and select them again.'),{status:400});
+ const template=(await listTemplates(tenantId)).find(item=>item.name===templateName&&item.language===language);
+ if(!template) throw Object.assign(new Error('That template is no longer approved. Refresh the template list and choose an approved template.'),{status:400});
+ const bodyComponent=(template.components||[]).find(component=>component.type==='BODY'), bodyText=bodyComponent?.text||'';
+ if((template.components||[]).some(component=>component.type!=='BODY'&&/\{\{\d+\}\}/.test(component.text||''))) throw Object.assign(new Error('Choose a template with body variables only. Header and button variables are not supported in campaigns.'),{status:400});
+ const required=Math.max(0,...[...bodyText.matchAll(/\{\{(\d+)\}\}/g)].map(match=>Number(match[1])));
+ if(parameters.length!==required||parameters.some(value=>!value)) throw Object.assign(new Error(`Enter all ${required} template value${required===1?'':'s'} before sending.`),{status:400});
+ const selected=(await pool.query(`SELECT l.lead_id,COALESCE(NULLIF(c.name,''),l.name) AS name,regexp_replace(COALESCE(NULLIF(c.phone,''),NULLIF(c.mobile,''),l.phone,''),'[^0-9]','','g') AS phone FROM leads l LEFT JOIN contacts c ON c.contact_id=l.contact_id WHERE l.lead_id=ANY($1::uuid[])`,[leadIds])).rows;
+ if(selected.length!==leadIds.length||selected.some(lead=>!lead.phone)) throw Object.assign(new Error('One or more selected CRM leads no longer have a valid phone number. Refresh recipients and try again.'),{status:400});
+ const campaign=(await db.query(`INSERT INTO public.whatsapp_campaigns(tenant_id,name,template_name,template_language,parameters,total_recipients,created_by) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7) RETURNING campaign_id`,[tenantId,name,templateName,language,JSON.stringify(parameters),leadIds.length,userId||null])).rows[0];
+ const campaignId=campaign.campaign_id;
+ for(const lead of selected) await db.query(`INSERT INTO public.whatsapp_campaign_recipients(campaign_id,lead_id,contact_name,phone,status) VALUES($1,$2,$3,$4,'queued')`,[campaignId,lead.lead_id,lead.name||null,lead.phone]);
+ runCampaign(tenantId,campaignId,templateName,language,parameters,leadIds,pool,userId).catch(async error=>{
+  console.error('[whatsapp] campaign processing failed:',error.message);
+  try {
+   await db.query("UPDATE public.whatsapp_campaign_recipients SET status='failed',error=$2 WHERE campaign_id=$1 AND status='queued'",[campaignId,String(error.message||'Campaign processing failed').slice(0,1000)]);
+   await db.query("UPDATE public.whatsapp_campaigns SET status='failed',completed_at=NOW() WHERE campaign_id=$1 AND status IN ('queued','sending')",[campaignId]);
+  } catch {}
+ });
+ return {campaignId,name,status:'queued',totalRecipients:leadIds.length,sent:0,failed:0};
+}
+async function campaignDetails(tenantId,campaignId) {
+ await entitled(tenantId);
+ const campaign=(await db.query(`SELECT c.campaign_id AS "campaignId",c.name,c.template_name AS "templateName",c.template_language AS language,c.status,c.total_recipients AS "totalRecipients",COUNT(r.lead_id) FILTER (WHERE r.status='accepted')::int AS accepted,COUNT(r.lead_id) FILTER (WHERE r.status='delivered')::int AS delivered,COUNT(r.lead_id) FILTER (WHERE r.status='read')::int AS read,COUNT(r.lead_id) FILTER (WHERE r.status='failed')::int AS failed,c.created_at AS "createdAt",c.completed_at AS "completedAt" FROM public.whatsapp_campaigns c LEFT JOIN public.whatsapp_campaign_recipients r ON r.campaign_id=c.campaign_id WHERE c.tenant_id=$1 AND c.campaign_id=$2 GROUP BY c.campaign_id`,[tenantId,campaignId])).rows[0];
+ if(!campaign)throw Object.assign(new Error('Campaign not found.'),{status:404});
+ campaign.recipients=(await db.query(`SELECT lead_id AS "leadId",contact_name AS name,phone,status,message_id AS "messageId",error,sent_at AS "sentAt" FROM public.whatsapp_campaign_recipients WHERE campaign_id=$1 ORDER BY contact_name`,[campaignId])).rows;
+ return campaign;
+}
+async function sendHealthcareAppointmentTemplate(tenantId, notification) {
+ await entitled(tenantId);
+ if(notification?.consentConfirmed!==true)throw Object.assign(new Error('The patient has not agreed to WhatsApp appointment updates.'),{status:400});
+ const connection=(await db.query('SELECT * FROM public.whatsapp_connections WHERE tenant_id=$1',[tenantId])).rows[0];
+ if(!connection)throw Object.assign(new Error('Connect a WhatsApp Business number before sending appointment updates.'),{status:400});
+ const digits=String(notification.phone||'').replace(/\D/g,'');
+ const countryCode=String(process.env.WHATSAPP_DEFAULT_COUNTRY_CODE||'91').replace(/\D/g,'');
+ const to=digits.length===10?`${countryCode}${digits}`:digits.length===11&&digits.startsWith('0')?`${countryCode}${digits.slice(1)}`:digits;
+ if(!/^\d{11,15}$/.test(to))throw Object.assign(new Error('Enter the patient mobile number with country code (or a 10-digit local number).'),{status:400});
+ const template=(await listTemplates(tenantId)).find(item=>item.name===notification.templateName&&item.language===notification.templateLanguage);
+ if(!template)throw Object.assign(new Error('The selected appointment WhatsApp template is no longer approved. Select an approved template in Appointment reminder settings.'),{status:400});
+ const bodyComponent=(template.components||[]).find(component=>component.type==='BODY');
+ const bodyText=bodyComponent?.text||'';
+ const placeholders=[...new Set([...bodyText.matchAll(/\{\{([a-zA-Z0-9_]+)\}\}/g)].map(match=>match[1]))];
+ const numbered=placeholders.every(value=>/^\d+$/.test(value));
+ if(!numbered&&placeholders.some(value=>/^\d+$/.test(value)))throw Object.assign(new Error('Do not mix numbered and named variables in one WhatsApp template.'),{status:400});
+ if(numbered)placeholders.sort((a,b)=>Number(a)-Number(b));
+ if(!placeholders.length||(numbered&&placeholders.some((value,index)=>Number(value)!==index+1))||placeholders.length!==Object.keys(notification.variableMapping||{}).length||placeholders.some(token=>!notification.variableMapping?.[token]))throw Object.assign(new Error('The selected appointment template variables do not match their CRM field mapping. Reconfigure the template.'),{status:400});
+ const timezone=process.env.HEALTHCARE_APPOINTMENT_TIMEZONE||'Asia/Kolkata';
+ const startsAt=new Date(notification.startsAt);
+ if(Number.isNaN(startsAt.getTime()))throw Object.assign(new Error('Appointment date/time is invalid.'),{status:400});
+ const date=new Intl.DateTimeFormat('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone:timezone}).format(startsAt);
+ const time=new Intl.DateTimeFormat('en-IN',{hour:'numeric',minute:'2-digit',timeZone:timezone}).format(startsAt);
+ const fields={patient_name:notification.patientName,appointment_code:notification.appointmentCode,appointment_date:date,appointment_time:time,doctor_name:notification.doctorName,department_name:notification.departmentName,appointment_type:notification.appointmentType};
+ const values=placeholders.map(token=>String(fields[notification.variableMapping[token]]||'').trim());
+ if(values.some(value=>!value))throw Object.assign(new Error('Patient and appointment details are incomplete; the WhatsApp update was not sent.'),{status:400});
+ const body={name:template.name,language:{code:template.language},components:[{type:'body',parameters:values.map((value,index)=>({type:'text',text:value,...(!numbered||bodyComponent.parameter_format==='NAMED'?{parameter_name:placeholders[index]}:{})}))}]};
+ const cfg=(await db.query('SELECT graph_version FROM public.whatsapp_app_config WHERE id=true')).rows[0];
+ const response=await fetch(`https://graph.facebook.com/${cfg.graph_version}/${connection.phone_number_id}/messages`,{method:'POST',headers:{Authorization:`Bearer ${open(connection.access_token_encrypted)}`,'Content-Type':'application/json'},body:JSON.stringify({messaging_product:'whatsapp',recipient_type:'individual',to,type:'template',template:body})});
+ const result=await response.json();
+ if(!response.ok)throw Object.assign(new Error(result.error?.message||'WhatsApp could not send the appointment update.'),{status:response.status});
+ const messageId=result.messages?.[0]?.id;
+ try {
+  await db.query(`INSERT INTO public.whatsapp_messages(tenant_id,message_id,phone_number_id,wa_id,direction,message_type,body,status,timestamp,contact_name,opt_in_confirmed_at,opt_in_confirmed_by,patient_id,healthcare_appointment_id)
+    VALUES($1,$2,$3,$4,'outbound','template',$5,'sent',NOW(),$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING`,
+    [tenantId,messageId,connection.phone_number_id,to,bodyText.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g,(_,token)=>fields[notification.variableMapping[token]]||''),notification.patientName,notification.consentAt||new Date(),notification.consentBy||null,notification.patientId,notification.appointmentId]);
+ } catch (logError) { console.error('[whatsapp] appointment notification was sent but could not be logged:',logError.message); }
+ return {messageId,to};
+}
+async function sendHealthcareSurgeryReviewTemplate(tenantId, notification) {
+ await entitled(tenantId);
+ if(notification?.consentConfirmed!==true)throw Object.assign(new Error('The patient has not agreed to WhatsApp review reminders.'),{status:400});
+ const connection=(await db.query('SELECT * FROM public.whatsapp_connections WHERE tenant_id=$1',[tenantId])).rows[0];
+ if(!connection)throw Object.assign(new Error('Connect a WhatsApp Business number before sending review reminders.'),{status:400});
+ const digits=String(notification.phone||'').replace(/\D/g,'');
+ const countryCode=String(process.env.WHATSAPP_DEFAULT_COUNTRY_CODE||'91').replace(/\D/g,'');
+ const to=digits.length===10?`${countryCode}${digits}`:digits.length===11&&digits.startsWith('0')?`${countryCode}${digits.slice(1)}`:digits;
+ if(!/^\d{11,15}$/.test(to))throw Object.assign(new Error('Enter the patient mobile number with country code (or a 10-digit local number).'),{status:400});
+ const template=(await listTemplates(tenantId)).find(item=>item.name===notification.templateName&&item.language===notification.templateLanguage);
+ if(!template)throw Object.assign(new Error('The selected WhatsApp reminder template is no longer approved. Select an approved template in the reminder settings.'),{status:400});
+ const bodyComponent=(template.components||[]).find(component=>component.type==='BODY');
+ const bodyText=bodyComponent?.text||'';
+ const placeholders=[...new Set([...bodyText.matchAll(/\{\{([a-zA-Z0-9_]+)\}\}/g)].map(match=>match[1]))];
+ const numbered=placeholders.every(value=>/^\d+$/.test(value));
+ if(!numbered&&placeholders.some(value=>/^\d+$/.test(value)))throw Object.assign(new Error('Do not mix numbered and named variables in one WhatsApp template.'),{status:400});
+ if(numbered)placeholders.sort((a,b)=>Number(a)-Number(b));
+ if(numbered&&placeholders.some((value,index)=>Number(value)!==index+1))throw Object.assign(new Error('The selected WhatsApp template variables are not numbered in sequence.'),{status:400});
+ if(!placeholders.length||placeholders.length!==Object.keys(notification.variableMapping||{}).length||placeholders.some(token=>!notification.variableMapping?.[token]))throw Object.assign(new Error('The selected template variables do not match the saved CRM field mapping. Reconfigure the reminder template.'),{status:400});
+ const timezone=process.env.HEALTHCARE_APPOINTMENT_TIMEZONE||'Asia/Kolkata';
+ const format=(value,options)=>new Intl.DateTimeFormat('en-IN',{...options,timeZone:timezone}).format(new Date(value));
+ const fields={patient_name:notification.patientName,procedure:notification.procedure,surgery_date:format(notification.surgeryDate,{day:'2-digit',month:'short',year:'numeric'}),review_date:format(notification.reviewAt,{day:'2-digit',month:'short',year:'numeric'}),review_time:format(notification.reviewAt,{hour:'numeric',minute:'2-digit'}),doctor_name:notification.doctorName};
+ const values=placeholders.map(token=>String(fields[notification.variableMapping[token]]||'').trim());
+ if(values.some(value=>!value))throw Object.assign(new Error('Patient and surgery review details are incomplete; the WhatsApp reminder was not sent.'),{status:400});
+ const body={name:template.name,language:{code:template.language},components:[{type:'body',parameters:values.map((value,index)=>({type:'text',text:value,...(!numbered||bodyComponent.parameter_format==='NAMED'?{parameter_name:placeholders[index]}:{})}))}]};
+ const cfg=(await db.query('SELECT graph_version FROM public.whatsapp_app_config WHERE id=true')).rows[0];
+ const response=await fetch(`https://graph.facebook.com/${cfg.graph_version}/${connection.phone_number_id}/messages`,{method:'POST',headers:{Authorization:`Bearer ${open(connection.access_token_encrypted)}`,'Content-Type':'application/json'},body:JSON.stringify({messaging_product:'whatsapp',recipient_type:'individual',to,type:'template',template:body})});
+ const result=await response.json();
+ if(!response.ok)throw Object.assign(new Error(result.error?.message||'WhatsApp could not send the surgery review reminder.'),{status:response.status});
+ const messageId=result.messages?.[0]?.id;
+ try {
+  await db.query(`INSERT INTO public.whatsapp_messages(tenant_id,message_id,phone_number_id,wa_id,direction,message_type,body,status,timestamp,contact_name,opt_in_confirmed_at,opt_in_confirmed_by,patient_id,healthcare_ophthalmology_record_id)
+    VALUES($1,$2,$3,$4,'outbound','template',$5,'sent',NOW(),$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING`,
+    [tenantId,messageId,connection.phone_number_id,to,bodyText.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g,(_,token)=>fields[notification.variableMapping[token]]||''),notification.patientName,notification.consentAt||new Date(),notification.consentBy||null,notification.patientId,notification.recordId]);
+ } catch(logError) { console.error('[whatsapp] surgery review reminder was sent but could not be logged:',logError.message); }
+ return {messageId,to};
+}
+async function sendHealthcareOpticalReadyTemplate(tenantId,notification){
+ await entitled(tenantId);
+ if(notification?.consentConfirmed!==true)throw Object.assign(new Error('The patient has not agreed to WhatsApp optical order updates.'),{status:400});
+ const connection=(await db.query('SELECT * FROM public.whatsapp_connections WHERE tenant_id=$1',[tenantId])).rows[0];
+ if(!connection)throw Object.assign(new Error('Connect a WhatsApp Business number before sending optical alerts.'),{status:400});
+ const digits=String(notification.phone||'').replace(/\D/g,''),countryCode=String(process.env.WHATSAPP_DEFAULT_COUNTRY_CODE||'91').replace(/\D/g,'');
+ const to=digits.length===10?`${countryCode}${digits}`:digits.length===11&&digits.startsWith('0')?`${countryCode}${digits.slice(1)}`:digits;
+ if(!/^\d{11,15}$/.test(to))throw Object.assign(new Error('Enter the patient mobile number with country code (or a 10-digit local number).'),{status:400});
+ const template=(await listTemplates(tenantId)).find(item=>item.name===notification.templateName&&item.language===notification.templateLanguage);
+ if(!template)throw Object.assign(new Error('The selected optical WhatsApp template is no longer approved. Select an approved template in Optical reminder settings.'),{status:400});
+ const bodyComponent=template.components.find(component=>component.type==='BODY'),bodyText=bodyComponent?.text||'';
+ const tokens=[...new Set([...bodyText.matchAll(/\{\{([a-zA-Z0-9_]+)\}\}/g)].map(match=>match[1]))],numbered=tokens.every(token=>/^\d+$/.test(token));
+ if(!numbered&&tokens.some(token=>/^\d+$/.test(token)))throw Object.assign(new Error('Do not mix numbered and named variables in one WhatsApp template.'),{status:400});
+ if(numbered)tokens.sort((a,b)=>Number(a)-Number(b));
+ if(!tokens.length||(numbered&&tokens.some((token,index)=>Number(token)!==index+1))||tokens.length!==Object.keys(notification.variableMapping||{}).length||tokens.some(token=>!notification.variableMapping?.[token]))throw Object.assign(new Error('The selected optical template variables do not match their CRM field mapping. Reconfigure the template.'),{status:400});
+ const timezone=process.env.HEALTHCARE_APPOINTMENT_TIMEZONE||'Asia/Kolkata';
+ const dateFormat=(value)=>value?new Intl.DateTimeFormat('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone:timezone}).format(new Date(value)):'';
+ const fields={patient_name:notification.patientName,order_number:notification.orderNumber,lens_type:notification.lensType,order_date:dateFormat(notification.orderDate),expected_ready_date:dateFormat(notification.expectedReadyDate),optical_store:notification.opticalStore};
+ const values=tokens.map(token=>String(fields[notification.variableMapping[token]]||'').trim());
+ if(values.some(value=>!value))throw Object.assign(new Error('Optical order details are incomplete for the selected template mapping.'),{status:400});
+ const templateBody={name:template.name,language:{code:template.language},components:[{type:'body',parameters:values.map((value,index)=>({type:'text',text:value,...(!numbered||bodyComponent.parameter_format==='NAMED'?{parameter_name:tokens[index]}:{})}))}]};
+ const cfg=(await db.query('SELECT graph_version FROM public.whatsapp_app_config WHERE id=true')).rows[0];
+ const response=await fetch(`https://graph.facebook.com/${cfg.graph_version}/${connection.phone_number_id}/messages`,{method:'POST',headers:{Authorization:`Bearer ${open(connection.access_token_encrypted)}`,'Content-Type':'application/json'},body:JSON.stringify({messaging_product:'whatsapp',recipient_type:'individual',to,type:'template',template:templateBody})});
+ const result=await response.json();if(!response.ok)throw Object.assign(new Error(result.error?.message||'WhatsApp could not send the optical ready alert.'),{status:response.status});
+ const messageId=result.messages?.[0]?.id;
+ try{await db.query(`INSERT INTO public.whatsapp_messages(tenant_id,message_id,phone_number_id,wa_id,direction,message_type,body,status,timestamp,contact_name,opt_in_confirmed_at,opt_in_confirmed_by,patient_id,healthcare_ophthalmology_record_id) VALUES($1,$2,$3,$4,'outbound','template',$5,'sent',NOW(),$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING`,[tenantId,messageId,connection.phone_number_id,to,bodyText.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g,(_,token)=>fields[notification.variableMapping[token]]||''),notification.patientName,notification.consentAt||new Date(),notification.consentBy||null,notification.patientId,notification.recordId]);}catch(logError){console.error('[whatsapp] optical ready alert was sent but could not be logged:',logError.message);}
+ return {messageId,to};
+}
 async function inbox(tenantId) { await entitled(tenantId);const {rows}=await db.query(`SELECT m.*,c.display_phone_number AS business_phone FROM public.whatsapp_messages m JOIN public.whatsapp_connections c ON c.tenant_id=m.tenant_id AND c.phone_number_id=m.phone_number_id WHERE m.tenant_id=$1 AND m.lead_id IS NOT NULL ORDER BY m.timestamp DESC LIMIT 1000`,[tenantId]);return rows; }
 async function webhook(payload) {
  await ensureSchema();
@@ -235,21 +422,27 @@ async function webhook(payload) {
   if(change.field==='messages') {
    for(const m of v.messages||[]) {
     const linked=await linkedRecords(pool,m.from);
-    if(!linked.leadId) continue;
-    await db.query(`INSERT INTO public.whatsapp_messages(tenant_id,message_id,phone_number_id,wa_id,direction,message_type,body,status,timestamp,contact_name,lead_id,contact_id) VALUES($1,$2,$3,$4,'inbound',$5,$6,'received',to_timestamp($7),$8,$9,$10) ON CONFLICT DO NOTHING`,[conn.tenant_id,m.id,phoneId,m.from,m.type,m.text?.body||m.caption||'',Number(m.timestamp)||Date.now()/1000,linked.personName,linked.leadId,linked.contactId]);
+    if(!linked.leadId&&!linked.patientId) continue;
+    await db.query(`INSERT INTO public.whatsapp_messages(tenant_id,message_id,phone_number_id,wa_id,direction,message_type,body,status,timestamp,contact_name,lead_id,contact_id,patient_id) VALUES($1,$2,$3,$4,'inbound',$5,$6,'received',to_timestamp($7),$8,$9,$10,$11) ON CONFLICT DO NOTHING`,[conn.tenant_id,m.id,phoneId,m.from,m.type,m.text?.body||m.caption||'',Number(m.timestamp)||Date.now()/1000,linked.personName,linked.leadId,linked.contactId,linked.patientId]);
    }
-   for(const s of v.statuses||[]) await db.query('UPDATE public.whatsapp_messages SET status=$3,error_details=$4::jsonb WHERE tenant_id=$1 AND message_id=$2',[conn.tenant_id,s.id,s.status,s.errors?.length?JSON.stringify(s.errors):null]);
+   for(const s of v.statuses||[]) {
+    const recipientStatus=['sent','delivered','read','failed'].includes(s.status)?(s.status==='sent'?'accepted':s.status):null;
+    const errorDetails=s.errors?.length?JSON.stringify(s.errors):null;
+    const errorText=s.errors?.length?s.errors.map(item=>[item.code?`(${item.code})`:'',item.title||item.message||item.error_data?.details||'WhatsApp delivery failed'].filter(Boolean).join(' ')).join('; '):null;
+    await db.query('UPDATE public.whatsapp_messages SET status=$3,error_details=$4::jsonb WHERE tenant_id=$1 AND message_id=$2',[conn.tenant_id,s.id,s.status,errorDetails]);
+    if(recipientStatus) await db.query(`UPDATE public.whatsapp_campaign_recipients r SET status=CASE WHEN r.status='failed' OR (r.status='read' AND $2<>'failed') OR (r.status='delivered' AND $2='accepted') THEN r.status ELSE $2 END,error=CASE WHEN $2='failed' THEN $3 ELSE r.error END FROM public.whatsapp_campaigns c WHERE r.campaign_id=c.campaign_id AND c.tenant_id=$1 AND r.message_id=$4`,[conn.tenant_id,recipientStatus,errorText,s.id]);
+   }
   }
   if(change.field==='smb_message_echoes') {
    for(const m of v.message_echoes||[]) {
     const recipient=String(m.to||'').replace(/\D/g,'');
     const linked=await linkedRecords(pool,recipient);
-    if(!linked.leadId) continue;
-    await db.query(`INSERT INTO public.whatsapp_messages(tenant_id,message_id,phone_number_id,wa_id,direction,message_type,body,status,timestamp,contact_name,lead_id,contact_id) VALUES($1,$2,$3,$4,'outbound',$5,$6,'sent',to_timestamp($7),$8,$9,$10) ON CONFLICT DO NOTHING`,[conn.tenant_id,m.id,phoneId,recipient,m.type||'text',m.text?.body||m.caption||'',Number(m.timestamp)||Date.now()/1000,linked.personName,linked.leadId,linked.contactId]);
+    if(!linked.leadId&&!linked.patientId) continue;
+    await db.query(`INSERT INTO public.whatsapp_messages(tenant_id,message_id,phone_number_id,wa_id,direction,message_type,body,status,timestamp,contact_name,lead_id,contact_id,patient_id) VALUES($1,$2,$3,$4,'outbound',$5,$6,'sent',to_timestamp($7),$8,$9,$10,$11) ON CONFLICT DO NOTHING`,[conn.tenant_id,m.id,phoneId,recipient,m.type||'text',m.text?.body||m.caption||'',Number(m.timestamp)||Date.now()/1000,linked.personName,linked.leadId,linked.contactId,linked.patientId]);
    }
   }
  }
 }
 async function verifyWebhook(mode,token,challenge) { await ensureSchema();const expected=process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN||'';const provided=Buffer.from(String(token||'')),configured=Buffer.from(expected);if(mode==='subscribe'&&expected&&provided.length===configured.length&&crypto.timingSafeEqual(provided,configured))return challenge;return null; }
 async function verifySignature(rawBody,signature) { await ensureSchema();const c=(await db.query('SELECT app_secret_encrypted FROM public.whatsapp_app_config WHERE id=true')).rows[0];if(!c||!rawBody||!signature)return false;const expected=`sha256=${crypto.createHmac('sha256',open(c.app_secret_encrypted)).update(rawBody).digest('hex')}`;const a=Buffer.from(expected),b=Buffer.from(String(signature));return a.length===b.length&&crypto.timingSafeEqual(a,b); }
-module.exports={CODE,status,saveConfig,callbackUri,tenants,enableTenant,connect,connection,disconnect,leadRecipients,listTemplates,getMetaTemplates,createManagedTemplate,updateManagedTemplate,deleteManagedTemplate,send,sendDocument,sendTemplate,inbox,webhook,verifyWebhook,verifySignature};
+module.exports={CODE,ensureSchema,status,saveConfig,callbackUri,tenants,enableTenant,connect,connection,disconnect,leadRecipients,listTemplates,getMetaTemplates,createManagedTemplate,updateManagedTemplate,deleteManagedTemplate,send,sendDocument,sendTemplate,listCampaigns,reportCampaigns,createCampaign,campaignDetails,sendHealthcareAppointmentTemplate,sendHealthcareSurgeryReviewTemplate,sendHealthcareOpticalReadyTemplate,inbox,webhook,verifyWebhook,verifySignature};

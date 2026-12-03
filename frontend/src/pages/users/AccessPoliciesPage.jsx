@@ -6,6 +6,7 @@ import './AccessPoliciesPage.css';
 
 const unwrap = (response) => response.data?.data ?? response.data;
 const itemKey = (menuKey, submenuKey = '') => `${menuKey}.${submenuKey || ''}`;
+const flattenNavigationItems = (items = []) => items.flatMap((item) => [item, ...flattenNavigationItems(item.subItems || [])]);
 const errorMessage = (error) => error.response?.data?.error?.message || 'Could not save access policy.';
 const RECORD_SCOPES = ['own', 'direct_reports', 'team', 'role_tree', 'all'];
 const scopeOptionsFor = (preference) => preference === 'role'
@@ -103,6 +104,7 @@ export default function AccessPoliciesPage() {
   const [permissionScopes, setPermissionScopes] = useState({});
   const [permissionOverrides, setPermissionOverrides] = useState({});
   const [expandedMenus, setExpandedMenus] = useState({});
+  const [expandedSubmenus, setExpandedSubmenus] = useState({});
   const [effectivePermissions, setEffectivePermissions] = useState([]);
   const [setupErrors, setSetupErrors] = useState({});
   const [loading, setLoading] = useState(true);
@@ -118,6 +120,22 @@ export default function AccessPoliciesPage() {
     });
     return groups;
   }, [catalog.permissions, catalog.navigation]);
+  const navigationForDisplay = useMemo(() => {
+    return catalog.navigation.map((menu) => {
+      const isLeadsMenu = String(menu.key || menu.module || '').toLowerCase() === 'leads';
+      const seenAllLeads = new Set();
+      const clean = (items = []) => items.flatMap((submenu) => {
+        const label=String(submenu.label||'').trim().toLowerCase().replace(/\s+/g,' ');
+        if(label==='reminder'||label==='reminders')return [];
+        if(isLeadsMenu&&label==='all leads'){
+          if(seenAllLeads.has(label))return [];
+          seenAllLeads.add(label);
+        }
+        return [{...submenu,...(submenu.subItems?{subItems:clean(submenu.subItems)}:{})}];
+      });
+      return {...menu,subItems:clean(menu.subItems||[])};
+    }).filter((menu) => menu.subItems.length > 0 || !menu.subItems?.length);
+  }, [catalog.navigation]);
   const selectedRole = roles.find((role) => role.id === roleId);
   const selectedUser = users.find((user) => user.id === userId);
 
@@ -220,7 +238,11 @@ export default function AccessPoliciesPage() {
 
   const toggleSubmenu = (menu, submenu) => {
     const key = itemKey(menu.key, submenu.key);
-    const actions = submenu.actions || ['view', 'create', 'edit', 'delete'];
+    // A submenu with children is a navigation group. It only needs view access
+    // so the dropdown can appear; CRUD and record scope belong to its leaves.
+    const actions = submenu.subItems?.length
+      ? ['view']
+      : submenu.actions || ['view', 'create', 'edit', 'delete'];
     const wasSelected = Object.hasOwn(navigationSelections, key);
     setNavigationSelections((current) => {
       const next = { ...current };
@@ -234,7 +256,7 @@ export default function AccessPoliciesPage() {
       else next[key] ||= 'own';
       return next;
     });
-    const pagePermissions = permissionsByPage[key] || [];
+    const pagePermissions = submenu.subItems?.length ? [] : (permissionsByPage[key] || []);
     if (mode === 'role' && !wasSelected) {
       const actionScopePermissions = pagePermissions.filter((permission) => ['view', 'create', 'edit', 'update', 'delete'].includes(String(permission.action_name || '').toLowerCase()));
       setPermissionScopes((current) => ({
@@ -260,11 +282,11 @@ export default function AccessPoliciesPage() {
     }
   };
   const toggleMenuPages = (menu) => {
-    const pages = menu.subItems || [];
-    const allSelected = pages.length > 0 && pages.every((submenu) => Object.hasOwn(navigationSelections, itemKey(menu.key, submenu.key)));
+    const pages = flattenNavigationItems(menu.subItems || []);
+    const menuSelected = pages.some((submenu) => Object.hasOwn(navigationSelections, itemKey(menu.key, submenu.key)));
     pages.forEach((submenu) => {
       const isSelected = Object.hasOwn(navigationSelections, itemKey(menu.key, submenu.key));
-      if (isSelected !== !allSelected) toggleSubmenu(menu, submenu);
+      if (isSelected !== !menuSelected) toggleSubmenu(menu, submenu);
     });
   };
   const toggleStandalone = (menu) => {
@@ -326,11 +348,15 @@ export default function AccessPoliciesPage() {
     event.preventDefault();
     setSaving(true);
     try {
+      const visibleNavigationKeys=new Set(catalog.navigation.flatMap((menu)=>menu.subItems?.length
+        ?flattenNavigationItems(menu.subItems).map((item)=>itemKey(menu.key,item.key))
+        :[itemKey(menu.key,'')]));
+      const navigationGrants=navRows(navigationSelections,navigationScopes).filter((grant)=>visibleNavigationKeys.has(itemKey(grant.menuKey,grant.submenuKey)));
       if (mode === 'role') {
         const permissions = Object.entries(permissionScopes)
           .filter(([permissionCode]) => !['tasks.assign', 'activities.assign'].includes(permissionCode))
           .map(([permissionCode, scope]) => ({ permissionCode, scope }));
-        await axiosClient.put(`/users/access-policies/roles/${roleId}`, { navigationGrants: navRows(navigationSelections, navigationScopes), permissions });
+        await axiosClient.put(`/users/access-policies/roles/${roleId}`, { navigationGrants, permissions });
         toast.success(`Access policy saved for ${selectedRole?.name || 'role'}.`);
         await loadPolicy('role', roleId);
       } else {
@@ -339,7 +365,7 @@ export default function AccessPoliciesPage() {
           .map(([permissionCode, value]) => ({ permissionCode, effect: value.effect, scope: value.effect === 'allow' ? value.scope : null }));
         await axiosClient.put(`/users/access-policies/users/${userId}`, {
           overrideEnabled,
-          navigationGrants: navRows(navigationSelections, navigationScopes),
+          navigationGrants,
           permissionOverrides: permissionOverridesList,
         });
         toast.success(overrideEnabled ? `User access override saved for ${selectedUser?.name || 'user'}.` : 'User now inherits the role policy.');
@@ -423,6 +449,27 @@ export default function AccessPoliciesPage() {
     </div>;
   });
 
+  const renderSubmenu = (menu, submenu, depth = 0) => {
+    const key = itemKey(menu.key, submenu.key);
+    const submenuSelected = Object.hasOwn(navigationSelections, key);
+    const children = submenu.subItems || [];
+    const isGroup = children.length > 0;
+    const isExpanded = Boolean(expandedSubmenus[key]);
+    const pagePermissions = isGroup || ['all_leads', 'lead_conversion', 'conversion'].includes(submenu.key)
+      || submenu.label?.trim().toLowerCase() === 'lead conversion'
+      ? []
+      : renderPagePermissions(key);
+    return <div className="access-policy-submenu" key={submenu.key} style={{ marginLeft: depth ? `${depth * 20}px` : undefined }}>
+      <div className="access-policy-submenu-top">
+        <label className="access-policy-submenu-name"><input type="checkbox" disabled={mode === 'user' && !overrideEnabled} checked={submenuSelected} onChange={() => toggleSubmenu(menu, submenu)} />{submenu.label}</label>
+        {submenuSelected && !isGroup && renderNavigationActions(key, submenu.actions || ['view', 'create', 'edit', 'delete'])}
+        {children.length > 0 && <button type="button" className="access-policy-expand" aria-expanded={isExpanded} onClick={() => setExpandedSubmenus((current) => ({ ...current, [key]: !isExpanded }))}>{isExpanded ? '−' : '+'}</button>}
+      </div>
+      {submenuSelected && pagePermissions.length > 0 && <div className="access-policy-page-permissions"><div className="access-policy-record-scope-heading"><b>Additional access for {submenu.label}</b></div>{pagePermissions}</div>}
+      {children.length > 0 && isExpanded && <div className="access-policy-submenus">{children.map((child) => renderSubmenu(menu, child, depth + 1))}</div>}
+    </div>;
+  };
+
   if (loading) return <main className="access-policy-page"><div className="access-policy-loading"><RefreshCw size={18} />Loading access policies...</div></main>;
 
   return <main className="access-policy-page">
@@ -455,28 +502,19 @@ export default function AccessPoliciesPage() {
         <section className="access-policy-card">
           <div className="access-policy-section-title"><div><h2>Menu access and record scope</h2><p>Choose who can open each page, then choose whose records they can see.</p><p className="access-policy-scope-help">The explanation below each page updates when you choose a scope.</p></div></div>
           <div className="access-policy-menu-list">
-            {catalog.navigation.map((menu) => {
+            {navigationForDisplay.map((menu) => {
               const standalone = !menu.subItems?.length;
               const selected = Object.hasOwn(navigationSelections, itemKey(menu.key));
+              const menuPages = flattenNavigationItems(menu.subItems || []);
+              const hasSelectedPage = menuPages.some((page) => Object.hasOwn(navigationSelections, itemKey(menu.key, page.key)));
               return <article className="access-policy-menu" key={menu.key}>
                 <div className="access-policy-menu-head">
                   {standalone
                     ? <label><input type="checkbox" disabled={mode === 'user' && !overrideEnabled} checked={selected} onChange={() => toggleStandalone(menu)} /><b>{menu.label}</b></label>
-                    : <div className="access-policy-menu-expand-row"><input aria-label={`Select all ${menu.label} pages`} type="checkbox" disabled={mode === 'user' && !overrideEnabled} checked={menu.subItems.some((submenu) => Object.hasOwn(navigationSelections, itemKey(menu.key, submenu.key)))} onChange={() => toggleMenuPages(menu)} /><button type="button" className="access-policy-expand" onClick={() => setExpandedMenus((current) => ({ ...current, [menu.key]: !current[menu.key] }))}><span>{expandedMenus[menu.key] ? '−' : '+'}</span><b>{menu.label}</b><small>{menu.subItems.length} pages</small></button></div>}
+                    : <div className="access-policy-menu-expand-row"><input aria-label={`Select all ${menu.label} pages`} type="checkbox" disabled={mode === 'user' && !overrideEnabled} checked={hasSelectedPage} onChange={() => toggleMenuPages(menu)} /><button type="button" className="access-policy-expand" onClick={() => setExpandedMenus((current) => ({ ...current, [menu.key]: !current[menu.key] }))}><span>{expandedMenus[menu.key] ? '−' : '+'}</span><b>{menu.label}</b><small>{menu.subItems.length} pages</small></button></div>}
                   {standalone && selected && renderNavigationActions(itemKey(menu.key), menu.actions || ['view', 'create', 'edit', 'delete'])}
                 </div>
-                {!standalone && expandedMenus[menu.key] && <div className="access-policy-submenus">{menu.subItems.map((submenu) => {
-                  const key = itemKey(menu.key, submenu.key);
-                  const submenuSelected = Object.hasOwn(navigationSelections, key);
-                  const pagePermissions = renderPagePermissions(key);
-                  return <div className="access-policy-submenu" key={submenu.key}>
-                    <div className="access-policy-submenu-top">
-                      <label className="access-policy-submenu-name"><input type="checkbox" disabled={mode === 'user' && !overrideEnabled} checked={submenuSelected} onChange={() => toggleSubmenu(menu, submenu)} />{submenu.label}</label>
-                      {submenuSelected && renderNavigationActions(key, submenu.actions || ['view', 'create', 'edit', 'delete'])}
-                    </div>
-                    {submenuSelected && pagePermissions.length > 0 && <div className="access-policy-page-permissions"><div className="access-policy-record-scope-heading"><b>Additional access for {submenu.label}</b></div>{pagePermissions}</div>}
-                  </div>;
-                })}</div>}
+                {!standalone && expandedMenus[menu.key] && <div className="access-policy-submenus">{menu.subItems.map((submenu) => renderSubmenu(menu, submenu))}</div>}
                 {standalone && selected && renderPagePermissions(itemKey(menu.key)).length > 0 && <div className="access-policy-page-permissions access-policy-standalone-permissions">{renderPagePermissions(itemKey(menu.key))}</div>}
               </article>;
             })}
