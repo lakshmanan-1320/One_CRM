@@ -12,11 +12,8 @@ const { startEmailWorker, stopEmailWorker } = require('./modules/email/email.wor
 const { loadEmailSettings, startEmailSettingsRefresh, stopEmailSettingsRefresh } = require('./modules/email/emailSettings.store');
 const { startSmsWorker, stopSmsWorker } = require('./modules/sms');
 const { startCallingWorker, stopCallingWorker } = require('./modules/calling');
-<<<<<<< Updated upstream
 const { startReferralAlertsCron, stopReferralAlertsCron } = require('./modules/industry/healthcareReferrals');
-=======
 const healthcareAppointmentWhatsapp = require('./modules/industry/healthcareAppointmentWhatsapp');
->>>>>>> Stashed changes
 
 const server = http.createServer(app);
 initSocketServer(server);
@@ -36,12 +33,9 @@ loadEmailSettings().finally(() => {
 startSmsWorker();
 // Call recording downloads (TCN).
 startCallingWorker();
-<<<<<<< Updated upstream
 // Referral first-contact alerts + eye camp day-before reminders.
 startReferralAlertsCron(30 * 60000);
-=======
 healthcareAppointmentWhatsapp.start();
->>>>>>> Stashed changes
 
 server.listen(port, () => {
   console.log(`[server] Unified-CRM backend running on http://localhost:${port}`);
@@ -59,11 +53,8 @@ async function shutdown(signal) {
   stopEmailSettingsRefresh();
   stopSmsWorker();
   stopCallingWorker();
-<<<<<<< Updated upstream
   stopReferralAlertsCron();
-=======
   healthcareAppointmentWhatsapp.stop();
->>>>>>> Stashed changes
   closeSocketServer();
   server.close(async () => {
     try {
