@@ -197,7 +197,7 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
     >
       <div
         style={{
-          background: '#ffffff',
+          background: 'var(--pa-surface-1, #ffffff)',
           borderRadius: '16px',
           width: '100%',
           maxWidth: '620px',
@@ -213,11 +213,11 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
         <div
           style={{
             padding: '20px 24px',
-            borderBottom: '1px solid #e2e8f0',
+            borderBottom: '1px solid var(--pa-line-2, #e2e8f0)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            background: 'linear-gradient(to right, #ffffff, #f8fafc)',
+            background: 'var(--pa-surface-1, linear-gradient(to right, #ffffff, #f8fafc))',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -226,8 +226,8 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                 width: '40px',
                 height: '40px',
                 borderRadius: '10px',
-                background: '#eff6ff',
-                color: '#2563eb',
+                background: 'var(--pa-accent-tint, #eff6ff)',
+                color: 'var(--pa-accent-fg, #2563eb)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -241,12 +241,12 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                   margin: 0,
                   fontSize: '18px',
                   fontWeight: '700',
-                  color: '#0f172a',
+                  color: 'var(--pa-text-1, #0f172a)',
                 }}
               >
                 {editingShift ? 'Edit Shift Configuration' : 'Create New Shift'}
               </h2>
-              <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>
+              <p style={{ margin: 0, fontSize: '13px', color: 'var(--pa-text-3, #64748b)' }}>
                 Configure operating schedule, working days, and timezone.
               </p>
             </div>
@@ -257,7 +257,7 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
             style={{
               background: 'transparent',
               border: 'none',
-              color: '#94a3b8',
+              color: 'var(--pa-text-4, #94a3b8)',
               cursor: 'pointer',
               padding: '6px',
               borderRadius: '8px',
@@ -289,7 +289,7 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                   display: 'block',
                   fontSize: '13px',
                   fontWeight: '600',
-                  color: '#334155',
+                  color: 'var(--pa-text-2, #334155)',
                   marginBottom: '6px',
                 }}
               >
@@ -305,14 +305,14 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                   width: '100%',
                   padding: '10px 14px',
                   borderRadius: '8px',
-                  border: `1px solid ${fieldErrors.shift_name ? '#ef4444' : '#cbd5e1'}`,
+                  border: `1px solid ${fieldErrors.shift_name ? 'var(--pa-bad-line, #ef4444)' : 'var(--pa-line-3, #cbd5e1)'}`,
                   fontSize: '14px',
                   outline: 'none',
                   boxSizing: 'border-box',
                 }}
               />
               {fieldErrors.shift_name && (
-                <div style={{ color: '#ef4444', fontSize: '12px', marginTop: '4px' }}>
+                <div style={{ color: 'var(--pa-bad, #ef4444)', fontSize: '12px', marginTop: '4px' }}>
                   {fieldErrors.shift_name}
                 </div>
               )}
@@ -324,7 +324,7 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                   display: 'block',
                   fontSize: '13px',
                   fontWeight: '600',
-                  color: '#334155',
+                  color: 'var(--pa-text-2, #334155)',
                   marginBottom: '6px',
                 }}
               >
@@ -343,7 +343,7 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                   width: '100%',
                   padding: '10px 14px',
                   borderRadius: '8px',
-                  border: `1px solid ${fieldErrors.shift_code ? '#ef4444' : '#cbd5e1'}`,
+                  border: `1px solid ${fieldErrors.shift_code ? 'var(--pa-bad-line, #ef4444)' : 'var(--pa-line-3, #cbd5e1)'}`,
                   fontSize: '14px',
                   fontFamily: 'monospace',
                   outline: 'none',
@@ -351,7 +351,7 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                 }}
               />
               {fieldErrors.shift_code && (
-                <div style={{ color: '#ef4444', fontSize: '12px', marginTop: '4px' }}>
+                <div style={{ color: 'var(--pa-bad, #ef4444)', fontSize: '12px', marginTop: '4px' }}>
                   {fieldErrors.shift_code}
                 </div>
               )}
@@ -361,8 +361,8 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
           {/* Timings (Start Time & End Time) */}
           <div
             style={{
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
+              background: 'var(--pa-fill-1, #f8fafc)',
+              border: '1px solid var(--pa-line-2, #e2e8f0)',
               borderRadius: '12px',
               padding: '16px',
             }}
@@ -371,14 +371,14 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
               style={{
                 fontSize: '13px',
                 fontWeight: '700',
-                color: '#1e293b',
+                color: 'var(--pa-text-1, #1e293b)',
                 marginBottom: '12px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
               }}
             >
-              <Clock size={16} color="#3b82f6" />
+              <Clock size={16} style={{ color: 'var(--pa-accent-fg, #3b82f6)' }} />
               <span>Shift Timing Window</span>
             </div>
 
@@ -389,7 +389,7 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                     display: 'block',
                     fontSize: '12px',
                     fontWeight: '600',
-                    color: '#64748b',
+                    color: 'var(--pa-text-3, #64748b)',
                     marginBottom: '4px',
                   }}
                 >
@@ -404,14 +404,14 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                     width: '100%',
                     padding: '8px 12px',
                     borderRadius: '8px',
-                    border: '1px solid #cbd5e1',
+                    border: '1px solid var(--pa-line-3, #cbd5e1)',
                     fontSize: '15px',
                     fontWeight: '600',
                     outline: 'none',
                     boxSizing: 'border-box',
                   }}
                 />
-                <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)', marginTop: '4px' }}>
                   Preview: <strong>{formatTime12h(startTime)}</strong>
                 </div>
               </div>
@@ -422,7 +422,7 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                     display: 'block',
                     fontSize: '12px',
                     fontWeight: '600',
-                    color: '#64748b',
+                    color: 'var(--pa-text-3, #64748b)',
                     marginBottom: '4px',
                   }}
                 >
@@ -437,14 +437,14 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                     width: '100%',
                     padding: '8px 12px',
                     borderRadius: '8px',
-                    border: `1px solid ${isZeroDuration ? '#ef4444' : '#cbd5e1'}`,
+                    border: `1px solid ${isZeroDuration ? 'var(--pa-bad-line, #ef4444)' : 'var(--pa-line-3, #cbd5e1)'}`,
                     fontSize: '15px',
                     fontWeight: '600',
                     outline: 'none',
                     boxSizing: 'border-box',
                   }}
                 />
-                <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)', marginTop: '4px' }}>
                   Preview: <strong>{formatTime12h(endTime)}</strong>
                 </div>
               </div>
@@ -457,9 +457,9 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                   marginTop: '12px',
                   padding: '10px 14px',
                   borderRadius: '8px',
-                  background: '#fef2f2',
-                  border: '1px solid #fecaca',
-                  color: '#b91c1c',
+                  background: 'var(--pa-bad-bg, #fef2f2)',
+                  border: '1px solid var(--pa-bad-line, #fecaca)',
+                  color: 'var(--pa-bad, #b91c1c)',
                   fontSize: '13px',
                   display: 'flex',
                   alignItems: 'center',
@@ -478,9 +478,9 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                   marginTop: '12px',
                   padding: '10px 14px',
                   borderRadius: '8px',
-                  background: '#f5f3ff',
-                  border: '1px solid #ddd6fe',
-                  color: '#6d28d9',
+                  background: 'var(--pa-violet-bg, #f5f3ff)',
+                  border: '1px solid var(--pa-violet-line, #ddd6fe)',
+                  color: 'var(--pa-violet, #6d28d9)',
                   fontSize: '13px',
                   display: 'flex',
                   alignItems: 'center',
@@ -502,7 +502,7 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                 display: 'block',
                 fontSize: '13px',
                 fontWeight: '600',
-                color: '#334155',
+                color: 'var(--pa-text-2, #334155)',
                 marginBottom: '6px',
               }}
             >
@@ -516,10 +516,10 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                   width: '100%',
                   padding: '10px 14px',
                   borderRadius: '8px',
-                  border: '1px solid #cbd5e1',
+                  border: '1px solid var(--pa-line-3, #cbd5e1)',
                   fontSize: '14px',
                   outline: 'none',
-                  background: '#ffffff',
+                  background: 'var(--pa-surface-1, #ffffff)',
                 }}
               >
                 <option value="Asia/Kolkata">Asia/Kolkata (IST — India Standard Time, GMT+5:30) [Default]</option>
@@ -530,7 +530,7 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                 <option value="Asia/Singapore">Asia/Singapore (SGT, GMT+8:00)</option>
               </select>
             </div>
-            <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>
+            <div style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)', marginTop: '4px' }}>
               All dynamic duty evaluations will convert server time to this timezone.
             </div>
           </div>
@@ -549,7 +549,7 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                 style={{
                   fontSize: '13px',
                   fontWeight: '600',
-                  color: '#334155',
+                  color: 'var(--pa-text-2, #334155)',
                 }}
               >
                 Working Days ({workingDays.length} selected) *
@@ -563,13 +563,13 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                     type="button"
                     onClick={() => setWorkingDays([...p.days])}
                     style={{
-                      background: '#f1f5f9',
-                      border: '1px solid #e2e8f0',
+                      background: 'var(--pa-fill-2, #f1f5f9)',
+                      border: '1px solid var(--pa-line-2, #e2e8f0)',
                       borderRadius: '6px',
                       padding: '4px 8px',
                       fontSize: '11px',
                       fontWeight: '600',
-                      color: '#475569',
+                      color: 'var(--pa-text-2, #475569)',
                       cursor: 'pointer',
                     }}
                   >
@@ -598,9 +598,9 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                       borderRadius: '8px',
                       fontSize: '13px',
                       fontWeight: '700',
-                      border: isSelected ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                      background: isSelected ? '#eff6ff' : '#ffffff',
-                      color: isSelected ? '#1d4ed8' : '#64748b',
+                      border: isSelected ? '1.5px solid var(--pa-accent, #2563eb)' : '1px solid var(--pa-line-2, #e2e8f0)',
+                      background: isSelected ? 'var(--pa-accent-tint, #eff6ff)' : 'var(--pa-surface-1, #ffffff)',
+                      color: isSelected ? 'var(--pa-accent-fg, #1d4ed8)' : 'var(--pa-text-3, #64748b)',
                       cursor: 'pointer',
                       transition: 'all 0.15s ease',
                       textAlign: 'center',
@@ -620,16 +620,16 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
               alignItems: 'center',
               justifyContent: 'space-between',
               padding: '14px 16px',
-              background: '#f8fafc',
+              background: 'var(--pa-fill-1, #f8fafc)',
               borderRadius: '10px',
-              border: '1px solid #e2e8f0',
+              border: '1px solid var(--pa-line-2, #e2e8f0)',
             }}
           >
             <div>
-              <div style={{ fontSize: '14px', fontWeight: '600', color: '#1e293b' }}>
+              <div style={{ fontSize: '14px', fontWeight: '600', color: 'var(--pa-text-1, #1e293b)' }}>
                 Shift Status: {isActive ? 'Active' : 'Inactive'}
               </div>
-              <div style={{ fontSize: '12px', color: '#64748b' }}>
+              <div style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)' }}>
                 {isActive
                   ? 'Employees can be assigned and evaluated on this shift.'
                   : 'Inactive shifts are paused and exclude employees from duty.'}
@@ -648,7 +648,7 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                 width: '44px',
                 height: '24px',
                 borderRadius: '9999px',
-                backgroundColor: isActive ? '#10b981' : '#cbd5e1',
+                backgroundColor: isActive ? '#10b981' : 'var(--pa-fill-3, #cbd5e1)',
                 border: 'none',
                 cursor: 'pointer',
                 transition: 'background-color 0.2s ease',
@@ -663,7 +663,7 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                   width: '18px',
                   height: '18px',
                   borderRadius: '50%',
-                  backgroundColor: '#ffffff',
+                  backgroundColor: 'var(--pa-surface-1-solid, #ffffff)',
                   boxShadow: '0 1px 3px rgba(0, 0, 0, 0.2)',
                   transition: 'transform 0.2s ease',
                   transform: isActive ? 'translateX(20px)' : 'translateX(0px)',
@@ -680,7 +680,7 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
               gap: '12px',
               marginTop: '8px',
               paddingTop: '16px',
-              borderTop: '1px solid #f1f5f9',
+              borderTop: '1px solid var(--pa-line-1, #f1f5f9)',
             }}
           >
             <button
@@ -690,9 +690,9 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
               style={{
                 padding: '10px 18px',
                 borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                background: '#ffffff',
-                color: '#475569',
+                border: '1px solid var(--pa-line-3, #cbd5e1)',
+                background: 'var(--pa-surface-1, #ffffff)',
+                color: 'var(--pa-text-2, #475569)',
                 fontSize: '14px',
                 fontWeight: '600',
                 cursor: 'pointer',
@@ -708,7 +708,7 @@ export default function CreateEditShiftModal({ isOpen, onClose, editingShift = n
                 padding: '10px 22px',
                 borderRadius: '8px',
                 border: 'none',
-                background: isZeroDuration ? '#94a3b8' : 'var(--accent, #f26b38)',
+                background: isZeroDuration ? 'var(--pa-fill-3, #94a3b8)' : 'var(--accent, #f26b38)',
                 color: '#ffffff',
                 fontSize: '14px',
                 fontWeight: '700',

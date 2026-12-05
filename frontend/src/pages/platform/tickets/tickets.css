@@ -1,0 +1,553 @@
+/*
+ * Super Admin support desk: split inbox (Figma "Pending Approvals").
+ * Token-based, so it follows the dark / warm-light theme.
+ */
+
+/* ── Header figures ─────────────────────────────────────────────────────── */
+.tk-stats {
+    display: flex;
+    align-items: stretch;
+    flex-wrap: wrap;
+}
+
+.tk-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    padding: 2px 22px;
+    border: 0;
+    border-left: 1px solid var(--line-1);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+}
+
+.tk-stat:first-child {
+    padding-left: 4px;
+    border-left: 0;
+}
+
+.tk-stat span {
+    font-size: 12px;
+    color: var(--text-4);
+    white-space: nowrap;
+}
+
+.tk-stat b {
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -.02em;
+    color: var(--text-1);
+    font-variant-numeric: tabular-nums;
+}
+
+.tk-stat small {
+    font-size: 11px;
+    color: var(--text-4);
+}
+
+.tk-stat--warn b { color: var(--warn); }
+.tk-stat--bad b { color: var(--bad); }
+.tk-stat--ok b { color: var(--ok); }
+.tk-stat--accent b { color: var(--orange-soft); }
+
+.tk-stat--link {
+    cursor: pointer;
+    border-radius: 0;
+}
+
+.tk-stat--link:hover span,
+.tk-stat--link:focus-visible span {
+    color: var(--text-2);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* ── Toolbar: queue tabs + active filters ───────────────────────────────── */
+.tk-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.tk-toolbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.tk-tabs {
+    min-width: 0;
+}
+
+.tk-toolbar-actions {
+    display: flex;
+    flex: none;
+    gap: 8px;
+}
+
+.tk-filters {
+    padding: 10px 12px;
+    border-radius: 20px;
+    background: var(--fill-1);
+    border: 1px solid var(--line-1);
+}
+
+.tk-filters .ui-search {
+    flex: 1 1 260px;
+    max-width: 420px;
+}
+
+.tk-filters .ui-select {
+    min-width: 0;
+    flex: 0 1 180px;
+}
+
+/* ── Inbox ──────────────────────────────────────────────────────────────── */
+.tk-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1100px) {
+    .tk-split {
+        grid-template-columns: minmax(0, 1.35fr) minmax(360px, 1fr);
+    }
+}
+
+.tk-queue {
+    margin: 0;
+    padding: 8px;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.tk-item {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+    padding: 4px 12px 4px 8px;
+    border-radius: 16px;
+    transition: background .15s;
+    --tone: var(--text-3);
+    --tone-bg: var(--fill-2);
+}
+
+/* Priority glyph tile (tone set per priority) */
+.tk-item--bad { --tone: var(--bad); --tone-bg: var(--bad-bg); }
+.tk-item--accent { --tone: var(--orange); --tone-bg: var(--orange-tint); }
+.tk-item--warn { --tone: var(--warn); --tone-bg: var(--warn-bg); }
+.tk-item--info { --tone: var(--info); --tone-bg: var(--info-bg); }
+
+.tk-prio {
+    display: inline-grid !important;
+    place-items: center;
+    flex: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 8px;
+    background: var(--tone-bg);
+    color: var(--tone);
+}
+
+.tk-item:hover {
+    background: var(--fill-1);
+}
+
+.tk-item.is-selected {
+    background: var(--orange-tint);
+    box-shadow: inset 0 0 0 1px var(--orange-tint-line);
+}
+
+.tk-item-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 12px 4px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    border-radius: 12px;
+}
+
+.tk-item-main:focus-visible {
+    outline: 2px solid var(--orange-soft);
+    outline-offset: 2px;
+}
+
+.tk-item-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.tk-number {
+    flex: none;
+    padding: 2px 8px;
+    border-radius: 7px;
+    background: var(--fill-2);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    color: var(--text-2);
+    font: 600 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.tk-item-client {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12.5px;
+    color: var(--text-3);
+}
+
+.tk-item-time {
+    margin-left: auto;
+    flex: none;
+    font-size: 11.5px;
+    color: var(--text-4);
+}
+
+.tk-item-subject {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--text-1);
+}
+
+.tk-item-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    color: var(--text-4);
+}
+
+.tk-item-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.tk-item-side {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 10px;
+    padding: 10px 0;
+}
+
+.tk-item-actions {
+    display: flex;
+    gap: 4px;
+}
+
+/* Assignee */
+.tk-assignee {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+}
+
+.tk-assignee .ui-avatar {
+    width: 28px;
+    height: 28px;
+    font-size: 10.5px;
+}
+
+.tk-assignee-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.tk-assignee-text b {
+    max-width: 170px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-1);
+}
+
+.tk-assignee-text small {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    color: var(--text-4);
+}
+
+.tk-assignee-text small i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--fill-3);
+}
+
+.tk-assignee-text small.is-on {
+    color: var(--ok);
+}
+
+.tk-assignee-text small.is-on i {
+    background: var(--ok);
+    box-shadow: 0 0 6px var(--ok);
+}
+
+.tk-item-side .tk-assignee-text b {
+    max-width: 120px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-3);
+}
+
+/* ── Preview pane ───────────────────────────────────────────────────────── */
+.tk-pane {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
+    margin: 8px;
+    padding: 22px;
+    border-radius: 20px;
+    background: var(--fill-1);
+    border: 1px solid var(--line-1);
+    animation: ui-fade .2s ease both;
+}
+
+.tk-pane-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.tk-pane-title {
+    margin: -6px 0 0;
+    font-size: 20px;
+    line-height: 1.3;
+    font-weight: 700;
+    letter-spacing: -.015em;
+    color: var(--text-1);
+}
+
+.tk-pane-client {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+/* SLA time tiles */
+.tk-times {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.tk-time {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    padding: 12px;
+    border-radius: 14px;
+    background: var(--surface-1-solid);
+    border: 1px solid var(--line-1);
+}
+
+.tk-time span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    color: var(--text-4);
+}
+
+.tk-time span svg {
+    color: var(--orange-soft);
+}
+
+.tk-time b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-1);
+    text-transform: capitalize;
+}
+
+.tk-time small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--text-4);
+}
+
+.tk-facts {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+}
+
+.tk-facts > div {
+    display: grid;
+    grid-template-columns: 110px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line-1);
+}
+
+.tk-facts dt {
+    font-size: 12.5px;
+    color: var(--text-4);
+}
+
+.tk-facts dd {
+    margin: 0;
+    min-width: 0;
+    font-size: 13px;
+    color: var(--text-1);
+}
+
+.tk-warn-text {
+    color: var(--warn) !important;
+    font-weight: 600;
+}
+
+.tk-alert {
+    display: flex;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--bad-bg);
+    border: 1px solid var(--bad-line);
+    color: var(--bad);
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+.tk-alert svg {
+    flex: none;
+    margin-top: 1px;
+}
+
+.tk-alert b {
+    display: block;
+    margin-bottom: 2px;
+}
+
+.tk-alert span {
+    color: var(--text-2);
+}
+
+.tk-alert span b {
+    color: var(--bad);
+}
+
+.tk-pane-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.tk-pane-actions .ui-btn {
+    flex: 1 1 160px;
+}
+
+.tk-unread {
+    padding: 2px 7px;
+    border-radius: 8px;
+    background: var(--bad);
+    color: #fff;
+    font-size: 11px;
+}
+
+/* Pagination footer inside the inbox card */
+.tk-inbox .pagination-container {
+    background: transparent !important;
+    border-top-color: var(--line-1) !important;
+}
+
+/* ── Small screens ──────────────────────────────────────────────────────── */
+@media (max-width: 767px) {
+    .tk-stats {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px 0;
+        width: 100%;
+    }
+
+    .tk-stat:nth-child(odd) {
+        padding-left: 4px;
+        border-left: 0;
+    }
+
+    .ui-head--split .ui-head-context {
+        width: 100%;
+    }
+
+    .tk-toolbar-row {
+        flex-wrap: wrap;
+    }
+
+    .tk-tabs {
+        width: 100%;
+    }
+
+    .tk-toolbar-actions {
+        width: 100%;
+    }
+
+    .tk-toolbar-actions .ui-btn--secondary {
+        flex: 1;
+    }
+
+    .tk-filters .ui-search {
+        flex-basis: 100%;
+        max-width: none;
+    }
+
+    .tk-filters .ui-select {
+        flex: 1 1 140px;
+    }
+
+    .tk-item {
+        flex-wrap: wrap;
+        padding-right: 8px;
+    }
+
+    .tk-item-side {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        padding: 0 0 10px 13px;
+    }
+}

@@ -87,20 +87,20 @@ export default function Pagination({
         flexWrap: 'wrap',
         gap: '12px',
         padding: '14px 20px',
-        background: '#ffffff',
-        borderTop: '1px solid #e2e8f0',
-        color: '#475569',
+        background: 'var(--pa-surface-1, #ffffff)',
+        borderTop: '1px solid var(--pa-line-2, #e2e8f0)',
+        color: 'var(--pa-text-2, #475569)',
         fontSize: '13.5px',
         ...style,
       }}
     >
       {/* Left side: Results Count & Rows Per Page */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
-        <span style={{ fontWeight: '500', color: '#64748b' }}>{rangeText}</span>
+        <span style={{ fontWeight: '500', color: 'var(--pa-text-3, #64748b)' }}>{rangeText}</span>
 
         {onLimitChange && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '13px', color: '#94a3b8' }}>Show:</span>
+            <span style={{ fontSize: '13px', color: 'var(--pa-text-4, #94a3b8)' }}>Show:</span>
             <select
               value={safeLimit}
               onChange={handleLimitSelect}
@@ -108,12 +108,12 @@ export default function Pagination({
               style={{
                 height: '32px',
                 borderRadius: '8px',
-                border: '1px solid #cbd5e1',
+                border: '1px solid var(--pa-line-3, #cbd5e1)',
                 padding: '0 10px',
                 fontSize: '13px',
                 fontWeight: '600',
-                color: '#334155',
-                background: '#ffffff',
+                color: 'var(--pa-text-2, #334155)',
+                background: 'var(--pa-surface-1, #ffffff)',
                 cursor: isLoading ? 'not-allowed' : 'pointer',
                 outline: 'none',
               }}
@@ -145,9 +145,9 @@ export default function Pagination({
             padding: '0 10px',
             height: '32px',
             borderRadius: '8px',
-            border: '1px solid #e2e8f0',
-            background: safeCurrentPage <= 1 ? '#f8fafc' : '#ffffff',
-            color: safeCurrentPage <= 1 ? '#cbd5e1' : '#334155',
+            border: '1px solid var(--pa-line-2, #e2e8f0)',
+            background: safeCurrentPage <= 1 ? 'var(--pa-fill-1, #f8fafc)' : 'var(--pa-surface-1, #ffffff)',
+            color: safeCurrentPage <= 1 ? 'var(--pa-text-4, #cbd5e1)' : 'var(--pa-text-2, #334155)',
             fontSize: '12.5px',
             fontWeight: '600',
             cursor: safeCurrentPage <= 1 || isLoading ? 'not-allowed' : 'pointer',
@@ -171,7 +171,7 @@ export default function Pagination({
                     justifyContent: 'center',
                     minWidth: '24px',
                     height: '32px',
-                    color: '#94a3b8',
+                    color: 'var(--pa-text-4, #94a3b8)',
                     fontSize: '13px',
                     userSelect: 'none',
                   }}
@@ -199,7 +199,7 @@ export default function Pagination({
                   borderRadius: '8px',
                   border: 'none',
                   background: isActive ? 'var(--accent, #f26b38)' : 'transparent',
-                  color: isActive ? '#ffffff' : '#475569',
+                  color: isActive ? '#ffffff' : 'var(--pa-text-2, #475569)',
                   fontWeight: isActive ? '700' : '600',
                   fontSize: '13px',
                   cursor: isLoading ? 'not-allowed' : 'pointer',
@@ -208,14 +208,14 @@ export default function Pagination({
                 }}
                 onMouseEnter={(e) => {
                   if (!isActive && !isLoading) {
-                    e.currentTarget.style.background = '#f1f5f9';
-                    e.currentTarget.style.color = '#0f172a';
+                    e.currentTarget.style.background = 'var(--pa-fill-2, #f1f5f9)';
+                    e.currentTarget.style.color = 'var(--pa-text-1, #0f172a)';
                   }
                 }}
                 onMouseLeave={(e) => {
                   if (!isActive && !isLoading) {
                     e.currentTarget.style.background = 'transparent';
-                    e.currentTarget.style.color = '#475569';
+                    e.currentTarget.style.color = 'var(--pa-text-2, #475569)';
                   }
                 }}
               >
@@ -239,9 +239,9 @@ export default function Pagination({
             padding: '0 10px',
             height: '32px',
             borderRadius: '8px',
-            border: '1px solid #e2e8f0',
-            background: safeCurrentPage >= safeTotalPages ? '#f8fafc' : '#ffffff',
-            color: safeCurrentPage >= safeTotalPages ? '#cbd5e1' : '#334155',
+            border: '1px solid var(--pa-line-2, #e2e8f0)',
+            background: safeCurrentPage >= safeTotalPages ? 'var(--pa-fill-1, #f8fafc)' : 'var(--pa-surface-1, #ffffff)',
+            color: safeCurrentPage >= safeTotalPages ? 'var(--pa-text-4, #cbd5e1)' : 'var(--pa-text-2, #334155)',
             fontSize: '12.5px',
             fontWeight: '600',
             cursor: safeCurrentPage >= safeTotalPages || isLoading ? 'not-allowed' : 'pointer',

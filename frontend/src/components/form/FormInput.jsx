@@ -37,14 +37,14 @@ export function FormInput({
             display: 'block',
             fontSize: '14px',
             fontWeight: '700',
-            color: '#1e293b',
+            color: 'var(--pa-text-1, #1e293b)',
             marginBottom: '6px',
             letterSpacing: '-0.01em',
           }}
         >
           {label}
           {required && (
-            <span style={{ color: '#ef4444', marginLeft: '4px' }} title="Required field">
+            <span style={{ color: 'var(--pa-bad, #ef4444)', marginLeft: '4px' }} title="Required field">
               *
             </span>
           )}
@@ -59,7 +59,7 @@ export function FormInput({
               left: '14px',
               top: '50%',
               transform: 'translateY(-50%)',
-              color: error ? '#ef4444' : '#94a3b8',
+              color: error ? 'var(--pa-bad, #ef4444)' : 'var(--pa-text-4, #94a3b8)',
               display: 'flex',
               alignItems: 'center',
               pointerEvents: 'none',
@@ -85,11 +85,11 @@ export function FormInput({
             width: '100%',
             height: '46px',
             borderRadius: '10px',
-            border: `1.5px solid ${error ? '#ef4444' : '#cbd5e1'}`,
+            border: `1.5px solid ${error ? 'var(--pa-bad-line, #ef4444)' : 'var(--pa-line-3, #cbd5e1)'}`,
             padding: Icon ? '0 14px 0 42px' : '0 14px',
             fontSize: '14.5px',
-            color: '#0f172a',
-            background: disabled ? '#f8fafc' : '#ffffff',
+            color: 'var(--pa-text-1, #0f172a)',
+            background: disabled ? 'var(--pa-fill-1, #f8fafc)' : 'var(--pa-surface-1, #ffffff)',
             cursor: disabled ? 'not-allowed' : 'text',
             outline: 'none',
             transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
@@ -117,7 +117,7 @@ export function FormInput({
           role="alert"
           style={{
             display: 'block',
-            color: '#ef4444',
+            color: 'var(--pa-bad, #ef4444)',
             fontSize: '12.5px',
             fontWeight: '600',
             marginTop: '5px',
@@ -130,7 +130,7 @@ export function FormInput({
         <span
           style={{
             display: 'block',
-            color: '#64748b',
+            color: 'var(--pa-text-3, #64748b)',
             fontSize: '12px',
             marginTop: '5px',
           }}

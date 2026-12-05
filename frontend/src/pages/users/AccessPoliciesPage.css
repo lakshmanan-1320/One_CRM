@@ -1,71 +1,94 @@
-.access-policy-page { display: grid; gap: 18px; padding: 4px 0 34px; color: #172033; }
-.access-policy-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.access-policy-header h1 { margin: 4px 0; font-size: clamp(25px,3vw,32px); letter-spacing: -.04em; }
-.access-policy-header p { margin: 0; color: #64748b; font-size: 13px; }
-.access-policy-header > svg { margin: 9px 5px; color: #1769d2; }
-.access-policy-eyebrow { color: #718096; font-size: 10px; font-weight: 800; letter-spacing: .1em; }
-.access-policy-mode { display: flex; gap: 8px; border-bottom: 1px solid #e5eaf1; }
-.access-policy-mode button { display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; border: 0; border-bottom: 2px solid transparent; color: #64748b; background: transparent; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-.access-policy-mode button.active { border-bottom-color: #1769d2; color: #1769d2; }
-.access-policy-card { min-width: 0; padding: 17px; border: 1px solid #e5eaf1; border-radius: 13px; background: #fff; box-shadow: 0 3px 14px #1c2a3b08; }
-.access-policy-select-row { display: flex; align-items: end; gap: 22px; flex-wrap: wrap; }
-.access-policy-hierarchy-preference { display: grid; grid-template-columns: minmax(220px, 330px) minmax(0, 1fr); align-items: center; gap: 14px 20px; }
-.access-policy-hierarchy-preference label { display: grid; gap: 6px; color: #43536a; font-size: 12px; font-weight: 700; }
-.access-policy-hierarchy-preference select { width: 100%; padding: 9px 10px; border: 1px solid #dce3ed; border-radius: 8px; color: #26364e; background: #fff; font: inherit; font-size: 12px; }
-.access-policy-hierarchy-preference p { margin: 0; color: #64748b; font-size: 12px; line-height: 1.5; }
-.access-policy-select-row > label:first-child { display: grid; gap: 6px; min-width: min(100%,330px); color: #43536a; font-size: 12px; font-weight: 700; }
-.access-policy-select-row select, .access-policy-permission-row select { min-width: 120px; padding: 9px 10px; border: 1px solid #dce3ed; border-radius: 8px; color: #26364e; background: #fff; font: inherit; font-size: 12px; }
-.access-policy-inherit { display: inline-flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid #dce3ed; border-radius: 9px; color: #334155; font-size: 12px; font-weight: 700; }
-.access-policy-inherit input, .access-policy-menu input, .access-policy-submenu input, .access-policy-actions input, .access-policy-permission-row input { accent-color: #1769d2; }
-.access-policy-inherit-note { margin: 0; color: #54718f; font-size: 12px; }
-.access-policy-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: start; gap: 14px; }
-.access-policy-layout-single { grid-template-columns: minmax(0,1fr); }
-.access-policy-section-title { margin-bottom: 14px; }
-.access-policy-section-title h2 { margin: 0 0 4px; font-size: 16px; }
-.access-policy-section-title p { margin: 0; color: #718096; font-size: 12px; }
-.access-policy-section-title .access-policy-scope-help { max-width: 900px; margin-top: 7px; color: #60728a; line-height: 1.55; }
-.access-policy-menu-list { border: 1px solid #e8edf4; border-radius: 10px; overflow: hidden; }
-.access-policy-menu + .access-policy-menu { border-top: 1px solid #e8edf4; }
-.access-policy-menu-head { display: grid; grid-template-columns: 1fr; padding: 10px 12px; background: #fbfcfe; }
-.access-policy-menu-head > label { display: flex; align-items: center; gap: 9px; font-size: 13px; }
-.access-policy-expand { display: flex; align-items: center; gap: 9px; width: 100%; padding: 0; border: 0; color: #26364e; background: transparent; text-align: left; font: inherit; cursor: pointer; }
-.access-policy-expand > span { width: 20px; height: 20px; display: grid; place-items: center; border: 1px solid #dce3ed; border-radius: 6px; color: #1769d2; font-size: 15px; }
-.access-policy-expand small { margin-left: auto; color: #8491a3; font-size: 10px; }
-.access-policy-submenus { padding: 0 12px 9px 38px; }
-.access-policy-submenu { display: block; padding: 8px 0; border-top: 1px solid #edf0f5; }
-.access-policy-submenu-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; }
-.access-policy-submenu-top .access-policy-actions { justify-content: flex-end; }
-.access-policy-page-actions-caption { margin-right: 3px; color: #8491a3; font-size: 9px; }
-.access-policy-page-permissions { display: grid; gap: 5px; margin: 7px 0 4px 26px; padding: 8px 10px; border-left: 2px solid #d9e6f8; border-radius: 0 8px 8px 0; background: #f8faff; }
-.access-policy-standalone-permissions { margin-left: 0; }
-.access-policy-record-scope-title { color: #718096; font-size: 10px; font-weight: 700; }
-.access-policy-inline-permission { display: grid; grid-template-columns: minmax(130px,1fr) auto auto; align-items: center; gap: 8px; min-height: 30px; }
-.access-policy-inline-permission > label { display: flex; align-items: center; gap: 7px; color: #43536a; font-size: 11px; text-transform: capitalize; }
-.access-policy-inline-permission > select { min-width: 155px; padding: 6px 8px; border: 1px solid #dce3ed; border-radius: 7px; color: #26364e; background: #fff; font: inherit; font-size: 10px; }
-.access-policy-inline-label { display: grid; gap: 2px; color: #43536a; font-size: 11px; text-transform: capitalize; }
-.access-policy-inline-label small { color: #8491a3; font-size: 9px; text-transform: none; }
-.access-policy-submenu-name { display: flex; align-items: center; gap: 7px; color: #53647a; font-size: 12px; }
-.access-policy-actions { display: flex; flex-wrap: wrap; gap: 6px 11px; }
-.access-policy-actions label { display: inline-flex; align-items: center; gap: 4px; color: #68788f; font-size: 10px; text-transform: capitalize; }
-.access-policy-permission-groups { display: grid; gap: 8px; max-height: 720px; overflow: auto; padding-right: 3px; }
-.access-policy-permission-group { border: 1px solid #e8edf4; border-radius: 9px; }
-.access-policy-permission-group summary { display: flex; align-items: center; gap: 8px; padding: 10px 11px; color: #334155; background: #fbfcfe; font-size: 12px; font-weight: 800; text-transform: capitalize; cursor: pointer; }
-.access-policy-permission-group summary small { margin-left: auto; color: #8491a3; font-size: 10px; font-weight: 500; text-transform: none; }
-.access-policy-permission-row { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 7px; padding: 8px 10px; border-top: 1px solid #edf0f5; }
-.access-policy-permission-row > label { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.access-policy-permission-row label span { display: grid; gap: 2px; min-width: 0; }
-.access-policy-permission-row b { color: #43536a; font-size: 11px; text-transform: capitalize; }
-.access-policy-permission-row small { color: #8491a3; font-size: 9px; overflow-wrap: anywhere; }
-.access-policy-permission-row > select { min-width: 112px; padding: 7px 8px; font-size: 10px; }
-.access-policy-permission-label { display: grid; gap: 2px; }
-.access-policy-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 0; }
-.access-policy-footer p { margin: 0; color: #718096; font-size: 11px; }
-.access-policy-save { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 10px 15px; border: 1px solid #1769d2; border-radius: 9px; color: #fff; background: #1769d2; font-size: 12px; font-weight: 800; cursor: pointer; }
-.access-policy-save:disabled { opacity: .55; cursor: wait; }
-.access-policy-loading { display: flex; align-items: center; gap: 9px; padding: 24px; color: #718096; }
-@media (max-width: 1000px) { .access-policy-layout { grid-template-columns: 1fr; } }
-@media (max-width: 640px) { .access-policy-hierarchy-preference { grid-template-columns: 1fr; } .access-policy-submenu-top { align-items: flex-start; flex-direction: column; } .access-policy-footer { align-items: stretch; flex-direction: column; } .access-policy-save { width: 100%; } .access-policy-permission-row { grid-template-columns: minmax(0,1fr) auto; } .access-policy-permission-row > select:last-child { grid-column: 2; } .access-policy-inline-permission { grid-template-columns: minmax(0,1fr) auto; } .access-policy-inline-permission > select:last-child { grid-column: 2; } }
-.access-policy-record-scope-heading { display: grid; gap: 3px; margin-bottom: 3px; } .access-policy-record-scope-heading b { color: #334155; font-size: 11px; } .access-policy-record-scope-heading span { color: #718096; font-size: 10px; } .access-policy-inline-permission > label input { accent-color: #1769d2; }
-.access-policy-action-scopes { display: grid; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); gap: 7px; margin: 8px 0 3px; } .access-policy-action-scope { display: grid; grid-template-columns: 82px minmax(0,1fr); align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid #e4eaf2; border-radius: 8px; background: #fff; } .access-policy-action-scope select { min-width: 0; width: 100%; padding: 6px 7px; border: 1px solid #dce3ed; border-radius: 6px; color: #26364e; background: #fff; font: inherit; font-size: 10px; } .access-policy-action-scope select:disabled { color: #9aa6b5; background: #f7f8fa; } .access-policy-action-scope label { text-transform: capitalize; font-weight: 700; }
-.access-policy-menu-expand-row { display: grid; grid-template-columns: 18px minmax(0,1fr); align-items: center; gap: 8px; } .access-policy-menu-expand-row > input { margin: 0; accent-color: #1769d2; }
-.access-policy-page-action-settings { display: grid; grid-template-columns: minmax(260px,1fr) minmax(190px,260px); align-items: end; gap: 12px; width: min(100%,760px); margin: 8px 0 3px; } .access-policy-page-action-list { display: flex; flex-wrap: wrap; gap: 8px 14px; } .access-policy-page-action-list label { display: inline-flex; align-items: center; gap: 5px; color: #52647b; font-size: 11px; text-transform: capitalize; } .access-policy-page-action-list input { accent-color: #1769d2; } .access-policy-page-scope { display: grid; gap: 5px; color: #718096; font-size: 10px; font-weight: 700; } .access-policy-page-scope select { width: 100%; padding: 7px 8px; border: 1px solid #dce3ed; border-radius: 7px; color: #26364e; background: #fff; font: inherit; font-size: 11px; } .access-policy-page-scope select:disabled { color: #9aa6b5; background: #f7f8fa; } @media (max-width: 700px) { .access-policy-page-action-settings { grid-template-columns: 1fr; } }
+/* Access policies: subject rail (roles / users) + permission matrix with page actions and record scope. Theme tokens only. */
+
+.access-policy-page { gap: 16px; }
+.access-policy-loading { display: flex; align-items: center; gap: 10px; padding: 28px; font-size: 13px; color: var(--text-3); }
+.ap-spin { animation: ap-spin 1s linear infinite; }
+@keyframes ap-spin { to { transform: rotate(360deg); } }
+
+.ap-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+.ap-rail { position: sticky; top: 16px; display: grid; gap: 12px; }
+.ui-card.ap-subjects { display: grid; gap: 10px; padding: 14px; }
+.ap-subjects > header { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
+.ap-subjects h2 { margin: 0; font-size: 14px; color: var(--text-1); }
+.ap-subjects > header span { padding: 1px 8px; border-radius: 999px; background: var(--fill-2); font-size: 12px; font-weight: 700; color: var(--text-3); }
+.ap-subjects ul { display: grid; gap: 2px; max-height: 360px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.ap-subjects li button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ap-subjects li button:hover { background: var(--fill-1); }
+.ap-subjects li button.is-on { border-color: var(--orange-tint-line); background: var(--orange-tint); }
+.ap-subjects li button:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+.ap-subjects li b { display: block; font-size: 13px; color: var(--text-1); }
+.ap-subjects li small { display: block; font-size: 11.5px; color: var(--text-4); }
+.ap-subject-select { display: none; }
+.ap-muted { margin: 0; font-size: 12.5px; color: var(--text-4); }
+
+.ui-card.ap-override, .ui-card.ap-pref { padding: 14px; }
+.ap-pref p { margin: 10px 0 0; font-size: 12px; line-height: 1.55; color: var(--text-4); }
+.ap-switch-row { position: relative; display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.ap-switch-row input { position: absolute; opacity: 0; pointer-events: none; }
+.ap-switch { position: relative; flex: none; width: 36px; height: 21px; margin-top: 1px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--fill-2); transition: background .15s; }
+.ap-switch i { position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: var(--text-4); transition: transform .15s; }
+.ap-switch-row input:checked + .ap-switch { border-color: var(--orange-tint-line); background: var(--orange-tint); }
+.ap-switch-row input:checked + .ap-switch i { transform: translateX(15px); background: var(--orange); }
+.ap-switch-row input:focus-visible + .ap-switch { outline: 2px solid var(--orange); outline-offset: 2px; }
+.ap-switch-row b { display: block; font-size: 13px; color: var(--text-1); }
+.ap-switch-row small { display: block; margin-top: 2px; font-size: 12px; color: var(--text-4); }
+
+/* Matrix */
+.ap-matrix { overflow: hidden; }
+.ap-matrix-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 20px; border-bottom: 1px solid var(--line-1); }
+.ap-matrix-head h2 { margin: 0; font-size: 15px; color: var(--text-1); }
+.ap-matrix-head p { max-width: 720px; margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-4); }
+.ap-count { flex: none; padding: 6px 12px; border-radius: 999px; background: var(--fill-1); font-size: 12px; color: var(--text-3); }
+.ap-count b { color: var(--accent-fg); }
+
+.access-policy-menu-list { display: grid; }
+.access-policy-menu-list.is-locked { opacity: .7; }
+.access-policy-menu + .access-policy-menu { border-top: 1px solid var(--line-1); }
+.access-policy-menu.is-granted .access-policy-menu-head { background: linear-gradient(90deg, var(--orange-tint), transparent 60%); }
+.access-policy-menu-head { display: grid; gap: 10px; padding: 12px 20px; }
+.access-policy-menu-head > label { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--text-1); }
+.access-policy-menu-expand-row { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 10px; }
+.access-policy-expand { display: flex; align-items: center; gap: 10px; width: 100%; padding: 0; border: 0; background: none; color: var(--text-1); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.access-policy-expand > span { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 7px; border: 1px solid var(--line-2); background: var(--fill-1); font-size: 14px; color: var(--text-2); }
+.access-policy-expand small { margin-left: auto; padding: 2px 8px; border-radius: 999px; background: var(--fill-2); font-size: 11.5px; color: var(--text-3); }
+.access-policy-expand:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; border-radius: 8px; }
+.access-policy-page input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--orange); cursor: pointer; }
+
+.access-policy-submenus { padding: 0 20px 10px 48px; }
+.access-policy-submenu { padding: 9px 0; border-top: 1px dashed var(--line-1); }
+.access-policy-submenu-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; min-height: 34px; }
+.access-policy-submenu-name { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+
+.access-policy-page-action-settings { display: grid; grid-template-columns: auto minmax(200px, 260px); align-items: start; gap: 14px; }
+.access-policy-page-action-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.access-policy-page-action-list label { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line-1); background: var(--fill-1); font-size: 12px; font-weight: 600; color: var(--text-2); text-transform: capitalize; cursor: pointer; }
+.access-policy-page-action-list label:has(input:checked) { border-color: var(--orange-tint-line); background: var(--orange-tint); color: var(--text-1); }
+.access-policy-page-scope { display: grid; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--text-4); }
+.access-policy-page-scope select, .access-policy-inline-permission > select { height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--fill-1); color: var(--text-1); font: inherit; font-size: 12.5px; }
+.access-policy-page-scope small { font-size: 11.5px; font-weight: 400; line-height: 1.45; color: var(--text-4); }
+
+.access-policy-page-permissions { display: grid; gap: 6px; margin: 8px 0 4px 26px; padding: 10px 12px; border-radius: 12px; background: var(--fill-1); }
+.access-policy-standalone-permissions { margin: 0 20px 12px; }
+.access-policy-record-scope-heading b { font-size: 12px; color: var(--text-2); }
+.access-policy-inline-permission { display: grid; grid-template-columns: minmax(140px, 1fr) auto auto; align-items: center; gap: 10px; min-height: 32px; }
+.access-policy-inline-permission > label { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); text-transform: capitalize; }
+.access-policy-inline-permission small { font-size: 11.5px; color: var(--text-4); }
+.access-policy-inline-label { display: grid; gap: 2px; font-size: 12.5px; color: var(--text-2); text-transform: capitalize; }
+.access-policy-inline-label small { text-transform: none; }
+
+.access-policy-footer { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-top: 1px solid var(--line-1); background: var(--surface-1-solid); }
+.access-policy-footer p { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 12.5px; color: var(--text-3); }
+.access-policy-footer p svg { color: var(--ok); }
+
+@media (max-width: 1080px) {
+  .ap-layout { grid-template-columns: minmax(0, 1fr); }
+  .ap-rail { position: static; }
+  .ap-subjects ul { display: none; }
+  .ap-subject-select { display: block; width: 100%; }
+}
+@media (max-width: 680px) {
+  .access-policy-submenus { padding-left: 20px; }
+  .access-policy-page-action-settings { grid-template-columns: minmax(0, 1fr); }
+  .access-policy-inline-permission { grid-template-columns: minmax(0, 1fr); }
+  .ap-matrix-head { flex-direction: column; }
+}

@@ -1,0 +1,318 @@
+/*
+ * Super Admin SLA policies: priority matrix cards with proportional timelines.
+ */
+
+.sla-page {
+    --sla-urgent: var(--bad);
+    --sla-high: var(--orange);
+    --sla-medium: var(--warn);
+    --sla-low: var(--info);
+    padding-bottom: 96px;
+}
+
+.sla-legend {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    font-size: 12.5px;
+    color: var(--text-3);
+}
+
+.sla-legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.sla-legend-note {
+    margin-left: auto;
+    color: var(--text-4);
+}
+
+.sla-key {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    flex: none;
+}
+
+.sla-key--fr { background: var(--orange-soft); }
+.sla-key--res { background: var(--fill-3); box-shadow: inset 0 0 0 1px var(--line-3); }
+.sla-key--grace {
+    background: repeating-linear-gradient(135deg, var(--warn) 0 2px, transparent 2px 5px);
+    box-shadow: inset 0 0 0 1px var(--warn-line);
+}
+
+/* ── Matrix ─────────────────────────────────────────────────────────────── */
+.sla-matrix {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+    gap: 16px;
+}
+
+.sla-card {
+    --tone: var(--text-3);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    overflow: hidden;
+}
+
+.sla-card--urgent { --tone: var(--sla-urgent); }
+.sla-card--high { --tone: var(--sla-high); }
+.sla-card--medium { --tone: var(--sla-medium); }
+.sla-card--low { --tone: var(--sla-low); }
+
+/* Coloured top edge per priority */
+.sla-card::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 3px;
+    background: var(--tone);
+    opacity: .85;
+}
+
+.sla-card.is-dirty {
+    box-shadow: var(--shadow-card), 0 0 0 1px var(--orange-tint-line);
+}
+
+.sla-card-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.sla-rank {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--tone) 16%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 35%, transparent);
+    color: color-mix(in srgb, var(--tone) 75%, var(--text-1));
+    font: 700 15px 'DM Sans', system-ui, sans-serif;
+}
+
+.sla-card-head h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-1);
+}
+
+.sla-card-head p {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: var(--text-4);
+}
+
+/* Timeline */
+.sla-track {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sla-bar {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 14px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--fill-1);
+    box-shadow: inset 0 0 0 1px var(--line-1);
+}
+
+.sla-seg {
+    display: block;
+    height: 100%;
+    border-radius: 5px;
+    transition: width .35s var(--ease);
+}
+
+.sla-seg--res {
+    position: relative;
+    background: var(--fill-3);
+    box-shadow: inset 0 0 0 1px var(--line-3);
+}
+
+.sla-seg--fr {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--orange-gradient);
+}
+
+.sla-seg--grace {
+    background: repeating-linear-gradient(135deg, var(--warn) 0 2px, transparent 2px 6px);
+    box-shadow: inset 0 0 0 1px var(--warn-line);
+}
+
+.sla-track-labels {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--text-4);
+}
+
+.sla-track-labels b {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-1);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Editors */
+.sla-fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line-1);
+}
+
+.sla-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+}
+
+.sla-field > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-3);
+    white-space: nowrap;
+}
+
+.sla-duration {
+    display: flex;
+    height: 40px;
+    border-radius: 12px;
+    border: 1px solid var(--line-2);
+    background: var(--surface-input);
+    overflow: hidden;
+    transition: border-color .15s, box-shadow .15s;
+}
+
+.sla-duration:focus-within {
+    border-color: var(--orange-tint-line);
+    box-shadow: 0 0 0 4px var(--orange-tint);
+}
+
+html[data-area='platform'] .sla-duration input,
+html[data-area='platform'] .sla-duration select {
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text-1);
+    font: 600 14px 'DM Sans', system-ui, sans-serif;
+}
+
+.sla-duration input {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    padding: 0 10px;
+}
+
+html[data-area='platform'] .sla-duration select {
+    flex: none;
+    padding: 0 8px;
+    border-left: 1px solid var(--line-1);
+    background: var(--fill-1);
+    color: var(--text-2);
+    font-weight: 500;
+    font-size: 12.5px;
+    cursor: pointer;
+}
+
+/* Sticky save bar */
+.sla-savebar {
+    position: sticky;
+    bottom: 16px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 10px 10px 20px;
+    border-radius: 18px;
+    background: var(--surface-2);
+    border: 1px solid var(--line-2);
+    box-shadow: var(--shadow-pop);
+    font-size: 13.5px;
+    color: var(--text-2);
+    opacity: 0;
+    transform: translateY(12px);
+    pointer-events: none;
+    transition: opacity .2s, transform .2s var(--ease);
+}
+
+.sla-savebar.is-visible {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+}
+
+.sla-savebar b {
+    color: var(--orange-soft);
+}
+
+.sla-savebar-actions {
+    display: flex;
+    gap: 8px;
+}
+
+/* Reset dialog */
+.sla-defaults td {
+    padding: 10px 12px;
+}
+
+.sla-defaults th {
+    padding: 8px 12px;
+    background: transparent;
+}
+
+.sla-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
+    border-radius: 50%;
+}
+
+.sla-dot--urgent { background: var(--bad); }
+.sla-dot--high { background: var(--orange); }
+.sla-dot--medium { background: var(--warn); }
+.sla-dot--low { background: var(--info); }
+
+@media (max-width: 640px) {
+    .sla-fields {
+        grid-template-columns: 1fr;
+    }
+
+    .sla-legend-note {
+        margin-left: 0;
+    }
+
+    .sla-savebar-actions {
+        width: 100%;
+    }
+
+    .sla-savebar-actions .ui-btn {
+        flex: 1;
+    }
+}

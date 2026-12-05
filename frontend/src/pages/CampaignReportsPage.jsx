@@ -1,9 +1,16 @@
 import React from 'react';
+import { BarChart3 } from 'lucide-react';
 import CampaignPerformancePanel from '../features/mail/CampaignPerformancePanel';
+import { PageHeader } from '../components/ui/PageHeader';
 
 export default function CampaignReportsPage() {
-  return <main style={{display:'grid',gap:16,padding:20}}>
-    <header className="card" style={{padding:22}}><span className="eyebrow">REPORTS</span><h1 style={{margin:'5px 0 8px'}}>Campaign Reports</h1><p className="muted" style={{margin:0}}>Review and export Email and WhatsApp campaign results for your workspace.</p></header>
-    <CampaignPerformancePanel title="Campaign Report" report/>
-  </main>;
+  return <div className="ui-page">
+    <PageHeader
+      crumbs={['Reports', 'Campaigns']}
+      title="Campaign Reports"
+      subtitle="Review and export Email and WhatsApp campaign results for your workspace."
+      icon={BarChart3}
+    />
+    <CampaignPerformancePanel title="Campaign Report" report />
+  </div>;
 }

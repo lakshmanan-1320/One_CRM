@@ -19,6 +19,7 @@ import TicketTable from './components/TicketTable';
 import TicketDetailsModal from './components/TicketDetailsModal';
 import TicketAssignModal from './components/TicketAssignModal';
 import LiveDutyRosterDrawer from './components/LiveDutyRosterDrawer';
+import './tickets.css';
 
 export default function SuperAdminTicketsPage() {
   const { user } = useAuth();
@@ -559,7 +560,7 @@ export default function SuperAdminTicketsPage() {
   }, [queueStats, platformTickets, currentUserId]);
 
   return (
-    <div style={{ width: '100%', margin: '0', padding: '0 0 60px' }}>
+    <div className="ui-page tk-page">
       {/* Header Banner, KPI Metric Cards, Tabs, and Filter Controls */}
       <TicketMetricsAndFilters
         stats={stats}

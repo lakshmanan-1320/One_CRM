@@ -38,15 +38,15 @@ export function TicketClassification({
       {activeTicket.needs_triage && !showAdminActions && (
         <div
           style={{
-            background: '#fffbeb',
-            border: '1px solid #fde68a',
+            background: 'var(--pa-warn-bg, #fffbeb)',
+            border: '1px solid var(--pa-warn-line, #fde68a)',
             borderRadius: '10px',
             padding: '14px 18px',
             marginBottom: '20px',
             display: 'flex',
             alignItems: 'center',
             gap: '12px',
-            color: '#92400e',
+            color: 'var(--pa-warn, #92400e)',
             fontSize: '14px',
           }}
         >
@@ -64,15 +64,15 @@ export function TicketClassification({
           {activeTicket.needs_triage && (
             <div
               style={{
-                background: '#fffbeb',
-                border: '1px solid #fde68a',
+                background: 'var(--pa-warn-bg, #fffbeb)',
+                border: '1px solid var(--pa-warn-line, #fde68a)',
                 borderRadius: '10px',
                 padding: '14px 18px',
                 marginBottom: '20px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '12px',
-                color: '#92400e',
+                color: 'var(--pa-warn, #92400e)',
                 fontSize: '14px',
               }}
             >
@@ -86,8 +86,8 @@ export function TicketClassification({
           {/* Classification / Reclassification Form Box */}
           <div
             style={{
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
+              background: 'var(--pa-fill-1, #f8fafc)',
+              border: '1px solid var(--pa-line-2, #e2e8f0)',
               borderRadius: '12px',
               padding: '20px',
               marginBottom: '20px',
@@ -95,10 +95,10 @@ export function TicketClassification({
           >
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '14px' }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '700', color: '#0f172a' }}>
+                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '700', color: 'var(--pa-text-1, #0f172a)' }}>
                   {activeTicket.needs_triage ? 'Classify Support Issue' : 'Reclassify Ticket & Department'}
                 </h3>
-                <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#64748b' }}>
+                <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--pa-text-3, #64748b)' }}>
                   {activeTicket.needs_triage
                     ? limitToOwnDepartments
                       ? 'Pick a category from your own departments to take this ticket into your team. If it belongs to another department, leave it for Super Admin.'
@@ -114,7 +114,7 @@ export function TicketClassification({
                     background: 'transparent',
                     border: 'none',
                     cursor: 'pointer',
-                    color: '#64748b',
+                    color: 'var(--pa-text-3, #64748b)',
                     padding: '4px',
                   }}
                   title="Cancel reclassification"
@@ -135,9 +135,9 @@ export function TicketClassification({
               <div>
                 <label
                   htmlFor="select-classify-category"
-                  style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}
+                  style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--pa-text-2, #334155)', marginBottom: '6px' }}
                 >
-                  Category <span style={{ color: '#ef4444' }}>*</span>
+                  Category <span style={{ color: 'var(--pa-bad, #ef4444)' }}>*</span>
                 </label>
                 <select
                   id="select-classify-category"
@@ -150,9 +150,9 @@ export function TicketClassification({
                     width: '100%',
                     padding: '10px 14px',
                     borderRadius: '8px',
-                    border: '1px solid #cbd5e1',
+                    border: '1px solid var(--pa-line-3, #cbd5e1)',
                     fontSize: '13px',
-                    background: '#ffffff',
+                    background: 'var(--pa-surface-1, #ffffff)',
                     outline: 'none',
                   }}
                 >
@@ -168,9 +168,9 @@ export function TicketClassification({
               <div>
                 <label
                   htmlFor="select-classify-subcategory"
-                  style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}
+                  style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--pa-text-2, #334155)', marginBottom: '6px' }}
                 >
-                  Sub-Category <span style={{ fontSize: '12px', fontWeight: '400', color: '#64748b' }}>(Optional)</span>
+                  Sub-Category <span style={{ fontSize: '12px', fontWeight: '400', color: 'var(--pa-text-3, #64748b)' }}>(Optional)</span>
                 </label>
                 <select
                   id="select-classify-subcategory"
@@ -181,9 +181,9 @@ export function TicketClassification({
                     width: '100%',
                     padding: '10px 14px',
                     borderRadius: '8px',
-                    border: '1px solid #cbd5e1',
+                    border: '1px solid var(--pa-line-3, #cbd5e1)',
                     fontSize: '13px',
-                    background: !classifyCategoryId ? '#f1f5f9' : '#ffffff',
+                    background: !classifyCategoryId ? 'var(--pa-fill-2, #f1f5f9)' : 'var(--pa-surface-1, #ffffff)',
                     outline: 'none',
                     cursor: !classifyCategoryId ? 'not-allowed' : 'pointer',
                   }}
@@ -208,8 +208,8 @@ export function TicketClassification({
             {selectedModalCategory && (
               <div
                 style={{
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
+                  background: 'var(--pa-surface-1, #ffffff)',
+                  border: '1px solid var(--pa-line-2, #e2e8f0)',
                   borderRadius: '8px',
                   padding: '12px 16px',
                   marginBottom: '16px',
@@ -220,12 +220,12 @@ export function TicketClassification({
                 }}
               >
                 <div>
-                  <span style={{ color: '#64748b' }}>Derived Department: </span>
-                  <strong style={{ color: '#0f172a' }}>{selectedModalCategory.department_name}</strong>
+                  <span style={{ color: 'var(--pa-text-3, #64748b)' }}>Derived Department: </span>
+                  <strong style={{ color: 'var(--pa-text-1, #0f172a)' }}>{selectedModalCategory.department_name}</strong>
                 </div>
                 <div>
-                  <span style={{ color: '#64748b' }}>Derived Priority: </span>
-                  <strong style={{ color: '#0f172a', textTransform: 'capitalize' }}>
+                  <span style={{ color: 'var(--pa-text-3, #64748b)' }}>Derived Priority: </span>
+                  <strong style={{ color: 'var(--pa-text-1, #0f172a)', textTransform: 'capitalize' }}>
                     {selectedModalSubCategory?.default_priority || selectedModalCategory.default_priority || 'medium'}
                   </strong>
                 </div>
@@ -265,9 +265,9 @@ export function TicketClassification({
                   style={{
                     padding: '10px 18px',
                     borderRadius: '8px',
-                    background: '#f1f5f9',
-                    color: '#475569',
-                    border: '1px solid #cbd5e1',
+                    background: 'var(--pa-fill-2, #f1f5f9)',
+                    color: 'var(--pa-text-2, #475569)',
+                    border: '1px solid var(--pa-line-3, #cbd5e1)',
                     fontSize: '13px',
                     fontWeight: '600',
                     cursor: 'pointer',

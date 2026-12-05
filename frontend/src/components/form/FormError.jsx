@@ -21,15 +21,15 @@ export function FormError({
       role="alert"
       className={`form-error-banner ${className}`}
       style={{
-        background: '#fef2f2',
-        border: '1.5px solid #fecaca',
+        background: 'var(--pa-bad-bg, #fef2f2)',
+        border: '1.5px solid var(--pa-bad-line, #fecaca)',
         borderRadius: '12px',
         padding: '14px 18px',
         display: 'flex',
         alignItems: 'flex-start',
         gap: '12px',
         marginBottom: '24px',
-        color: '#991b1b',
+        color: 'var(--pa-bad, #991b1b)',
         boxShadow: '0 2px 6px rgba(239, 68, 68, 0.05)',
         ...style,
       }}
@@ -39,7 +39,7 @@ export function FormError({
       <div style={{ flex: 1, fontSize: '14px', lineHeight: 1.5 }}>
         <div style={{ fontWeight: '700' }}>{message}</div>
         {code && (
-          <div style={{ fontSize: '11.5px', color: '#b91c1c', marginTop: '2px', fontWeight: '500' }}>
+          <div style={{ fontSize: '11.5px', color: 'var(--pa-bad, #b91c1c)', marginTop: '2px', fontWeight: '500' }}>
             Code: {code}
           </div>
         )}
@@ -53,7 +53,7 @@ export function FormError({
           style={{
             background: 'none',
             border: 'none',
-            color: '#b91c1c',
+            color: 'var(--pa-bad, #b91c1c)',
             cursor: 'pointer',
             padding: '2px',
             display: 'flex',

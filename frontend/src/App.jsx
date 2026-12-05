@@ -3,9 +3,11 @@ import useAuthStore from './store/useAuthStore';
 import AppRoutes from './routes/AppRoutes';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
+import { useTheme } from './hooks/useTheme';
 
 export function App() {
   const initializeAuth = useAuthStore((state) => state.initializeAuth);
+  const { theme } = useTheme();
 
   useEffect(() => {
     initializeAuth();
@@ -24,7 +26,7 @@ export function App() {
         pauseOnFocusLoss
         draggable
         pauseOnHover
-        theme="light"
+        theme={theme}
       />
     </>
   );

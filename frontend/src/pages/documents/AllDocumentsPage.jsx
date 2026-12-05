@@ -1,13 +1,19 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownToLine, Eye, FileText, Pencil, PenLine, Plus, Search, Trash2, Upload, X, CalendarDays, Files, FileUp, Clock3, Filter, Folder, BellRing } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import axiosClient from '../../api/axiosClient';
 import { createPdfBlob, safeFilename, saveBlob } from './documentPdf';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { SegmentedTabs } from '../../components/ui/SegmentedTabs';
+import { StatusChip } from '../../components/ui/StatusChip';
+import { Avatar } from '../../components/ui/Avatar';
+import { Modal } from '../../components/ui/Modal';
 import './DocumentsPage.css';
+import './documents-redesign.css';
 
 const unwrap = (response) => response.data?.data ?? response.data;
-const dateLabel = (value) => value ? new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : 'â€”';
+const dateLabel = (value) => value ? new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
 const PAGE_SIZE = 10;
 const CATEGORIES = ['Contracts', 'Proposals', 'Invoices', 'Other'];
 const SIGNATURE_STATUSES = [['not_required', 'Not required'], ['draft', 'Draft'], ['sent', 'Sent for signing'], ['signed', 'Signed'], ['declined', 'Declined']];
@@ -119,7 +125,7 @@ export default function AllDocumentsPage() {
     return { ...item, daysLeft, reminderDue: daysLeft <= Number(item.reminder_days ?? 30) };
   }).filter(item => item.reminderDue).sort((a, b) => a.daysLeft - b.daysLeft);
   const remove = async (document) => {
-    if (!window.confirm(`Delete â€œ${document.title}â€?`)) return;
+    if (!window.confirm(`Delete “${document.title}”?`)) return;
     try { await axiosClient.delete(`/documents/${document.id}`); toast.success('Document deleted.'); await load(); }
     catch (error) { toast.error(error.response?.data?.error?.message || 'Unable to delete document.'); }
   };
@@ -190,19 +196,130 @@ export default function AllDocumentsPage() {
     if (url) setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
 
-  return <main className="documents-page">
-    <header className="documents-page-header"><div><span className="documents-eyebrow">WORKSPACE</span><h1>Documents</h1><p>Build, upload, preview and download your documents.</p></div><div className="documents-list-actions"><input ref={fileInput} type="file" accept=".pdf,.doc,.docx,.txt,.rtf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,application/rtf" multiple hidden onChange={uploadFiles} /><button type="button" className="documents-secondary-button" onClick={() => fileInput.current?.click()} disabled={uploading}><Upload size={16} />{uploading ? 'Uploadingâ€¦' : 'Fetch Files'}</button><Link className="documents-primary-button" to="/module/documents/builder"><Plus size={17} /> New document</Link></div></header>
-    <section className="documents-metrics" aria-label="Document summary"><article><span className="documents-metric-icon blue"><Files size={19}/></span><div><strong>{metrics.total}</strong><span>All Documents</span></div></article><article><span className="documents-metric-icon violet"><FileText size={19}/></span><div><strong>{metrics.builder}</strong><span>Built in CRM</span></div></article><article><span className="documents-metric-icon amber"><FileUp size={19}/></span><div><strong>{metrics.uploaded}</strong><span>Uploaded Files</span></div></article><article><span className="documents-metric-icon green"><Clock3 size={19}/></span><div><strong>{metrics.recent}</strong><span>Updated in 30 Days</span></div></article></section>
-    <section className="documents-card">
-      <div className="documents-toolbar"><div><h2>All Documents</h2><span>{filtered.length} of {documents.length} saved</span></div></div>
-      {expiryReminders.length > 0 && <aside className="documents-expiry-reminders"><BellRing size={17}/><div><strong>{expiryReminders.length} expiry reminder{expiryReminders.length === 1 ? '' : 's'}</strong><span>{expiryReminders.slice(0, 3).map(item => `${item.title} (${item.daysLeft < 0 ? `${Math.abs(item.daysLeft)}d overdue` : item.daysLeft === 0 ? 'today' : `${item.daysLeft}d left`})`).join(' Â· ')}{expiryReminders.length > 3 ? ` Â· +${expiryReminders.length - 3} more` : ''}</span></div></aside>}
-      <div className="documents-filters"><label className="documents-search"><Search size={16} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Search documents" /></label><label><Filter size={15}/><select value={typeFilter} onChange={event => { setTypeFilter(event.target.value); setPage(1); }}><option value="all">All types</option><option value="builder">Built in CRM</option><option value="uploaded">Uploaded files</option></select></label><label><Folder size={15}/><select aria-label="Filter by category" value={categoryFilter} onChange={event => { setCategoryFilter(event.target.value); setPage(1); }}><option value="all">All folders</option>{CATEGORIES.map(category => <option key={category} value={category}>{category}</option>)}</select></label><select aria-label="Filter by creator" value={creatorFilter} onChange={event => { setCreatorFilter(event.target.value); setPage(1); }}><option value="all">All creators</option>{creators.map(name => <option key={name} value={name}>{name}</option>)}</select><label className="documents-date"><CalendarDays size={15}/><input aria-label="Updated from" type="date" value={fromDate} onChange={event => { setFromDate(event.target.value); setPage(1); }}/></label><label className="documents-date"><CalendarDays size={15}/><input aria-label="Updated to" type="date" value={toDate} onChange={event => { setToDate(event.target.value); setPage(1); }}/></label><button type="button" className="documents-reset" onClick={resetFilters}>Reset</button></div>
-      {loading ? <div className="documents-empty">Loading documentsâ€¦</div> : filtered.length === 0 ? <div className="documents-empty"><FileText size={30} /><strong>{documents.length ? 'No matching documents' : 'No documents yet'}</strong><span>Start with a template or upload a file from your computer.</span><div className="documents-empty-actions"><Link to="/module/documents/builder">Open Document Builder</Link><button type="button" onClick={() => fileInput.current?.click()}>Fetch Files</button></div></div> : <div className="documents-table-wrap"><table className="documents-table"><thead><tr><th>Document</th><th>Type</th><th>Folder</th><th>Signing</th><th>Expiry</th><th>Created by</th><th>Last updated</th><th /></tr></thead><tbody>{pageRows.map((item) => { const isPdf = item.source_type !== 'uploaded' || item.mime_type === 'application/pdf' || item.original_filename?.toLowerCase().endsWith('.pdf') || item.has_editable_content; return <tr key={item.id}><td><span className="documents-title-link"><span className="documents-file-icon"><FileText size={17} /></span>{item.title}</span></td><td>{item.source_type === 'uploaded' ? item.original_filename?.split('.').pop()?.toUpperCase() || 'FILE' : item.template_key.replaceAll('-', ' ')}</td><td><select className="documents-inline-select" aria-label={`Category for ${item.title}`} value={item.category || 'Other'} onChange={event => updateQuickMetadata(item, 'category', event.target.value)}>{CATEGORIES.map(category => <option key={category}>{category}</option>)}</select></td><td><select className={`documents-inline-select documents-signature-status status-${item.signature_status || 'not_required'}`} aria-label={`Signing status for ${item.title}`} value={item.signature_status || 'not_required'} onChange={event => updateQuickMetadata(item, 'signatureStatus', event.target.value)}>{SIGNATURE_STATUSES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></td><td>{item.expiry_date ? dateLabel(item.expiry_date) : '—'}</td><td><span className="documents-creator-name">{item.created_by_name || 'Unknown user'}</span><small className="documents-creator-role">({item.created_by_role || 'Role unavailable'})</small></td><td>{dateLabel(item.updated_at)}</td><td className="documents-row-actions">{isPdf && <button type="button" onClick={() => openPdf(item)} disabled={busyDocument === item.id} title="Preview PDF"><Eye size={16} /><span>{busyDocument === item.id ? 'Openingâ€¦' : 'Open'}</span></button>}<button type="button" onClick={() => download(item)} disabled={busyDocument === item.id} title="Download to your computer"><ArrowDownToLine size={16} /><span>Download</span></button>{(item.source_type !== 'uploaded' || item.has_editable_content) && <button type="button" onClick={() => startSignatureCapture(item)} title="Capture an electronic signature"><PenLine size={16}/><span>{item.has_signature ? 'Resign' : 'Sign'}</span></button>}<button type="button" onClick={() => openMetadata(item)} title="Edit expiry and reminder details"><Folder size={16}/><span>Details</span></button><button type="button" onClick={() => navigate(`/module/documents/${item.id}/edit`)} title="Edit document content in Document Builder"><Pencil size={16} /><span>Edit</span></button><button type="button" onClick={() => remove(item)} title="Delete document"><Trash2 size={16} /></button></td></tr>; })}</tbody></table><div className="documents-pagination"><span>Page {page} of {pageCount} Â· {filtered.length} documents</span><button disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>Previous</button>{Array.from({length:pageCount},(_,index)=>index+1).map(number=><button key={number} aria-current={page === number ? 'page' : undefined} className={page === number ? 'active' : ''} onClick={() => setPage(number)}>{number}</button>)}<button disabled={page >= pageCount} onClick={() => setPage(value => Math.min(pageCount, value + 1))}>Next</button></div></div>}
+  const folderCounts = CATEGORIES.map((category) => ({ category, count: documents.filter((item) => (item.category || 'Other') === category).length }));
+  const signTone = { not_required: 'muted', draft: 'info', sent: 'warn', signed: 'ok', declined: 'bad' };
+  const fileKind = (item) => (item.source_type === 'uploaded' ? (item.original_filename?.split('.').pop()?.toUpperCase() || 'FILE') : (item.template_key || 'doc').replaceAll('-', ' '));
+  const isFiltered = query || typeFilter !== 'all' || categoryFilter !== 'all' || creatorFilter !== 'all' || fromDate || toDate;
+
+  return <main className="ui-page documents-page dc-page">
+    <input ref={fileInput} type="file" accept=".pdf,.doc,.docx,.txt,.rtf,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,application/rtf" multiple hidden onChange={uploadFiles} />
+    <PageHeader crumbs={['Documents', 'All Documents']} title="Documents" subtitle="Build, upload, preview and download your documents." icon={Files} variant="split"
+      context={<div className="dc-stats">
+        <div><b>{metrics.total}</b><small>All documents</small></div>
+        <div><b>{metrics.builder}</b><small>Built in CRM</small></div>
+        <div><b>{metrics.uploaded}</b><small>Uploaded</small></div>
+        <div><b>{metrics.recent}</b><small>Updated in 30 days</small></div>
+      </div>}
+      actions={<>
+        <button type="button" className="ui-btn ui-btn--secondary" onClick={() => fileInput.current?.click()} disabled={uploading}><Upload size={15} />{uploading ? 'Uploading…' : 'Fetch Files'}</button>
+        <Link className="ui-btn ui-btn--primary" to="/module/documents/builder"><Plus size={15} /> New document</Link>
+      </>} />
+
+    <nav className="dc-folders" aria-label="Folders">
+      <button type="button" className={categoryFilter === 'all' ? 'is-on' : ''} aria-pressed={categoryFilter === 'all'} onClick={() => { setCategoryFilter('all'); setPage(1); }}>
+        <span className="dc-folder-icon"><Files size={18} /></span><span><b>All folders</b><small>{documents.length} files</small></span>
+      </button>
+      {folderCounts.map(({ category, count }, index) => <button key={category} type="button" className={categoryFilter === category ? 'is-on' : ''} aria-pressed={categoryFilter === category} onClick={() => { setCategoryFilter(categoryFilter === category ? 'all' : category); setPage(1); }}>
+        <span className={`dc-folder-icon f${index}`}><Folder size={18} /></span><span><b>{category}</b><small>{count} file{count === 1 ? '' : 's'}</small></span>
+      </button>)}
+    </nav>
+
+    {expiryReminders.length > 0 && <aside className="dc-reminders" aria-label="Expiry reminders">
+      <span className="dc-reminders-icon"><BellRing size={17} /></span>
+      <div><b>{expiryReminders.length} expiry reminder{expiryReminders.length === 1 ? '' : 's'}</b>
+        <ul>{expiryReminders.slice(0, 4).map((item) => <li key={item.id}><span>{item.title}</span><StatusChip tone={item.daysLeft < 0 ? 'bad' : item.daysLeft <= 7 ? 'warn' : 'info'} label={item.daysLeft < 0 ? `${Math.abs(item.daysLeft)}d overdue` : item.daysLeft === 0 ? 'Today' : `${item.daysLeft}d left`} /></li>)}</ul>
+        {expiryReminders.length > 4 && <small>+{expiryReminders.length - 4} more</small>}
+      </div>
+    </aside>}
+
+    <section className="ui-card dc-filters" aria-label="Filter documents">
+      <label className="ui-search dc-search"><Search size={15} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Search documents" aria-label="Search documents" /></label>
+      <SegmentedTabs size="sm" label="Document type" value={typeFilter} onChange={(value) => { setTypeFilter(value); setPage(1); }} options={[{ value: 'all', label: 'All' }, { value: 'builder', label: 'Built in CRM' }, { value: 'uploaded', label: 'Uploaded' }]} />
+      <select className="ui-select" aria-label="Filter by creator" value={creatorFilter} onChange={(event) => { setCreatorFilter(event.target.value); setPage(1); }}><option value="all">All creators</option>{creators.map((name) => <option key={name} value={name}>{name}</option>)}</select>
+      <label className="dc-date"><CalendarDays size={14} /><input className="ui-input" aria-label="Updated from" type="date" value={fromDate} onChange={(event) => { setFromDate(event.target.value); setPage(1); }} /></label>
+      <label className="dc-date"><CalendarDays size={14} /><input className="ui-input" aria-label="Updated to" type="date" value={toDate} onChange={(event) => { setToDate(event.target.value); setPage(1); }} /></label>
+      {isFiltered && <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={resetFilters}>Reset</button>}
+      <span className="dc-count">{filtered.length} of {documents.length}</span>
     </section>
-    {preview && <div className="documents-preview-overlay" role="dialog" aria-modal="true" aria-label={`PDF preview: ${preview.title}`}><header><div><FileText size={17} /><strong>{preview.title}</strong></div><button type="button" onClick={closePreview} aria-label="Close PDF preview"><X size={18} /></button></header><iframe title={`PDF preview: ${preview.title}`} src={preview.url} />
-    </div>}
-    {editingMetadata && <div className="documents-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setEditingMetadata(null); }}><form className="documents-metadata-modal" role="dialog" aria-modal="true" aria-labelledby="documents-metadata-title" onSubmit={saveMetadata}><header><div><Folder size={18}/><div><h2 id="documents-metadata-title">Document details</h2><span>{editingMetadata.title}</span></div></div><button type="button" onClick={() => setEditingMetadata(null)} aria-label="Close"><X size={18}/></button></header><label>Folder / category<select value={metadataForm.category} onChange={event => setMetadataForm(form => ({ ...form, category: event.target.value }))}>{CATEGORIES.map(category => <option key={category}>{category}</option>)}</select></label><label>Signing status<select value={metadataForm.signatureStatus} onChange={event => setMetadataForm(form => ({ ...form, signatureStatus: event.target.value }))}>{SIGNATURE_STATUSES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label><label>Contract expiry date<input type="date" value={metadataForm.expiryDate} onChange={event => setMetadataForm(form => ({ ...form, expiryDate: event.target.value }))}/></label><label>Remind me before expiry<select value={metadataForm.reminderDays} onChange={event => setMetadataForm(form => ({ ...form, reminderDays: event.target.value }))}><option value="0">On expiry date</option><option value="7">7 days before</option><option value="14">14 days before</option><option value="30">30 days before</option><option value="60">60 days before</option><option value="90">90 days before</option></select></label><p>Expiry reminders appear in this Documents workspace when the reminder window starts. Signed documents are excluded.</p><footer><button type="button" onClick={() => setEditingMetadata(null)}>Cancel</button><button type="submit">Save details</button></footer></form></div>}
-    {signingDocument && <div className="documents-modal-backdrop" role="presentation"><form className="documents-signature-modal" role="dialog" aria-modal="true" aria-labelledby="documents-signature-title" onSubmit={saveSignature}><header><div><Pencil size={18}/><div><h2 id="documents-signature-title">Sign document</h2><span>{signingDocument.title}</span></div></div><button type="button" onClick={() => setSigningDocument(null)} aria-label="Close"><X size={18}/></button></header><label>Signer name<input value={signerName} onChange={event => setSignerName(event.target.value)} maxLength={160} autoComplete="name" placeholder="Enter your full name" required/></label><div className="documents-signature-pad-label"><span>Draw your signature below</span><button type="button" onClick={clearSignature}>Clear</button></div><canvas ref={signatureCanvas} width={640} height={190} className="documents-signature-canvas" aria-label="Draw signature" onPointerDown={beginSignatureStroke} onPointerMove={continueSignatureStroke} onPointerUp={endSignatureStroke} onPointerCancel={endSignatureStroke}/><label className="documents-signature-consent"><input type="checkbox" checked={signatureConfirmed} onChange={event => setSignatureConfirmed(event.target.checked)}/><span>I intend to sign this document electronically.</span></label><p>This captures your drawn signature, name, and timestamp and adds them to the CRM generated PDF.</p><footer><button type="button" onClick={() => setSigningDocument(null)}>Cancel</button><button type="submit" disabled={!signatureHasInk || !signatureConfirmed || !signerName.trim()}>Capture signature</button></footer></form></div>}
-    {pendingUploads.length > 0 && <div className="documents-modal-backdrop" role="presentation"><section className="documents-upload-details-modal" role="dialog" aria-modal="true" aria-labelledby="documents-upload-details-title"><header><div><Upload size={18}/><div><h2 id="documents-upload-details-title">Review files before saving</h2><span>Choose a category and signing details for each file.</span></div></div><button type="button" onClick={() => setPendingUploads([])} aria-label="Close" disabled={uploading}><X size={18}/></button></header><div className="documents-upload-review-list">{pendingUploads.map((entry,index) => <article key={`${entry.file.name}-${index}`}><div className="documents-upload-file-name"><FileText size={17}/><div><strong>{entry.file.name}</strong><small>{(entry.file.size/1024/1024).toFixed(1)} MB</small></div></div><label>Category<select value={entry.category} onChange={event => updatePendingUpload(index,'category',event.target.value)}><option>Contracts</option><option>Proposals</option><option>Invoices</option><option>Other</option></select></label><label>Signing status<select value={entry.signatureStatus} onChange={event => updatePendingUpload(index,'signatureStatus',event.target.value)}>{SIGNATURE_STATUSES.map(([key,label]) => <option key={key} value={key}>{key === 'not_required' ? 'Unsigned / not required' : label}</option>)}</select></label><label>Expiry date<input type="date" value={entry.expiryDate} onChange={event => updatePendingUpload(index,'expiryDate',event.target.value)}/></label><label>Reminder<select value={entry.reminderDays} onChange={event => updatePendingUpload(index,'reminderDays',Number(event.target.value))}><option value={0}>On expiry</option><option value={7}>7 days before</option><option value={14}>14 days before</option><option value={30}>30 days before</option><option value={60}>60 days before</option><option value={90}>90 days before</option></select></label><button className="documents-upload-remove" type="button" title="Remove from upload" onClick={() => setPendingUploads(current => current.filter((_,itemIndex) => itemIndex !== index))} disabled={uploading}><X size={15}/></button></article>)}</div><footer><button type="button" onClick={() => setPendingUploads([])} disabled={uploading}>Cancel</button><button type="button" onClick={savePendingUploads} disabled={uploading}>{uploading ? 'Saving files…' : `Save ${pendingUploads.length} file${pendingUploads.length === 1 ? '' : 's'}`}</button></footer></section></div>}
+
+    {loading ? <div className="ui-card dc-empty">Loading documents…</div> : filtered.length === 0 ? <div className="ui-card dc-empty">
+      <span className="dc-empty-icon"><FileText size={26} /></span>
+      <strong>{documents.length ? 'No matching documents' : 'No documents yet'}</strong>
+      <span>Start with a template or upload a file from your computer.</span>
+      <div className="dc-empty-actions"><Link className="ui-btn ui-btn--primary" to="/module/documents/builder">Open Document Builder</Link><button type="button" className="ui-btn ui-btn--secondary" onClick={() => fileInput.current?.click()}>Fetch Files</button></div>
+    </div> : <>
+      <div className="dc-grid">{pageRows.map((item) => {
+        const isPdf = item.source_type !== 'uploaded' || item.mime_type === 'application/pdf' || item.original_filename?.toLowerCase().endsWith('.pdf') || item.has_editable_content;
+        const busy = busyDocument === item.id;
+        return <article key={item.id} className="ui-card dc-file">
+          <button type="button" className={`dc-thumb ${item.source_type === 'uploaded' ? 'is-upload' : ''}`} onClick={() => (isPdf ? openPdf(item) : download(item))} disabled={busy} title={isPdf ? 'Preview' : 'Download'}>
+            <span className="dc-sheet" aria-hidden="true"><i /><i /><i /><i /></span>
+            <em>{fileKind(item)}</em>
+            {item.has_signature && <span className="dc-signed"><PenLine size={12} /> Signed</span>}
+          </button>
+          <div className="dc-file-body">
+            <h3 title={item.title}>{item.title}</h3>
+            <p><Avatar name={item.created_by_name || '?'} /> <span>{item.created_by_name || 'Unknown user'}<small>{item.created_by_role || 'Role unavailable'} · {dateLabel(item.updated_at)}</small></span></p>
+            <div className="dc-meta">
+              <label className="dc-select"><Folder size={13} /><select aria-label={`Category for ${item.title}`} value={item.category || 'Other'} onChange={(event) => updateQuickMetadata(item, 'category', event.target.value)}>{CATEGORIES.map((category) => <option key={category}>{category}</option>)}</select></label>
+              <label className={`dc-select tone-${signTone[item.signature_status || 'not_required']}`}><PenLine size={13} /><select aria-label={`Signing status for ${item.title}`} value={item.signature_status || 'not_required'} onChange={(event) => updateQuickMetadata(item, 'signatureStatus', event.target.value)}>{SIGNATURE_STATUSES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+            </div>
+            {item.expiry_date && <span className="dc-expiry"><CalendarDays size={13} /> Expires {dateLabel(item.expiry_date)}</span>}
+          </div>
+          <footer>
+            {isPdf && <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => openPdf(item)} disabled={busy} title="Preview PDF"><Eye size={14} />{busy ? 'Opening…' : 'Open'}</button>}
+            <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" onClick={() => download(item)} disabled={busy} title="Download to your computer" aria-label={`Download ${item.title}`}><ArrowDownToLine size={15} /></button>
+            {(item.source_type !== 'uploaded' || item.has_editable_content) && <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" onClick={() => startSignatureCapture(item)} title={item.has_signature ? 'Re-sign' : 'Capture an electronic signature'} aria-label={`Sign ${item.title}`}><PenLine size={15} /></button>}
+            <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" onClick={() => openMetadata(item)} title="Edit expiry and reminder details" aria-label={`Details for ${item.title}`}><Folder size={15} /></button>
+            <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" onClick={() => navigate(`/module/documents/${item.id}/edit`)} title="Edit document content in Document Builder" aria-label={`Edit ${item.title}`}><Pencil size={15} /></button>
+            <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm dc-danger" onClick={() => remove(item)} title="Delete document" aria-label={`Delete ${item.title}`}><Trash2 size={15} /></button>
+          </footer>
+        </article>;
+      })}</div>
+      <div className="dc-pages">
+        <span>Page {page} of {pageCount} · {filtered.length} documents</span>
+        <div>
+          <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</button>
+          {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => <button key={number} type="button" aria-current={page === number ? 'page' : undefined} className={`ui-btn ui-btn--sm ${page === number ? 'ui-btn--secondary' : 'ui-btn--ghost'}`} onClick={() => setPage(number)}>{number}</button>)}
+          <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" disabled={page >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Next</button>
+        </div>
+      </div>
+    </>}
+
+    {preview && <div className="documents-preview-overlay" role="dialog" aria-modal="true" aria-label={`PDF preview: ${preview.title}`}><header><div><FileText size={17} /><strong>{preview.title}</strong></div><button type="button" onClick={closePreview} aria-label="Close PDF preview"><X size={18} /></button></header><iframe title={`PDF preview: ${preview.title}`} src={preview.url} /></div>}
+
+    <Modal open={Boolean(editingMetadata)} onClose={() => setEditingMetadata(null)} title="Document details" subtitle={editingMetadata?.title}
+      footer={<><button type="button" className="ui-btn ui-btn--ghost" onClick={() => setEditingMetadata(null)}>Cancel</button><button type="submit" form="dc-metadata-form" className="ui-btn ui-btn--primary">Save details</button></>}>
+      <form id="dc-metadata-form" className="dc-form" onSubmit={saveMetadata}>
+        <label className="ui-field"><span>Folder / category</span><select className="ui-select" value={metadataForm.category} onChange={(event) => setMetadataForm((form) => ({ ...form, category: event.target.value }))}>{CATEGORIES.map((category) => <option key={category}>{category}</option>)}</select></label>
+        <label className="ui-field"><span>Signing status</span><select className="ui-select" value={metadataForm.signatureStatus} onChange={(event) => setMetadataForm((form) => ({ ...form, signatureStatus: event.target.value }))}>{SIGNATURE_STATUSES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+        <label className="ui-field"><span>Contract expiry date</span><input className="ui-input" type="date" value={metadataForm.expiryDate} onChange={(event) => setMetadataForm((form) => ({ ...form, expiryDate: event.target.value }))} /></label>
+        <label className="ui-field"><span>Remind me before expiry</span><select className="ui-select" value={metadataForm.reminderDays} onChange={(event) => setMetadataForm((form) => ({ ...form, reminderDays: event.target.value }))}><option value="0">On expiry date</option><option value="7">7 days before</option><option value="14">14 days before</option><option value="30">30 days before</option><option value="60">60 days before</option><option value="90">90 days before</option></select></label>
+        <p className="dc-hint dc-span">Expiry reminders appear in this Documents workspace when the reminder window starts. Signed documents are excluded.</p>
+      </form>
+    </Modal>
+
+    <Modal open={Boolean(signingDocument)} onClose={() => setSigningDocument(null)} size="lg" title="Sign document" subtitle={signingDocument?.title} closeOnBackdrop={false}
+      footer={<><button type="button" className="ui-btn ui-btn--ghost" onClick={() => setSigningDocument(null)}>Cancel</button><button type="submit" form="dc-sign-form" className="ui-btn ui-btn--primary" disabled={!signatureHasInk || !signatureConfirmed || !signerName.trim()}>Capture signature</button></>}>
+      <form id="dc-sign-form" className="dc-form dc-sign" onSubmit={saveSignature}>
+        <label className="ui-field dc-span"><span>Signer name</span><input className="ui-input" value={signerName} onChange={(event) => setSignerName(event.target.value)} maxLength={160} autoComplete="name" placeholder="Enter your full name" required /></label>
+        <div className="dc-pad-label dc-span"><span>Draw your signature below</span><button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={clearSignature}>Clear</button></div>
+        <canvas ref={signatureCanvas} width={640} height={190} className="documents-signature-canvas dc-span" aria-label="Draw signature" onPointerDown={beginSignatureStroke} onPointerMove={continueSignatureStroke} onPointerUp={endSignatureStroke} onPointerCancel={endSignatureStroke} />
+        <label className="dc-consent dc-span"><input type="checkbox" checked={signatureConfirmed} onChange={(event) => setSignatureConfirmed(event.target.checked)} /><span>I intend to sign this document electronically.</span></label>
+        <p className="dc-hint dc-span">This captures your drawn signature, name, and timestamp and adds them to the CRM generated PDF.</p>
+      </form>
+    </Modal>
+
+    <Modal open={pendingUploads.length > 0} onClose={() => { if (!uploading) setPendingUploads([]); }} size="lg" title="Review files before saving" subtitle="Choose a category and signing details for each file."
+      footer={<><button type="button" className="ui-btn ui-btn--ghost" onClick={() => setPendingUploads([])} disabled={uploading}>Cancel</button><button type="button" className="ui-btn ui-btn--primary" onClick={savePendingUploads} disabled={uploading}>{uploading ? 'Saving files…' : `Save ${pendingUploads.length} file${pendingUploads.length === 1 ? '' : 's'}`}</button></>}>
+      <div className="dc-uploads">{pendingUploads.map((entry, index) => <article key={`${entry.file.name}-${index}`}>
+        <header><span className="dc-folder-icon"><FileText size={16} /></span><div><b>{entry.file.name}</b><small>{(entry.file.size / 1024 / 1024).toFixed(1)} MB</small></div>
+          <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" title="Remove from upload" aria-label={`Remove ${entry.file.name}`} onClick={() => setPendingUploads((current) => current.filter((_, itemIndex) => itemIndex !== index))} disabled={uploading}><X size={15} /></button></header>
+        <label className="ui-field"><span>Category</span><select className="ui-select" value={entry.category} onChange={(event) => updatePendingUpload(index, 'category', event.target.value)}>{CATEGORIES.map((category) => <option key={category}>{category}</option>)}</select></label>
+        <label className="ui-field"><span>Signing status</span><select className="ui-select" value={entry.signatureStatus} onChange={(event) => updatePendingUpload(index, 'signatureStatus', event.target.value)}>{SIGNATURE_STATUSES.map(([key, label]) => <option key={key} value={key}>{key === 'not_required' ? 'Unsigned / not required' : label}</option>)}</select></label>
+        <label className="ui-field"><span>Expiry date</span><input className="ui-input" type="date" value={entry.expiryDate} onChange={(event) => updatePendingUpload(index, 'expiryDate', event.target.value)} /></label>
+        <label className="ui-field"><span>Reminder</span><select className="ui-select" value={entry.reminderDays} onChange={(event) => updatePendingUpload(index, 'reminderDays', Number(event.target.value))}><option value={0}>On expiry</option><option value={7}>7 days before</option><option value={14}>14 days before</option><option value={30}>30 days before</option><option value={60}>60 days before</option><option value={90}>90 days before</option></select></label>
+      </article>)}</div>
+    </Modal>
   </main>;
 }

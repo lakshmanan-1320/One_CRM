@@ -1,0 +1,459 @@
+/*
+ * Provider console: shared composition for the platform communication setup
+ * pages (Meetings, Mail). A provider rail on the left; on the right a
+ * credentials card, a callback copy strip and a numbered setup checklist.
+ */
+
+.pc-layout {
+    display: grid;
+    grid-template-columns: 264px minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+}
+
+/* Provider rail */
+.pc-rail {
+    position: sticky;
+    top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px;
+    border-radius: 22px;
+    background: var(--surface-1);
+    border: 1px solid var(--line-1);
+    box-shadow: var(--shadow-card);
+}
+
+.pc-rail-label {
+    margin: 2px 8px 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--text-4);
+}
+
+.pc-provider {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    padding: 10px;
+    border: 1px solid transparent;
+    border-radius: 15px;
+    background: transparent;
+    color: var(--text-2);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+}
+
+.pc-provider:hover { background: var(--fill-1); }
+
+.pc-provider.is-active {
+    background: var(--orange-tint);
+    border-color: var(--orange-tint-line);
+}
+
+.pc-provider:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+
+.pc-provider-icon {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: var(--fill-2);
+    color: var(--text-2);
+}
+
+.pc-provider.is-active .pc-provider-icon {
+    background: var(--orange-gradient);
+    color: #fff;
+}
+
+.pc-provider-text b {
+    display: block;
+    font-size: 13.5px;
+    color: var(--text-1);
+}
+
+.pc-provider-text small {
+    display: -webkit-box;
+    margin-top: 2px;
+    overflow: hidden;
+    font-size: 11.5px;
+    line-height: 1.35;
+    color: var(--text-4);
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.pc-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-5, var(--fill-3));
+    box-shadow: 0 0 0 3px var(--fill-2);
+}
+
+.pc-dot.is-ok { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-bg); }
+
+/* Main column */
+.pc-main {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.pc-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(280px, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.pc-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.pc-card { padding: 20px 22px; }
+
+.pc-card-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.pc-card-head > div { flex: 1; min-width: 0; }
+
+.pc-card-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 13px;
+    background: var(--orange-tint);
+    color: var(--orange);
+}
+
+.pc-eyebrow {
+    display: block;
+    margin-bottom: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    color: var(--accent-fg);
+}
+
+.pc-card h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-1);
+}
+
+.pc-card-head p,
+.pc-note {
+    margin: 5px 0 0;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--text-4);
+}
+
+.pc-form {
+    display: grid;
+    gap: 14px;
+}
+
+.pc-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+.pc-connected {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+    padding: 11px 13px;
+    border-radius: 14px;
+    background: var(--fill-1);
+    border: 1px solid var(--line-1);
+    font-size: 12.5px;
+    color: var(--text-3);
+}
+
+.pc-connected b { color: var(--text-1); }
+.pc-connected .ui-btn { margin-left: auto; }
+
+/* Callback strip */
+.pc-callback {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: 18px;
+    background: var(--surface-1);
+    border: 1px dashed var(--line-3);
+}
+
+.pc-callback-label b { display: block; font-size: 13px; color: var(--text-1); }
+.pc-callback-label small { font-size: 11.5px; color: var(--text-4); }
+
+.pc-callback code {
+    display: block;
+    overflow: hidden;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: var(--fill-2);
+    font: 500 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+    color: var(--text-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Setup checklist */
+.pc-guide { padding: 20px 22px; }
+
+.pc-steps {
+    counter-reset: pc-step;
+    display: grid;
+    gap: 2px;
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.pc-steps li {
+    counter-increment: pc-step;
+    position: relative;
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    gap: 12px;
+    padding: 9px 0;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--text-3);
+}
+
+.pc-steps li::before {
+    content: counter(pc-step);
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 9px;
+    background: var(--fill-2);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-2);
+}
+
+.pc-steps li:last-child::before { background: var(--orange-tint); color: var(--orange); }
+.pc-steps b { color: var(--text-1); }
+
+.pc-steps code,
+.pc-note code,
+.pc-alert code {
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: var(--fill-2);
+    font-size: 11.5px;
+    color: var(--text-2);
+}
+
+.pc-note {
+    margin-top: 12px;
+    padding: 11px 13px;
+    border-radius: 13px;
+    background: var(--fill-1);
+}
+
+.pc-note b { color: var(--text-2); }
+
+/* Alerts */
+.pc-alert {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    gap: 12px;
+    padding: 16px 18px;
+    border-radius: 18px;
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-line);
+    color: var(--text-2);
+}
+
+.pc-alert-icon {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--warn) 18%, transparent);
+    color: var(--warn);
+}
+
+.pc-alert h2 { margin: 0 0 4px; font-size: 14.5px; color: var(--text-1); }
+.pc-alert p { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--text-3); }
+
+.pc-alert-list {
+    display: grid;
+    gap: 6px;
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.pc-alert-list li {
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: var(--surface-1);
+    font-size: 12.5px;
+    color: var(--text-3);
+}
+
+.pc-alert-list b { color: var(--text-1); }
+.pc-alert-list small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--text-4); }
+
+/* Meetings agenda */
+.ui-card.pc-agenda { padding: 0; overflow: hidden; }
+
+.pc-agenda-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 18px 22px;
+    border-bottom: 1px solid var(--line-1);
+}
+
+.pc-agenda-head > div:first-child { flex: 1; min-width: 200px; }
+.pc-agenda-head .pc-form-actions { margin: 0; }
+
+.pc-day {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 16px;
+    padding: 16px 22px;
+    border-bottom: 1px solid var(--line-1);
+}
+
+.pc-day:last-child { border-bottom: 0; }
+
+.pc-day-date {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.pc-day-date b {
+    font: 700 26px/1 'DM Sans', system-ui, sans-serif;
+    color: var(--text-1);
+}
+
+.pc-day-date span {
+    margin-top: 4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-4);
+}
+
+.pc-day-date.is-today b { color: var(--orange); }
+
+.pc-day-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.pc-meeting {
+    display: grid;
+    grid-template-columns: 74px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    padding: 11px 12px;
+    border-radius: 15px;
+    background: var(--fill-1);
+    border: 1px solid var(--line-1);
+}
+
+.pc-meeting-time {
+    display: grid;
+    gap: 2px;
+    padding: 7px 0;
+    border-radius: 11px;
+    background: var(--surface-1);
+    text-align: center;
+}
+
+.pc-meeting-time b { font-size: 13px; color: var(--text-1); }
+.pc-meeting-time small { font-size: 11px; color: var(--text-4); }
+
+.pc-meeting-main b {
+    display: block;
+    overflow: hidden;
+    font-size: 13.5px;
+    color: var(--text-1);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pc-meeting-main small { font-size: 11.5px; color: var(--text-4); }
+
+.pc-empty {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    padding: 40px 20px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-4);
+}
+
+.pc-empty svg { color: var(--text-4); }
+
+.pc-modal-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.pc-modal-form .pc-wide { grid-column: 1 / -1; }
+
+@media (max-width: 1180px) {
+    .pc-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 900px) {
+    .pc-layout { grid-template-columns: minmax(0, 1fr); }
+    .pc-rail {
+        position: static;
+        flex-direction: row;
+        overflow-x: auto;
+        padding: 8px;
+    }
+    .pc-rail-label { display: none; }
+    .pc-provider { flex: 0 0 220px; }
+}
+
+@media (max-width: 600px) {
+    .pc-callback { grid-template-columns: minmax(0, 1fr); }
+    .pc-day { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .pc-day-date { flex-direction: row; align-items: baseline; gap: 8px; }
+    .pc-meeting { grid-template-columns: 64px minmax(0, 1fr); }
+    .pc-meeting > .ui-btn { grid-column: 1 / -1; justify-content: center; }
+    .pc-modal-form { grid-template-columns: minmax(0, 1fr); }
+    .pc-card, .pc-guide { padding: 16px; }
+}

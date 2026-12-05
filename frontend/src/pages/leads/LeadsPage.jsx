@@ -25,8 +25,13 @@ import {
   Search, RefreshCw, Upload, AlertCircle, CheckCircle2, XCircle,
   Building2, Briefcase, Mail, Phone, Calendar, Clock, ChevronDown,
   Edit2, Trash2, Check, X, ShieldAlert, Sparkles, Layers, Sliders, ChevronLeft, ChevronRight,
-  MessageSquareText, Activity, ArrowUp, ArrowDown, Lock, Eye, Plus, DollarSign
+  MessageSquareText, Activity, ArrowUp, ArrowDown, Lock, Eye, Plus, DollarSign, Rows3, Columns3
 } from 'lucide-react';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { SegmentedTabs } from '../../components/ui/SegmentedTabs';
+import { StatusChip } from '../../components/ui/StatusChip';
+import { Avatar } from '../../components/ui/Avatar';
+import './LeadsPage.css';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../hooks/useAuth';
@@ -109,6 +114,7 @@ export default function LeadsPage() {
   const [bulkMailOpen, setBulkMailOpen] = useState(false);
   const [bulkWhatsAppOpen, setBulkWhatsAppOpen] = useState(false);
   const [autoDialerOpen, setAutoDialerOpen] = useState(false);
+  const [leadLayout, setLeadLayout] = useState('table');
   const canCall = useCallingStore((state) => state.status?.canCall);
 
   const toggleSelectLead = (leadId) => {
@@ -164,9 +170,17 @@ const tabMap = {
   const [leadMeta, setLeadMeta] = useState(null);
 
   // Dynamic statuses with fallback defaults
+  // Accept either { value, label } objects or bare status strings from the API.
   const STATUS_OPTIONS = Array.isArray(leadMeta?.statuses)
     && leadMeta.statuses.length > 0
-    ? leadMeta.statuses
+    ? leadMeta.statuses.map((status) => {
+      if (typeof status === 'string') {
+        const value = status.toLowerCase();
+        return DEFAULT_STATUS_OPTIONS.find((option) => option.value === value) || { value, label: status.charAt(0) + status.slice(1).toLowerCase() };
+      }
+      const value = status.value ?? status.code ?? status.status;
+      return { ...DEFAULT_STATUS_OPTIONS.find((option) => option.value === value), ...status, value, label: status.label ?? status.name ?? value };
+    })
     : DEFAULT_STATUS_OPTIONS;
 
   // Data states
@@ -671,617 +685,332 @@ const handleConvertLead = async () => {
     setPage(1);
   };
 
+  const statusTone = (value) => ({ new: 'info', assigned: 'accent', contacted: 'info', qualified: 'warn', proposal: 'warn', nurturing: 'muted', converted: 'ok', lost: 'bad', disqualified: 'muted' }[String(value || '').toLowerCase()] || 'muted');
+  const statusLabel = (value) => STATUS_OPTIONS.find((option) => option.value === value)?.label || (value ? String(value).charAt(0).toUpperCase() + String(value).slice(1) : '—');
+  const funnel = metrics ? [
+    { key: 'new', label: 'New', value: metrics.new || 0, hint: 'Awaiting action', tone: 'info', status: 'new' },
+    { key: 'assigned', label: 'Assigned', value: metrics.assigned || 0, hint: 'Under team care', tone: 'accent' },
+    { key: 'qualified', label: 'Qualified', value: metrics.qualified || 0, hint: 'High conversion chance', tone: 'warn', status: 'qualified' },
+    { key: 'converted', label: 'Converted', value: metrics.converted || 0, hint: `${metrics.conversionRate || 0}% rate`, tone: 'ok', status: 'converted' },
+  ] : [];
+  const funnelMax = Math.max(1, metrics?.total || 0);
+  const leadTabs = [
+    { value: 'all', label: 'All Leads' },
+    { value: 'my', label: 'My Leads' },
+    { value: 'unassigned', label: 'Unassigned', count: metrics?.unassigned || undefined, tone: 'warn' },
+    { value: 'team', label: 'Team Leads' },
+    ...(canManageSources ? [{ value: 'sources', label: 'Lead Sources' }] : []),
+    ...(canManageRules ? [{ value: 'rules', label: 'Round Robin Rules' }] : []),
+    ...(canManageForms ? [{ value: 'form', label: 'Lead Form' }] : []),
+    ...(canManageIntegrations ? [{ value: 'integrations', label: 'Integrations' }] : []),
+  ];
+  const changeTab = (value) => { setActiveTab(value); if (value === 'all' || value === 'my' || value === 'unassigned') setPage(1); };
+  const filtersOn = Boolean(searchTerm || statusFilter || businessTypeFilter || sourceFilter);
+  const unknownStatusLeads = leads.filter((lead) => !STATUS_OPTIONS.some((option) => option.value === lead.status));
+  const boardColumns = [...STATUS_OPTIONS.filter((option) => option.value !== 'disqualified' || leads.some((lead) => lead.status === option.value)), ...(unknownStatusLeads.length ? [{ value: '__other', label: 'Other' }] : [])];
+
+  const leadActions = (lead, compact = false) => (
+    <div className={`ld-row-actions ${compact ? 'is-compact' : ''}`}>
+      {canAssign && <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" onClick={() => openAssignModal(lead)} title="Assign Lead" aria-label={`Assign ${lead.name}`}><UserCheck size={15} /></button>}
+      {canConvert && <button type="button" className={`ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm ${lead.status === 'converted' ? 'is-done' : ''}`} disabled={lead.status === 'converted'} onClick={() => openConvertModal(lead)} title={lead.status === 'converted' ? 'Already converted' : 'Convert to Contact'} aria-label={lead.status === 'converted' ? 'Already converted' : `Convert ${lead.name} to contact`}><ArrowRightLeft size={15} /></button>}
+      {smsStatus?.canSend && <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" disabled={!lead.phone} onClick={() => setSmsLead(lead)} title={lead.phone ? 'Send SMS' : 'No phone number saved for this lead'} aria-label={`Send SMS to ${lead.name}`}><MessageSquareText size={15} /></button>}
+      <CallLeadButton lead={lead} className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm ld-call" />
+      <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" onClick={() => openEditModal(lead)} title="Edit Lead" aria-label={`Edit ${lead.name}`}><Edit2 size={15} /></button>
+      {!isEmployee && <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm ld-danger" onClick={() => handleDeleteLead(lead)} title="Delete Lead" aria-label={`Delete ${lead.name}`}><Trash2 size={15} /></button>}
+    </div>
+  );
+
+  const statusSelect = (lead, extra = '') => (
+    <select
+      value={lead.status}
+      disabled={lead.status === 'converted'}
+      onChange={(e) => handleStatusChange(lead, e.target.value)}
+      className={`ld-status tone-${statusTone(lead.status)} ${extra}`}
+      aria-label={`Status for ${lead.name}`}
+    >
+      {!STATUS_OPTIONS.some((opt) => opt.value === lead.status) && <option value={lead.status}>{statusLabel(lead.status)}</option>}
+      {STATUS_OPTIONS.map((opt) => (
+        <option key={opt.value} value={opt.value}>{opt.label}</option>
+      ))}
+    </select>
+  );
+
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-gray-200 pb-5">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl">
-              <Users size={26} />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Leads Management</h1>
-              <p className="text-sm text-gray-500">Capture, assign, track lifecycle, and convert leads into active CRM contacts.</p>
-            </div>
-          </div>
-        </div>
+    <div className="ui-page ld-page">
+      <PageHeader
+        crumbs={['Leads', 'All Leads']}
+        title="Leads Management"
+        subtitle="Capture, assign, track lifecycle, and convert leads into active CRM contacts."
+        icon={Users}
+        actions={<>
+          {canImport && <button type="button" onClick={() => setImportModalOpen(true)} className="ui-btn ui-btn--secondary"><Upload size={15} /> Import CSV</button>}
+          <button type="button" onClick={openCreateModal} className="ui-btn ui-btn--primary"><UserPlus size={15} /> Add Lead</button>
+        </>}
+      />
 
-        <div className="flex items-center gap-3">
-          {(smsStatus?.canSend || isClientAdmin) && (
-            <button
-              type="button"
-              onClick={() => {
-                if (selectedLeadIds.size === 0 && leads.length > 0) {
-                  setSelectedLeadIds(new Set(leads.map((l) => l.lead_id || l.id)));
-                }
-                setBulkSmsOpen(true);
-              }}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 shadow-sm transition cursor-pointer"
-              title="Send a bulk SMS campaign to leads"
-            >
-              <MessageSquareText size={16} />
-              Bulk SMS Campaign
-            </button>
-          )}
-
-          {canCall && (
-            <button
-              type="button"
-              onClick={() => {
-                if (selectedLeadIds.size === 0 && leads.length > 0) {
-                  setSelectedLeadIds(new Set(leads.map((l) => l.lead_id || l.id)));
-                }
-                setAutoDialerOpen(true);
-              }}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-white bg-gray-900 border border-gray-900 rounded-lg hover:bg-gray-800 shadow-sm transition cursor-pointer"
-              title="Let the phone service call the selected leads for you"
-            >
-              <Phone size={16} />
-              Auto Dialer
-            </button>
-          )}
-
-          {selectedLeadIds.size > 0 && canAssign && (
-            <button
-              onClick={() => setBulkAssignOpen(true)}
-              className="flex items-center gap-2 px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 shadow-sm transition"
-            >
-              Bulk Assign ({selectedLeadIds.size})
-            </button>
-          )}
-
-          {canExport && (
-            <button
-              onClick={handleExportCsv}
-              className="flex items-center gap-2 px-3 py-2 bg-white border border-gray-300 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-50 shadow-sm transition"
-              title="Export CSV"
-            >
-              Export CSV
-            </button>
-          )}
-
-          {canRecycleBin && (
-            <button
-              onClick={() => setRecycleBinOpen(true)}
-              className="flex items-center gap-2 px-3 py-2 bg-white border border-red-200 text-red-600 rounded-lg text-sm font-medium hover:bg-red-50 shadow-sm transition"
-              title="Recycle Bin"
-            >
-              Recycle Bin
-            </button>
-          )}
-
-          {canImport && (
-            <button
-              onClick={() => setImportModalOpen(true)}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 shadow-sm transition"
-            >
-              <Upload size={16} />
-              Import CSV
-            </button>
-          )}
-
+      <div className="ld-tools" role="toolbar" aria-label="Lead tools">
+        {(smsStatus?.canSend || isClientAdmin) && (
           <button
-            onClick={openCreateModal}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm transition"
+            type="button"
+            onClick={() => {
+              if (selectedLeadIds.size === 0 && leads.length > 0) {
+                setSelectedLeadIds(new Set(leads.map((l) => l.lead_id || l.id)));
+              }
+              setBulkSmsOpen(true);
+            }}
+            className="ld-tool"
+            title="Send a bulk SMS campaign to leads"
           >
-            <UserPlus size={16} />
-            Add Lead
+            <MessageSquareText size={15} /> Bulk SMS Campaign
           </button>
-        </div>
+        )}
+        {canCall && (
+          <button
+            type="button"
+            onClick={() => {
+              if (selectedLeadIds.size === 0 && leads.length > 0) {
+                setSelectedLeadIds(new Set(leads.map((l) => l.lead_id || l.id)));
+              }
+              setAutoDialerOpen(true);
+            }}
+            className="ld-tool"
+            title="Let the phone service call the selected leads for you"
+          >
+            <Phone size={15} /> Auto Dialer
+          </button>
+        )}
+        {selectedLeadIds.size > 0 && canAssign && (
+          <button type="button" onClick={() => setBulkAssignOpen(true)} className="ld-tool is-accent"><UserCheck size={15} /> Bulk Assign ({selectedLeadIds.size})</button>
+        )}
+        {canExport && <button type="button" onClick={handleExportCsv} className="ld-tool" title="Export CSV"><ArrowDown size={15} /> Export CSV</button>}
+        {canRecycleBin && <button type="button" onClick={() => setRecycleBinOpen(true)} className="ld-tool is-danger" title="Recycle Bin"><Trash2 size={15} /> Recycle Bin</button>}
       </div>
 
-      {/* Schema Notice Banner if unmigrated */}
       {schemaError && (
-        <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-3 text-amber-800">
-          <ShieldAlert className="w-5 h-5 mt-0.5 flex-shrink-0 text-amber-600" />
-          <div className="text-sm">
-            <span className="font-semibold">Notice: </span>
-            {schemaError}
-          </div>
+        <div className="ld-notice" role="status">
+          <ShieldAlert size={18} />
+          <div><b>Notice: </b>{schemaError}</div>
         </div>
       )}
 
-      {/* Summary KPI Cards */}
       {metrics && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-          <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-            <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">Total Leads</p>
-            <p className="text-2xl font-bold text-gray-900 mt-1">{metrics.total || 0}</p>
-            <div className="flex gap-2 text-xs text-gray-500 mt-1">
-              <span>{metrics.b2b || 0} B2B</span>
-              <span>·</span>
-              <span>{metrics.b2c || 0} B2C</span>
+        <section className="ui-card ld-pipeline" aria-label="Lead pipeline summary">
+          <div className="ld-pipe-total">
+            <small>Total leads</small>
+            <b>{metrics.total || 0}</b>
+            <div className="ld-split" aria-label={`${metrics.b2b || 0} B2B and ${metrics.b2c || 0} B2C`}>
+              <span className="ld-split-bar"><i style={{ width: `${((metrics.b2b || 0) / Math.max(1, (metrics.b2b || 0) + (metrics.b2c || 0))) * 100}%` }} /></span>
+              <span><b>{metrics.b2b || 0}</b> B2B · <b>{metrics.b2c || 0}</b> B2C</span>
             </div>
           </div>
-
-          <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-            <p className="text-xs font-medium text-blue-600 uppercase tracking-wider">New</p>
-            <p className="text-2xl font-bold text-blue-900 mt-1">{metrics.new || 0}</p>
-            <p className="text-xs text-blue-500 mt-1">Awaiting action</p>
-          </div>
-
-          <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-            <p className="text-xs font-medium text-indigo-600 uppercase tracking-wider">Assigned</p>
-            <p className="text-2xl font-bold text-indigo-900 mt-1">{metrics.assigned || 0}</p>
-            <p className="text-xs text-indigo-500 mt-1">Under team care</p>
-          </div>
-
-          <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-            <p className="text-xs font-medium text-amber-600 uppercase tracking-wider">Qualified</p>
-            <p className="text-2xl font-bold text-amber-900 mt-1">{metrics.qualified || 0}</p>
-            <p className="text-xs text-amber-500 mt-1">High conversion chance</p>
-          </div>
-
-          <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-            <p className="text-xs font-medium text-emerald-600 uppercase tracking-wider">Converted</p>
-            <p className="text-2xl font-bold text-emerald-900 mt-1">{metrics.converted || 0}</p>
-            <p className="text-xs text-emerald-600 font-medium mt-1">{metrics.conversionRate}% rate</p>
-          </div>
-
-          <div className={`p-4 rounded-xl border shadow-sm ${metrics.unassigned > 0 ? 'bg-orange-50 border-orange-200' : 'bg-white border-gray-200'}`}>
-            <p className="text-xs font-medium text-orange-600 uppercase tracking-wider">Unassigned</p>
-            <p className="text-2xl font-bold text-orange-900 mt-1">{metrics.unassigned || 0}</p>
-            <p className="text-xs text-orange-600 mt-1">Needs round robin or manual</p>
-          </div>
-        </div>
+          <ol className="ld-stages">
+            {funnel.map((stage) => {
+              const clickable = Boolean(stage.status);
+              const active = clickable && statusFilter === stage.status;
+              const content = <>
+                <span className="ld-stage-top"><span className="ld-stage-label">{stage.label}</span><b>{stage.value}</b></span>
+                <span className="ld-stage-bar" aria-hidden="true"><i style={{ width: `${Math.max(4, (stage.value / funnelMax) * 100)}%` }} /></span>
+                <small>{stage.hint}</small>
+              </>;
+              return (
+                <li key={stage.key} className={`ld-stage tone-${stage.tone} ${active ? 'is-active' : ''}`}>
+                  {clickable ? <button type="button" aria-pressed={active} onClick={() => { setActiveTab('all'); setStatusFilter(active ? '' : stage.status); setPage(1); }} title={active ? 'Show all statuses' : `Show ${stage.label.toLowerCase()} leads`}>{content}</button> : <div>{content}</div>}
+                </li>
+              );
+            })}
+          </ol>
+          <button type="button" className={`ld-unassigned ${metrics.unassigned > 0 ? 'has-some' : ''} ${activeTab === 'unassigned' ? 'is-active' : ''}`} onClick={() => changeTab('unassigned')}>
+            <AlertCircle size={18} />
+            <span><b>{metrics.unassigned || 0}</b> unassigned</span>
+            <small>Needs round robin or manual</small>
+          </button>
+        </section>
       )}
 
-      {/* Tabs */}
-      <div className="flex border-b border-gray-200 space-x-6 text-sm font-medium">
-        <button
-          onClick={() => { setActiveTab('all'); setPage(1); }}
-          className={`pb-3 border-b-2 transition ${activeTab === 'all' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-        >
-          All Leads
-        </button>
-
-        <button
-          onClick={() => { setActiveTab('my'); setPage(1); }}
-          className={`pb-3 border-b-2 transition ${activeTab === 'my' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-        >
-          My Leads
-        </button>
-
-        <button
-          onClick={() => { setActiveTab('unassigned'); setPage(1); }}
-          className={`pb-3 border-b-2 transition ${activeTab === 'unassigned' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-        >
-          Unassigned Leads
-          {metrics?.unassigned > 0 && (
-            <span className="ml-2 px-2 py-0.5 text-xs font-semibold bg-orange-100 text-orange-700 rounded-full">
-              {metrics.unassigned}
-            </span>
-          )}
-        </button>
-
-        <button
-          onClick={() => { setActiveTab('team'); }}
-          className={`pb-3 border-b-2 transition ${activeTab === 'team' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-        >
-          Team Leads
-        </button>
-
-        {canManageSources && (
-          <button
-            onClick={() => setActiveTab('sources')}
-            className={`pb-3 border-b-2 transition ${activeTab === 'sources' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-          >
-            Lead Sources
-          </button>
-        )}
-
-        {canManageRules && (
-          <button
-            onClick={() => setActiveTab('rules')}
-            className={`pb-3 border-b-2 transition ${activeTab === 'rules' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-          >
-            Round Robin Rules
-          </button>
-        )}
-
-        {canManageForms && (
-          <button
-            onClick={() => setActiveTab('form')}
-            className={`pb-3 border-b-2 transition ${activeTab === 'form' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-          >
-            Lead Form
-          </button>
-        )}
-
-        {canManageIntegrations && (
-          <button
-            onClick={() => setActiveTab('integrations')}
-            className={`pb-3 border-b-2 transition ${activeTab === 'integrations' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
-          >
-            Integrations
-          </button>
-        )}
+      <div className="ld-tabbar">
+        <SegmentedTabs label="Lead sections" value={activeTab} onChange={changeTab} options={leadTabs} />
       </div>
 
-      {/* Tab: Leads Workspace (All, My, Unassigned) */}
       {(activeTab === 'all' || activeTab === 'my' || activeTab === 'unassigned') && (
-        <div className="space-y-4">
-          {/* Filter Bar */}
-          <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-2.5 text-gray-400" size={18} />
+        <div className="ld-workspace">
+          <div className="ui-card ld-filters">
+            <label className="ui-search ld-search">
+              <Search size={15} />
               <input
                 type="text"
                 placeholder="Search by name, company, email or phone..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                aria-label="Search leads"
               />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={statusFilter}
-                onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
-                className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
-              >
-                <option value="">All Statuses</option>
-                {STATUS_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </select>
-
-              <select
-                value={businessTypeFilter}
-                onChange={(e) => { setBusinessTypeFilter(e.target.value); setPage(1); }}
-                className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
-              >
-                <option value="">All Business Types</option>
-                <option value="B2B">B2B (Corporate)</option>
-                <option value="B2C">B2C (Individual)</option>
-              </select>
-
-              <select
-                value={sourceFilter}
-                onChange={(e) => { setSourceFilter(e.target.value); setPage(1); }}
-                className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500 focus:outline-none"
-              >
-                <option value="">All Sources</option>
-                {sources.map((src) => (
-                  <option key={src.lead_source_id} value={src.lead_source_id}>{src.name}</option>
-                ))}
-              </select>
-
-              {(searchTerm || statusFilter || businessTypeFilter || sourceFilter) && (
-                <button
-                  onClick={resetFilters}
-                  className="px-3 py-2 text-sm text-gray-500 hover:text-gray-800 bg-gray-100 hover:bg-gray-200 rounded-lg transition"
-                >
-                  Clear
-                </button>
-              )}
-
-              <button
-                onClick={loadLeads}
-                className="p-2 text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition"
-                title="Refresh leads list"
-              >
-                <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
-              </button>
-            </div>
+            </label>
+            <select className="ui-select" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} aria-label="Filter by status">
+              <option value="">All Statuses</option>
+              {STATUS_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+            <select className="ui-select" value={businessTypeFilter} onChange={(e) => { setBusinessTypeFilter(e.target.value); setPage(1); }} aria-label="Filter by business type">
+              <option value="">All Business Types</option>
+              <option value="B2B">B2B (Corporate)</option>
+              <option value="B2C">B2C (Individual)</option>
+            </select>
+            <select className="ui-select" value={sourceFilter} onChange={(e) => { setSourceFilter(e.target.value); setPage(1); }} aria-label="Filter by source">
+              <option value="">All Sources</option>
+              {sources.map((src) => (
+                <option key={src.lead_source_id || src.source_id || src.id} value={src.lead_source_id || src.source_id || src.id}>{src.name}</option>
+              ))}
+            </select>
+            {filtersOn && <button type="button" onClick={resetFilters} className="ui-btn ui-btn--ghost ui-btn--sm"><X size={14} /> Clear</button>}
+            <button type="button" onClick={loadLeads} className="ui-btn ui-btn--secondary ui-btn--icon" title="Refresh leads list" aria-label="Refresh leads list"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /></button>
           </div>
 
-          {/* Bulk Actions Banner */}
           {selectedLeadIds.size > 0 && (
-            <div className="flex items-center justify-between bg-blue-50 border border-blue-200 px-4 py-2.5 rounded-xl mb-3 shadow-sm">
-              <div className="flex items-center gap-3">
-                <span className="text-sm font-semibold text-blue-900">
-                  {selectedLeadIds.size} lead{selectedLeadIds.size === 1 ? '' : 's'} selected
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedLeadIds(new Set())}
-                  className="text-xs text-blue-600 hover:text-blue-800 underline font-medium"
-                >
-                  Clear selection
-                </button>
+            <div className="ld-selection" role="region" aria-label="Bulk actions">
+              <div className="ld-selection-count">
+                <b>{selectedLeadIds.size}</b>
+                <span>lead{selectedLeadIds.size === 1 ? '' : 's'} selected</span>
+                <button type="button" onClick={() => setSelectedLeadIds(new Set())} className="ld-link">Clear selection</button>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setBulkWhatsAppOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-green-600 hover:bg-green-700 text-white text-xs font-semibold rounded-lg shadow-sm transition cursor-pointer"
-                  title="Send a WhatsApp campaign to selected leads"
-                >
-                  <MessageSquareText size={14} />
-                  Bulk WhatsApp
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBulkMailOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition cursor-pointer"
-                  title="Send an email campaign to selected leads"
-                >
-                  <Mail size={14} />
-                  Bulk Email
-                </button>
-                {(smsStatus?.canSend || isClientAdmin) && (
-                  <button
-                    type="button"
-                    onClick={() => setBulkSmsOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shadow-sm transition cursor-pointer"
-                  >
-                    <MessageSquareText size={14} />
-                    Send Bulk SMS
-                  </button>
-                )}
+              <div className="ld-selection-actions">
+                <button type="button" onClick={() => setBulkWhatsAppOpen(true)} className="ui-btn ui-btn--sm ld-bulk is-wa" title="Send a WhatsApp campaign to selected leads"><MessageSquareText size={14} /> Bulk WhatsApp</button>
+                <button type="button" onClick={() => setBulkMailOpen(true)} className="ui-btn ui-btn--sm ld-bulk is-mail" title="Send an email campaign to selected leads"><Mail size={14} /> Bulk Email</button>
+                {(smsStatus?.canSend || isClientAdmin) && <button type="button" onClick={() => setBulkSmsOpen(true)} className="ui-btn ui-btn--sm ld-bulk is-sms"><MessageSquareText size={14} /> Send Bulk SMS</button>}
               </div>
             </div>
           )}
 
-          {/* Table Container */}
-          <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr className="bg-gray-50 border-b border-gray-200 text-gray-600 font-medium">
-                    <th className="py-3.5 px-4 w-10 text-center">
-                      <input
-                        type="checkbox"
-                        className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                        checked={leads.length > 0 && selectedLeadIds.size === leads.length}
-                        onChange={toggleSelectAll}
-                        aria-label="Select all leads"
-                      />
-                    </th>
-                    <th className="py-3.5 px-4">Lead / Company</th>
-                    <th className="py-3.5 px-4">Contact</th>
-                    <th className="py-3.5 px-4">Source</th>
-                    <th className="py-3.5 px-4">Urgency</th>
-                    <th className="py-3.5 px-4">Status</th>
-                    <th className="py-3.5 px-4">Assignee</th>
-                    <th className="py-3.5 px-4">Next Follow-Up</th>
-                    <th className="py-3.5 px-4">Active</th>
-                    <th className="py-3.5 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200">
-                  {loading ? (
+          <section className="ui-card ui-card--flush ld-board">
+            <header className="ld-board-head">
+              <div>
+                <h2>{activeTab === 'my' ? 'My leads' : activeTab === 'unassigned' ? 'Unassigned leads' : 'All leads'}</h2>
+                <span>{totalLeads} lead{totalLeads === 1 ? '' : 's'}{filtersOn ? ' match your filters' : ''}</span>
+              </div>
+              <SegmentedTabs label="Layout" size="sm" value={leadLayout} onChange={setLeadLayout} options={[{ value: 'table', label: 'Table', icon: Rows3 }, { value: 'pipeline', label: 'Pipeline', icon: Columns3 }]} />
+            </header>
+
+            {loading ? (
+              <div className="ld-empty"><RefreshCw className="animate-spin" size={20} /><span>Loading leads...</span></div>
+            ) : leads.length === 0 ? (
+              <div className="ld-empty">
+                <span className="ld-empty-icon"><Users size={24} /></span>
+                <strong>No leads found</strong>
+                <span>Try adjusting your filters or create a new lead.</span>
+              </div>
+            ) : leadLayout === 'pipeline' ? (
+              <div className="ld-lanes" aria-label="Leads by status on this page">
+                {boardColumns.map((column) => {
+                  const columnLeads = column.value === '__other' ? unknownStatusLeads : leads.filter((lead) => lead.status === column.value);
+                  return (
+                    <section key={column.value} className={`ld-lane tone-${statusTone(column.value)}`} aria-label={`${column.label} leads`}>
+                      <header><i className="ld-lane-dot" /><h3>{column.label}</h3><span>{columnLeads.length}</span></header>
+                      {columnLeads.length === 0 ? <p className="ld-lane-empty">No leads</p> : columnLeads.map((lead) => {
+                        const id = lead.lead_id || lead.id;
+                        const isSelected = selectedLeadIds.has(id);
+                        return (
+                          <article key={id} className={`ld-card ${isSelected ? 'is-selected' : ''}`}>
+                            <div className="ld-card-top">
+                              <input type="checkbox" className="ld-check" checked={isSelected} onChange={() => toggleSelectLead(id)} aria-label={`Select ${lead.name}`} />
+                              <Link to={`/module/leads/${id}/timeline`} className="ld-card-name" title="Open lead details">{lead.name}</Link>
+                              <span className="ld-chip">{lead.business_type === 'B2B' ? 'B2B' : 'B2C'}</span>
+                            </div>
+                            {lead.business_type === 'B2B' && <p className="ld-card-co"><Building2 size={12} /> {lead.company_name || 'B2B'}{lead.job_title ? ` · ${lead.job_title}` : ''}</p>}
+                            <div className="ld-card-meta">
+                              <span className="ld-chip is-soft">{lead.source_name || lead.source || 'Direct'}</span>
+                              {lead.lead_type_name && <span className="ld-chip is-soft">{lead.lead_type_name}</span>}
+                              {lead.next_follow_up_at && <span className="ld-chip is-date"><Calendar size={11} /> {new Date(lead.next_follow_up_at).toLocaleDateString()}</span>}
+                            </div>
+                            <div className="ld-card-foot">
+                              {lead.owner_name ? <span className="ld-owner"><Avatar name={lead.owner_name} />{lead.owner_name}</span> : <StatusChip tone="warn" label="Unassigned" />}
+                              {statusSelect(lead, 'is-small')}
+                            </div>
+                            {leadActions(lead, true)}
+                          </article>
+                        );
+                      })}
+                    </section>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="ui-table-wrap">
+                <table className="ui-table ld-table">
+                  <thead>
                     <tr>
-                      <td colSpan={10} className="py-12 text-center text-gray-400">
-                        <div className="flex justify-center items-center gap-2">
-                          <RefreshCw className="animate-spin text-blue-500" size={20} />
-                          <span>Loading leads...</span>
-                        </div>
-                      </td>
+                      <th className="ld-col-check">
+                        <input
+                          type="checkbox"
+                          className="ld-check"
+                          checked={leads.length > 0 && selectedLeadIds.size === leads.length}
+                          onChange={toggleSelectAll}
+                          aria-label="Select all leads"
+                        />
+                      </th>
+                      <th>Lead / Company</th>
+                      <th>Contact</th>
+                      <th>Source</th>
+                      <th>Urgency</th>
+                      <th>Status</th>
+                      <th>Assignee</th>
+                      <th>Next Follow-Up</th>
+                      <th>Active</th>
+                      <th className="ld-right">Actions</th>
                     </tr>
-                  ) : leads.length === 0 ? (
-                    <tr>
-                      <td colSpan={10} className="py-12 text-center text-gray-400">
-                        <Users size={32} className="mx-auto mb-2 text-gray-300" />
-                        <p className="font-medium text-gray-600">No leads found</p>
-                        <p className="text-xs text-gray-400 mt-1">Try adjusting your filters or create a new lead.</p>
-                      </td>
-                    </tr>
-                  ) : (
-                    leads.map((lead) => {
+                  </thead>
+                  <tbody>
+                    {leads.map((lead) => {
+                      const id = lead.lead_id || lead.id;
                       const isB2B = lead.business_type === 'B2B';
-                      const statusStyle = STATUS_OPTIONS.find((s) => s.value === lead.status)?.color || 'bg-gray-100 text-gray-700';
-                      const isSelected = selectedLeadIds.has(lead.lead_id || lead.id);
-
+                      const isSelected = selectedLeadIds.has(id);
                       return (
-                        <tr
-                          key={lead.lead_id || lead.id}
-                          className={`hover:bg-gray-50/70 transition ${isSelected ? 'bg-blue-50/40' : ''}`}
-                        >
-                          {/* Checkbox */}
-                          <td className="py-3.5 px-4 text-center">
-                            <input
-                              type="checkbox"
-                              className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                              checked={isSelected}
-                              onChange={() => toggleSelectLead(lead.lead_id || lead.id)}
-                              aria-label={`Select ${lead.name}`}
-                            />
-                          </td>
-
-                          {/* Name / Company */}
-                          <td className="py-3.5 px-4">
-                            <Link
-                              to={`/module/leads/${lead.lead_id || lead.id}/timeline`}
-                              className="font-medium text-gray-900 hover:text-blue-600 hover:underline"
-                              title="Open lead details"
-                            >
-                              {lead.name}
-                            </Link>
-                            {isB2B ? (
-                              <div className="flex items-center gap-1.5 text-xs text-gray-500 mt-0.5">
-                                <Building2 size={13} className="text-gray-400" />
-                                <span className="font-medium text-gray-700">{lead.company_name || 'B2B'}</span>
-                                {lead.job_title && <span className="text-gray-400">· {lead.job_title}</span>}
+                        <tr key={id} className={isSelected ? 'is-selected' : ''}>
+                          <td className="ld-col-check"><input type="checkbox" className="ld-check" checked={isSelected} onChange={() => toggleSelectLead(id)} aria-label={`Select ${lead.name}`} /></td>
+                          <td>
+                            <div className="ld-who">
+                              <Avatar name={lead.name} />
+                              <div>
+                                <Link to={`/module/leads/${id}/timeline`} className="ld-name" title="Open lead details">{lead.name}</Link>
+                                {isB2B ? (
+                                  <small><Building2 size={12} /> {lead.company_name || 'B2B'}{lead.job_title && <> · {lead.job_title}</>}</small>
+                                ) : <small><em className="ld-chip">B2C</em></small>}
                               </div>
-                            ) : (
-                              <span className="inline-block px-1.5 py-0.5 text-[10px] font-semibold bg-gray-100 text-gray-600 rounded mt-0.5">
-                                B2C
-                              </span>
-                            )}
-                          </td>
-
-                          {/* Contact */}
-                          <td className="py-3.5 px-4">
-                            <div className="text-xs space-y-0.5">
-                              {lead.email ? (
-                                <div className="flex items-center gap-1.5 text-gray-700">
-                                  <Mail size={12} className="text-gray-400" />
-                                  <span>{lead.email}</span>
-                                </div>
-                              ) : null}
-                              {lead.phone ? (
-                                <div className="flex items-center gap-1.5 text-gray-700">
-                                  <Phone size={12} className="text-gray-400" />
-                                  <span>{lead.phone}</span>
-                                </div>
-                              ) : null}
-                              {!lead.email && !lead.phone && <span className="text-gray-400">—</span>}
                             </div>
                           </td>
-
-                          {/* Source */}
-                          <td className="py-3.5 px-4">
-                            <span className="text-xs font-medium text-gray-700 bg-gray-100 px-2.5 py-1 rounded-md">
-                              {lead.source_name || lead.source || 'Direct'}
-                            </span>
-                          </td>
-
-                          {/* Urgency */}
-                          <td className="py-3.5 px-4">
-                            <span className="text-xs text-gray-600">
-                              {lead.lead_type_name || '—'}
-                            </span>
-                          </td>
-
-                          {/* Status */}
-                          <td className="py-3.5 px-4">
-                            <select
-                              value={lead.status}
-                              disabled={lead.status === 'converted'}
-                              onChange={(e) => handleStatusChange(lead, e.target.value)}
-                              className={`text-xs font-semibold px-2.5 py-1 rounded-full border cursor-pointer focus:outline-none ${statusStyle} ${lead.status === 'converted' ? 'cursor-not-allowed opacity-80' : ''}`}
-                            >
-                              {STATUS_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>{opt.label}</option>
-                              ))}
-                            </select>
-                          </td>
-
-                          {/* Assignee */}
-                          <td className="py-3.5 px-4">
-                            {lead.owner_name ? (
-                              <div className="flex items-center gap-1.5">
-                                <div className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">
-                                  {lead.owner_name.charAt(0).toUpperCase()}
-                                </div>
-                                <span className="text-xs font-medium text-gray-800">{lead.owner_name}</span>
-                              </div>
-                            ) : (
-                              <span className="inline-flex items-center px-2 py-0.5 text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 rounded-full">
-                                Unassigned
-                              </span>
-                            )}
-                          </td>
-
-                          {/* Next Follow Up */}
-                          <td className="py-3.5 px-4 text-xs text-gray-600">
-                            {lead.next_follow_up_at ? (
-                              <div className="flex items-center gap-1">
-                                <Calendar size={13} className="text-gray-400" />
-                                <span>{new Date(lead.next_follow_up_at).toLocaleDateString()}</span>
-                              </div>
-                            ) : (
-                              '—'
-                            )}
-                          </td>
-
-                          {/* Lead activity timeline */}
-                          <td className="py-3.5 px-4">
-                            <Link
-                              to={`/module/leads/${lead.lead_id || lead.id}/timeline`}
-                              aria-label={`Open ${lead.name}'s activity timeline`}
-                              className="inline-flex items-center justify-center rounded-md p-2 text-blue-700 hover:bg-blue-50 hover:text-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                              title="Open activity timeline"
-                            >
-                              <Activity size={16} aria-hidden="true" />
-                            </Link>
-                          </td>
-
-                          {/* Actions */}
-                          <td className="py-3.5 px-4 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
-                              {canAssign && (
-                                <button
-                                  onClick={() => openAssignModal(lead)}
-                                  className="p-1.5 text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition"
-                                  title="Assign Lead"
-                                >
-                                  <UserCheck size={16} />
-                                </button>
-                              )}
-
-                              {canConvert && (
-                                <button
-                                  disabled={lead.status === 'converted'}
-                                  onClick={() => openConvertModal(lead)}
-                                  className={`p-1.5 rounded-lg transition ${lead.status === 'converted' ? 'text-emerald-500 cursor-not-allowed opacity-60' : 'text-gray-500 hover:text-emerald-600 hover:bg-emerald-50'}`}
-                                  title={lead.status === 'converted' ? 'Already converted' : 'Convert to Contact'}
-                                >
-                                  <ArrowRightLeft size={16} />
-                                </button>
-                              )}
-
-                              {smsStatus?.canSend && (
-                                <button
-                                  disabled={!lead.phone}
-                                  onClick={() => setSmsLead(lead)}
-                                  className={`p-1.5 rounded-lg transition ${lead.phone ? 'text-gray-500 hover:text-orange-600 hover:bg-orange-50' : 'text-gray-300 cursor-not-allowed'}`}
-                                  title={lead.phone ? 'Send SMS' : 'No phone number saved for this lead'}
-                                >
-                                  <MessageSquareText size={16} />
-                                </button>
-                              )}
-
-                              <CallLeadButton lead={lead} />
-
-                              <button
-                                onClick={() => openEditModal(lead)}
-                                className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
-                                title="Edit Lead"
-                              >
-                                <Edit2 size={16} />
-                              </button>
-
-                              {!isEmployee && (
-                                <button
-                                  onClick={() => handleDeleteLead(lead)}
-                                  className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
-                                  title="Delete Lead"
-                                >
-                                  <Trash2 size={16} />
-                                </button>
-                              )}
+                          <td>
+                            <div className="ld-contact">
+                              {lead.email && <div><Mail size={12} /><b>{lead.email}</b></div>}
+                              {lead.phone && <div><Phone size={12} /><b>{lead.phone}</b></div>}
+                              {!lead.email && !lead.phone && <b className="ld-dim">—</b>}
                             </div>
                           </td>
+                          <td><em className="ld-chip is-soft">{lead.source_name || lead.source || 'Direct'}</em></td>
+                          <td><b className="ld-plain">{lead.lead_type_name || '—'}</b></td>
+                          <td>{statusSelect(lead)}</td>
+                          <td>{lead.owner_name ? <div className="ld-owner"><Avatar name={lead.owner_name} /><b>{lead.owner_name}</b></div> : <StatusChip tone="warn" label="Unassigned" />}</td>
+                          <td>{lead.next_follow_up_at ? <div className="ld-date"><Calendar size={13} /><b>{new Date(lead.next_follow_up_at).toLocaleDateString()}</b></div> : <b className="ld-dim">—</b>}</td>
+                          <td>
+                            <Link to={`/module/leads/${id}/timeline`} aria-label={`Open ${lead.name}'s activity timeline`} className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm ld-timeline" title="Open activity timeline"><Activity size={15} aria-hidden="true" /></Link>
+                          </td>
+                          <td className="ld-right">{leadActions(lead)}</td>
                         </tr>
                       );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
-            {/* Pagination Controls */}
             {totalPages > 1 && (
-              <div className="p-4 border-t border-gray-200 flex items-center justify-between text-sm text-gray-600">
+              <div className="ld-pages">
+                <span>Showing {Math.min((page - 1) * limit + 1, totalLeads)} to {Math.min(page * limit, totalLeads)} of {totalLeads} leads</span>
                 <div>
-                  Showing {Math.min((page - 1) * limit + 1, totalLeads)} to {Math.min(page * limit, totalLeads)} of {totalLeads} leads
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="px-3 py-1.5 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
-                  >
-                    <ChevronLeft size={16} /> Previous
-                  </button>
-                  <span className="px-3 py-1.5 font-medium text-gray-800">
-                    Page {page} of {totalPages}
-                  </span>
-                  <button
-                    disabled={page >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    className="px-3 py-1.5 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
-                  >
-                    Next <ChevronRight size={16} />
-                  </button>
+                  <button type="button" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="ui-btn ui-btn--ghost ui-btn--sm"><ChevronLeft size={15} /> Previous</button>
+                  <span className="ld-page-no">Page {page} of {totalPages}</span>
+                  <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} className="ui-btn ui-btn--ghost ui-btn--sm">Next <ChevronRight size={15} /></button>
                 </div>
               </div>
             )}
-          </div>
+          </section>
         </div>
       )}
 

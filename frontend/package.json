@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:mock": "vite --mode mock",
     "build": "vite build",
     "preview": "vite preview",
     "test:e2e": "node -r ../backend/node_modules/dotenv/config e2e/leads-baseline-runner.cjs dotenv_config_path=../backend/.env"

@@ -23,7 +23,8 @@ function getSocketUrl() {
  * @returns {object} Socket.IO instance
  */
 export function initSocketClient(token, callbacks = {}) {
-  if (!token) {
+  // No realtime server in UI-only mock mode.
+  if (!token || import.meta.env.VITE_MOCK_API === 'true') {
     disconnectSocketClient();
     return null;
   }

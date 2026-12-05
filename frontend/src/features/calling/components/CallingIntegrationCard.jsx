@@ -52,7 +52,7 @@ export default function CallingIntegrationCard() {
         <h2 style={{ margin: 0, fontSize: 18 }}>Calling</h2>
       </div>
 
-      <div style={{ color: isOn ? '#087443' : '#64748b', fontSize: 13 }}>
+      <div style={{ color: isOn ? 'var(--pa-ok, #087443)' : 'var(--pa-text-3, #64748b)', fontSize: 13 }}>
         {isOn ? <><CheckCircle2 size={15} style={{ verticalAlign: '-3px', marginRight: 5 }} />On</>
           : status.canActivate ? 'Ready' : status.status === 'suspended' ? 'Paused' : 'Waiting for setup'}
         {status.lines?.length ? ` · ${status.lines.length} ${status.lines.length === 1 ? 'line' : 'lines'}` : ''}

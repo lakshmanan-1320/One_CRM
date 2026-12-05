@@ -1,0 +1,645 @@
+/*
+ * Super Admin shift management: 24h coverage histogram, timeline board of shift bands,
+ * live duty split and roster table.
+ */
+
+.sm-eyebrow {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--text-4);
+}
+
+.sm-mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* ── Coverage ───────────────────────────────────────────────────────────── */
+.sm-coverage-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+}
+
+.sm-coverage-head h2 {
+    margin: 6px 0 0;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text-1);
+}
+
+.sm-stats {
+    flex: 0 1 auto;
+}
+
+.sm-stats b small {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-4);
+}
+
+.sm-histogram {
+    display: grid;
+    grid-template-columns: repeat(24, 1fr);
+    align-items: end;
+    gap: 4px;
+    height: 72px;
+}
+
+.sm-histogram span {
+    height: var(--h);
+    border-radius: 6px 6px 3px 3px;
+    background: linear-gradient(180deg, var(--orange-soft), color-mix(in srgb, var(--orange) 45%, transparent));
+    opacity: .8;
+    transition: opacity .15s;
+}
+
+.sm-histogram span:hover {
+    opacity: 1;
+}
+
+.sm-histogram span.is-gap {
+    height: 8px;
+    background: repeating-linear-gradient(135deg, var(--bad) 0 2px, transparent 2px 5px);
+    box-shadow: inset 0 0 0 1px var(--bad-line);
+    opacity: .7;
+}
+
+.sm-histogram span.is-now {
+    opacity: 1;
+    box-shadow: 0 0 0 2px var(--surface-1-solid), 0 0 0 3px var(--orange-soft);
+}
+
+.sm-axis {
+    position: relative;
+    height: 18px;
+    margin-top: 8px;
+    font: 500 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--text-4);
+}
+
+.sm-axis span {
+    position: absolute;
+    transform: translateX(-50%);
+}
+
+.sm-axis span:first-child { transform: none; }
+.sm-axis span:last-child { transform: translateX(-100%); }
+
+/* ── Board ──────────────────────────────────────────────────────────────── */
+.sm-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--line-1);
+}
+
+.sm-toolbar .ui-search {
+    flex: 0 1 300px;
+}
+
+.sm-push {
+    margin-left: auto;
+}
+
+.sm-toolbar-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.sm-select {
+    width: auto;
+    min-width: 150px;
+}
+
+.sm-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.sm-row {
+    display: grid;
+    grid-template-columns: minmax(180px, 1.1fr) minmax(260px, 2.4fr) 150px 96px 128px;
+    align-items: center;
+    gap: 18px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--line-1);
+}
+
+.sm-rows .sm-row:last-child {
+    border-bottom: 0;
+}
+
+.sm-rows .sm-row:hover {
+    background: var(--fill-1);
+}
+
+.sm-row--head {
+    padding-top: 10px;
+    padding-bottom: 10px;
+    background: var(--fill-1);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--text-4);
+}
+
+.sm-track-head {
+    position: relative;
+    height: 14px;
+}
+
+.sm-track-head i {
+    position: absolute;
+    font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-style: normal;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.sm-row.is-inactive {
+    opacity: .6;
+}
+
+.sm-shift {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.sm-shift-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: var(--orange-tint);
+    color: var(--orange-soft);
+}
+
+.sm-shift-icon.is-night {
+    background: var(--violet-bg);
+    color: var(--violet);
+}
+
+.sm-shift-text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.sm-shift-text b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14.5px;
+    color: var(--text-1);
+}
+
+.sm-shift-text small {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    color: var(--text-4);
+    white-space: nowrap;
+}
+
+.sm-sep {
+    opacity: .6;
+}
+
+/* 24h track */
+.sm-track {
+    position: relative;
+    height: 46px;
+    border-radius: 12px;
+    background: var(--fill-1);
+    box-shadow: inset 0 0 0 1px var(--line-1);
+}
+
+.sm-grid {
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    width: 1px;
+    background: var(--line-1);
+}
+
+.sm-band {
+    position: absolute;
+    top: 6px;
+    height: 12px;
+    border-radius: 6px;
+    background: var(--orange-gradient);
+    box-shadow: 0 4px 12px -6px var(--orange);
+}
+
+.sm-band.is-night {
+    background: linear-gradient(90deg, var(--violet), color-mix(in srgb, var(--violet) 60%, var(--info)));
+    box-shadow: 0 4px 12px -6px var(--violet);
+}
+
+.is-inactive .sm-band {
+    background: var(--fill-3);
+    box-shadow: none;
+}
+
+.sm-now {
+    position: absolute;
+    top: 2px;
+    height: 22px;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 2px;
+    background: var(--text-1);
+    opacity: .55;
+}
+
+.sm-track-label {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 5px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-2);
+}
+
+.sm-track-label em {
+    font-style: normal;
+    font-weight: 500;
+    color: var(--text-4);
+}
+
+.sm-track-label .sm-night-tag {
+    color: var(--violet);
+}
+
+/* Working days */
+.sm-days {
+    display: flex;
+    gap: 3px;
+}
+
+.sm-days span {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--fill-1);
+    color: var(--text-4);
+    font-size: 10.5px;
+    font-weight: 600;
+}
+
+.sm-days span.is-on {
+    background: var(--orange-tint);
+    box-shadow: inset 0 0 0 1px var(--orange-tint-line);
+    color: var(--accent-fg);
+}
+
+.sm-staff {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    justify-self: start;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--line-2);
+    background: var(--fill-1);
+    color: var(--text-3);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.sm-staff.has-staff {
+    border-color: var(--ok-line);
+    background: var(--ok-bg);
+    color: var(--ok);
+}
+
+.sm-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+.sm-switch {
+    position: relative;
+    flex: none;
+    width: 38px;
+    height: 22px;
+    margin-right: 4px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: var(--fill-3);
+    cursor: pointer;
+    transition: background .2s;
+}
+
+.sm-switch span {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--pa-surface-1, #fff);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
+    transition: left .2s var(--ease);
+}
+
+.sm-switch.is-on {
+    background: var(--ok);
+}
+
+.sm-switch.is-on span {
+    left: 19px;
+}
+
+.sm-switch:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.sm-danger {
+    color: var(--bad);
+}
+
+.sm-danger:not(:disabled):hover {
+    background: var(--bad-bg);
+}
+
+/* ── Roster ─────────────────────────────────────────────────────────────── */
+.sm-duty {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 24px;
+}
+
+.sm-duty-total b {
+    display: block;
+    margin-top: 4px;
+    font: 700 26px/1.1 'DM Sans', system-ui, sans-serif;
+    color: var(--text-1);
+}
+
+.sm-duty-total small {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-4);
+}
+
+.sm-duty-bar {
+    display: flex;
+    gap: 3px;
+    height: 12px;
+}
+
+.sm-duty-bar span {
+    min-width: 4px;
+    border-radius: 6px;
+}
+
+.sm-duty-on { background: var(--ok); }
+.sm-duty-off { background: var(--fill-3); }
+.sm-duty-none { background: repeating-linear-gradient(135deg, var(--bad) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--bad-line); }
+
+.sm-duty-legend {
+    display: flex;
+    gap: 4px;
+}
+
+.sm-duty-key {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-3);
+    font-size: 12.5px;
+    cursor: pointer;
+}
+
+.sm-duty-key:hover {
+    background: var(--fill-1);
+}
+
+.sm-duty-key b {
+    color: var(--text-1);
+}
+
+.sm-duty-key i {
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+}
+
+.sm-duty-key--on i { background: var(--ok); }
+.sm-duty-key--off i { background: var(--fill-3); }
+.sm-duty-key--none i { background: var(--bad); }
+
+.sm-bulk {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 20px;
+    background: var(--orange-tint);
+    border-bottom: 1px solid var(--orange-tint-line);
+    font-size: 13px;
+    color: var(--text-1);
+}
+
+.sm-bulk > div {
+    display: flex;
+    gap: 6px;
+}
+
+.sm-check {
+    width: 36px;
+}
+
+.sm-check input,
+.sm-table input[type='checkbox'] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--orange);
+    cursor: pointer;
+}
+
+.sm-table tr.is-selected td {
+    background: var(--orange-tint);
+}
+
+.sm-avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--orange-gradient);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+}
+
+.sm-avatar.is-idle {
+    background: var(--fill-3);
+    color: var(--text-2);
+}
+
+.sm-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.sm-assigned {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+}
+
+.sm-assigned b {
+    font-size: 13px;
+    color: var(--text-1);
+}
+
+.sm-assigned small {
+    font-size: 11px;
+    color: var(--text-4);
+}
+
+.sm-assigned .ui-chip {
+    margin-top: 3px;
+}
+
+.sm-next {
+    font-size: 11.5px;
+    color: var(--orange-soft) !important;
+}
+
+.sm-schedule {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 140px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-1);
+    white-space: nowrap;
+}
+
+.sm-mini-track {
+    position: relative;
+    display: block;
+    height: 6px;
+    border-radius: 4px;
+    background: var(--fill-2);
+}
+
+.sm-mini-track i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-radius: 4px;
+    background: var(--orange-soft);
+}
+
+.sm-mini-track i.is-night {
+    background: var(--violet);
+}
+
+.sm-dates span {
+    display: inline !important;
+}
+
+.sm-dates {
+    font-size: 12.5px;
+    white-space: nowrap;
+}
+
+@media (max-width: 1200px) {
+    .sm-row {
+        grid-template-columns: minmax(160px, 1fr) minmax(220px, 2fr) auto;
+        grid-template-areas:
+            'shift track actions'
+            'days staff actions';
+        row-gap: 10px;
+    }
+
+    .sm-row > .sm-shift { grid-area: shift; }
+    .sm-row > .sm-track { grid-area: track; }
+    .sm-row > .sm-days { grid-area: days; }
+    .sm-row > .sm-staff { grid-area: staff; }
+    .sm-row > .sm-actions { grid-area: actions; }
+
+    .sm-row--head {
+        display: none;
+    }
+
+    .sm-duty {
+        grid-template-columns: auto 1fr;
+    }
+
+    .sm-duty-legend {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 720px) {
+    .sm-row {
+        grid-template-columns: 1fr auto;
+        grid-template-areas:
+            'shift actions'
+            'track track'
+            'days staff';
+    }
+
+    .sm-toolbar .ui-search {
+        flex-basis: 100%;
+    }
+
+    .sm-push {
+        margin-left: 0;
+    }
+
+    .sm-duty {
+        grid-template-columns: 1fr;
+        gap: 14px;
+    }
+
+    .sm-duty-legend {
+        flex-wrap: wrap;
+    }
+}

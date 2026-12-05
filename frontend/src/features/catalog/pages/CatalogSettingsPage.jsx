@@ -13,7 +13,10 @@ import { ArrowLeft, Boxes, Sliders, Sparkles } from 'lucide-react';
 import useCatalogStore from '../store/useCatalogStore';
 import GeneralSettingsTab from '../components/settings/GeneralSettingsTab';
 import ProductTypesTab from '../components/settings/ProductTypesTab';
+import { PageHeader } from '../../../components/ui/PageHeader';
+import { SegmentedTabs } from '../../../components/ui/SegmentedTabs';
 import '../catalog.css';
+import '../catalog-pages.css';
 
 const TABS = [
   { key: 'types', label: 'Product types', icon: Boxes },
@@ -35,42 +38,23 @@ export default function CatalogSettingsPage() {
   };
 
   return (
-    <div className="catalog-container">
-      <div className="catalog-header">
-        <div>
-          <button type="button" className="btn-catalog-secondary" style={{ marginBottom: '10px' }} onClick={() => navigate('/module/catalog')}>
-            <ArrowLeft size={14} /> Back to products
-          </button>
-          <div className="catalog-title-wrap">
-            <span className="catalog-eyebrow">Catalogue settings</span>
-            <h1>Set up your products</h1>
-            <p>What you sell, how it's priced and the details you keep for each product.</p>
-          </div>
-        </div>
-        {settings.tenant_industry_name && (
-          <span className="catalog-industry-chip" title="Set by the platform when your company was created">
-            <Sparkles size={13} /> {settings.tenant_industry_name}
-          </span>
-        )}
-      </div>
+    <div className="ui-page catalog-container cs-page">
+      <PageHeader
+        crumbs={['Catalogue', 'Settings']}
+        title="Set up your products"
+        subtitle="What you sell, how it's priced and the details you keep for each product."
+        icon={Sliders}
+        actions={<>
+          {settings.tenant_industry_name && <span className="cs-industry" title="Set by the platform when your company was created"><Sparkles size={13} /> {settings.tenant_industry_name}</span>}
+          <button type="button" className="ui-btn ui-btn--secondary" onClick={() => navigate('/module/catalog')}><ArrowLeft size={15} /> Back to products</button>
+        </>}
+      />
 
-      <div className="catalog-pill-tabs catalog-settings-tabs" role="tablist">
-        {TABS.map(({ key, label, icon: Icon }) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            className={`catalog-pill-tab ${tab === key ? 'active' : ''}`}
-            onClick={() => setSearchParams({ tab: key }, { replace: true })}
-          >
-            <Icon size={14} /> {label}{counts[key] !== undefined ? ` (${counts[key]})` : ''}
-          </button>
-        ))}
-      </div>
+      <SegmentedTabs label="Catalogue settings" value={tab} onChange={(key) => setSearchParams({ tab: key }, { replace: true })}
+        options={TABS.map(({ key, label, icon }) => ({ value: key, label, icon, count: counts[key] }))} />
 
       {!settingsLoaded ? (
-        <div className="catalog-state-wrap">Loading…</div>
+        <div className="ui-card cg-state">Loading…</div>
       ) : (
         <>
           {tab === 'general' && <GeneralSettingsTab />}

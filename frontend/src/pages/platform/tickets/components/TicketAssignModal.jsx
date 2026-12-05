@@ -62,7 +62,7 @@ export default function TicketAssignModal({
     >
       <div
         style={{
-          background: '#ffffff',
+          background: 'var(--pa-surface-1, #ffffff)',
           borderRadius: '16px',
           maxWidth: '580px',
           width: '100%',
@@ -80,7 +80,7 @@ export default function TicketAssignModal({
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'flex-start',
-            borderBottom: '1px solid #e2e8f0',
+            borderBottom: '1px solid var(--pa-line-2, #e2e8f0)',
             paddingBottom: '16px',
             marginBottom: '18px',
           }}
@@ -92,11 +92,11 @@ export default function TicketAssignModal({
                   fontFamily: 'monospace',
                   fontWeight: '800',
                   fontSize: '13px',
-                  color: '#0f172a',
-                  background: '#f1f5f9',
+                  color: 'var(--pa-text-1, #0f172a)',
+                  background: 'var(--pa-fill-2, #f1f5f9)',
                   padding: '2px 8px',
                   borderRadius: '6px',
-                  border: '1px solid #cbd5e1',
+                  border: '1px solid var(--pa-line-3, #cbd5e1)',
                 }}
               >
                 {activeTicket?.ticket_number}
@@ -108,18 +108,18 @@ export default function TicketAssignModal({
                   gap: '4px',
                   fontSize: '12px',
                   fontWeight: '600',
-                  color: '#475569',
-                  background: '#f8fafc',
+                  color: 'var(--pa-text-2, #475569)',
+                  background: 'var(--pa-fill-1, #f8fafc)',
                   padding: '2px 8px',
                   borderRadius: '6px',
-                  border: '1px solid #e2e8f0',
+                  border: '1px solid var(--pa-line-2, #e2e8f0)',
                 }}
               >
                 <Layers size={12} color="#64748b" />
                 <span>{activeTicket?.department_name}</span>
               </span>
             </div>
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
+            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)' }}>
               {activeTicket?.assigned_to ? 'Reassign Ticket Agent' : 'Assign Ticket Agent'}
             </h2>
           </div>
@@ -128,7 +128,7 @@ export default function TicketAssignModal({
             type="button"
             onClick={onClose}
             style={{
-              background: '#f1f5f9',
+              background: 'var(--pa-fill-2, #f1f5f9)',
               border: 'none',
               borderRadius: '8px',
               width: '32px',
@@ -137,7 +137,7 @@ export default function TicketAssignModal({
               alignItems: 'center',
               justifyContent: 'center',
               cursor: 'pointer',
-              color: '#64748b',
+              color: 'var(--pa-text-3, #64748b)',
             }}
           >
             <X size={18} />
@@ -146,14 +146,14 @@ export default function TicketAssignModal({
 
         {/* Content */}
         {isLoadingMembers ? (
-          <div style={{ padding: '40px 0', textAlign: 'center', color: '#64748b' }}>
+          <div style={{ padding: '40px 0', textAlign: 'center', color: 'var(--pa-text-3, #64748b)' }}>
             <Loader2 size={28} className="spin" style={{ margin: '0 auto 8px' }} />
             <p style={{ margin: 0, fontSize: '13px' }}>Loading department roster & live workloads...</p>
           </div>
         ) : assignableMembers.length === 0 ? (
-          <div style={{ padding: '30px 20px', textAlign: 'center', color: '#64748b' }}>
+          <div style={{ padding: '30px 20px', textAlign: 'center', color: 'var(--pa-text-3, #64748b)' }}>
             <UserX size={36} color="#94a3b8" style={{ margin: '0 auto 12px' }} />
-            <h4 style={{ margin: '0 0 6px', fontSize: '15px', color: '#0f172a' }}>
+            <h4 style={{ margin: '0 0 6px', fontSize: '15px', color: 'var(--pa-text-1, #0f172a)' }}>
               No members found in {activeTicket?.department_name}
             </h4>
             <p style={{ margin: 0, fontSize: '13px' }}>
@@ -162,7 +162,7 @@ export default function TicketAssignModal({
           </div>
         ) : (
           <div>
-            <p style={{ margin: '0 0 14px', fontSize: '13px', color: '#64748b' }}>
+            <p style={{ margin: '0 0 14px', fontSize: '13px', color: 'var(--pa-text-3, #64748b)' }}>
               Select an active member of <strong>{activeTicket?.department_name}</strong>. Workloads reflect active open tickets under this department.
             </p>
 
@@ -224,8 +224,8 @@ export default function TicketAssignModal({
                           width: '34px',
                           height: '34px',
                           borderRadius: '50%',
-                          background: isSelected ? '#dbeafe' : isManager ? '#ede9fe' : '#f1f5f9',
-                          color: isSelected ? '#1d4ed8' : isManager ? '#7c3aed' : '#475569',
+                          background: isSelected ? 'var(--pa-accent-tint, #dbeafe)' : isManager ? 'var(--pa-violet-bg, #ede9fe)' : 'var(--pa-fill-2, #f1f5f9)',
+                          color: isSelected ? 'var(--pa-accent-fg, #1d4ed8)' : isManager ? 'var(--pa-violet, #7c3aed)' : 'var(--pa-text-2, #475569)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -239,7 +239,7 @@ export default function TicketAssignModal({
 
                       <div style={{ minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a' }}>
+                          <span style={{ fontSize: '13px', fontWeight: '700', color: 'var(--pa-text-1, #0f172a)' }}>
                             {member.name}
                           </span>
                           {isCurrent && (
@@ -249,9 +249,9 @@ export default function TicketAssignModal({
                                 fontWeight: '700',
                                 padding: '1px 6px',
                                 borderRadius: '4px',
-                                background: '#eff6ff',
-                                color: '#2563eb',
-                                border: '1px solid #bfdbfe',
+                                background: 'var(--pa-accent-tint, #eff6ff)',
+                                color: 'var(--pa-accent-fg, #2563eb)',
+                                border: '1px solid var(--pa-accent-line, #bfdbfe)',
                               }}
                             >
                               Current
@@ -264,9 +264,9 @@ export default function TicketAssignModal({
                               fontWeight: '700',
                               padding: '1px 6px',
                               borderRadius: '4px',
-                              background: isManager ? '#f5f3ff' : '#f1f5f9',
-                              color: isManager ? '#7c3aed' : '#475569',
-                              border: `1px solid ${isManager ? '#ddd6fe' : '#cbd5e1'}`,
+                              background: isManager ? 'var(--pa-violet-bg, #f5f3ff)' : 'var(--pa-fill-2, #f1f5f9)',
+                              color: isManager ? 'var(--pa-violet, #7c3aed)' : 'var(--pa-text-2, #475569)',
+                              border: `1px solid ${isManager ? 'var(--pa-violet-line, #ddd6fe)' : 'var(--pa-line-3, #cbd5e1)'}`,
                               textTransform: 'capitalize',
                             }}
                           >
@@ -280,9 +280,9 @@ export default function TicketAssignModal({
                                 fontWeight: '700',
                                 padding: '1px 6px',
                                 borderRadius: '4px',
-                                background: '#ecfdf5',
-                                color: '#047857',
-                                border: '1px solid #a7f3d0',
+                                background: 'var(--pa-ok-bg, #ecfdf5)',
+                                color: 'var(--pa-ok, #047857)',
+                                border: '1px solid var(--pa-ok-line, #a7f3d0)',
                               }}
                               title={member.shift_name ? `Active shift: ${member.shift_name}` : 'On Duty'}
                             >
@@ -295,9 +295,9 @@ export default function TicketAssignModal({
                                 fontWeight: '700',
                                 padding: '1px 6px',
                                 borderRadius: '4px',
-                                background: '#fffbeb',
-                                color: '#b45309',
-                                border: '1px solid #fde68a',
+                                background: 'var(--pa-warn-bg, #fffbeb)',
+                                color: 'var(--pa-warn, #b45309)',
+                                border: '1px solid var(--pa-warn-line, #fde68a)',
                               }}
                               title="Currently outside scheduled shift hours"
                             >
@@ -305,7 +305,7 @@ export default function TicketAssignModal({
                             </span>
                           )}
                         </div>
-                        <div style={{ fontSize: '12px', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {member.email}
                         </div>
                       </div>
@@ -313,10 +313,10 @@ export default function TicketAssignModal({
 
                     {/* Workload Indicator */}
                     <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                      <div style={{ fontSize: '13px', fontWeight: '800', color: isManager ? '#7c3aed' : '#0f172a' }}>
+                      <div style={{ fontSize: '13px', fontWeight: '800', color: isManager ? 'var(--pa-violet, #7c3aed)' : 'var(--pa-text-1, #0f172a)' }}>
                         {member.current_workload} active {member.current_workload === 1 ? 'ticket' : 'tickets'}
                       </div>
-                      <div style={{ fontSize: '11px', color: member.is_on_duty ? '#047857' : '#94a3b8', marginTop: '2px', fontWeight: '600' }}>
+                      <div style={{ fontSize: '11px', color: member.is_on_duty ? 'var(--pa-ok, #047857)' : 'var(--pa-text-4, #94a3b8)', marginTop: '2px', fontWeight: '600' }}>
                         {member.is_on_duty ? '● On Shift' : '○ Outside Shift'}
                       </div>
                     </div>
@@ -332,10 +332,10 @@ export default function TicketAssignModal({
                   marginBottom: '16px',
                   padding: '12px 14px',
                   borderRadius: '8px',
-                  background: '#fffbeb',
-                  border: '1px solid #fde68a',
+                  background: 'var(--pa-warn-bg, #fffbeb)',
+                  border: '1px solid var(--pa-warn-line, #fde68a)',
                   fontSize: '12.5px',
-                  color: '#92400e',
+                  color: 'var(--pa-warn, #92400e)',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
@@ -347,7 +347,7 @@ export default function TicketAssignModal({
                 </div>
 
                 <label
-                  style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px', fontWeight: '700', color: '#78350f', cursor: 'pointer' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px', fontWeight: '700', color: 'var(--pa-warn, #78350f)', cursor: 'pointer' }}
                 >
                   <input
                     id="chk-admin-override"
@@ -360,7 +360,7 @@ export default function TicketAssignModal({
 
                 {overrideCapacity && (
                   <div style={{ marginTop: '8px' }}>
-                    <label htmlFor="input-override-reason" style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#78350f', marginBottom: '4px' }}>
+                    <label htmlFor="input-override-reason" style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--pa-warn, #78350f)', marginBottom: '4px' }}>
                       Reason (recommended, saved to the timeline)
                     </label>
                     <input
@@ -375,10 +375,10 @@ export default function TicketAssignModal({
                         boxSizing: 'border-box',
                         padding: '8px 10px',
                         borderRadius: '6px',
-                        border: '1px solid #fcd34d',
-                        background: '#ffffff',
+                        border: '1px solid var(--pa-warn-line, #fcd34d)',
+                        background: 'var(--pa-surface-1, #ffffff)',
                         fontSize: '12.5px',
-                        color: '#0f172a',
+                        color: 'var(--pa-text-1, #0f172a)',
                         outline: 'none',
                       }}
                     />
@@ -395,9 +395,9 @@ export default function TicketAssignModal({
                 style={{
                   padding: '9px 18px',
                   borderRadius: '8px',
-                  border: '1px solid #cbd5e1',
-                  background: '#ffffff',
-                  color: '#475569',
+                  border: '1px solid var(--pa-line-3, #cbd5e1)',
+                  background: 'var(--pa-surface-1, #ffffff)',
+                  color: 'var(--pa-text-2, #475569)',
                   fontSize: '13px',
                   fontWeight: '600',
                   cursor: 'pointer',

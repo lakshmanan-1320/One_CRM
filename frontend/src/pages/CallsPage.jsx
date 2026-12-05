@@ -28,12 +28,19 @@ import {
   ArrowRightLeft,
   Users,
   RefreshCw,
+  Rows3,
+  Table2,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { getCallLogs, getCallLogsFilters, bulkDownloadRecordings, getCallTimeline } from '../features/calling/services/callingService';
 import CallRecordingPlayer from '../features/calling/components/CallRecordingPlayer';
 import CallTimeline from '../features/calling/components/CallTimeline';
 import { callStatusLabel, callStatusTone, ENDED_BY_LABEL, transferSummary } from '../features/calling/callStatus';
+import { PageHeader } from '../components/ui/PageHeader';
+import { SegmentedTabs } from '../components/ui/SegmentedTabs';
+import { StatusChip } from '../components/ui/StatusChip';
+import { Avatar } from '../components/ui/Avatar';
+import { Modal } from '../components/ui/Modal';
 import './CallsPage.css';
 
 const formatSeconds = (sec) => {
@@ -88,6 +95,7 @@ export default function CallsPage() {
   const [bulkModalOpen, setBulkModalOpen] = useState(activeScope === 'bulk-download');
   const [bulkLoading, setBulkLoading] = useState(false);
   const [bulkResult, setBulkResult] = useState(null);
+  const [view, setView] = useState('list');
 
   // Sync bulk modal state with URL
   useEffect(() => {
@@ -206,792 +214,273 @@ export default function CallsPage() {
     }
   };
 
+  const TONE = { green: 'ok', blue: 'info', amber: 'warn', red: 'bad', gray: 'muted' };
+  const statusOf = (call) => String(call.status || call.outcome || 'missed').toLowerCase();
+  const share = (n) => (kpi.total ? Math.round((n / kpi.total) * 100) : 0);
+  const scopes = [
+    { key: 'all', label: 'All calls', icon: PhoneCall, count: kpi.total, tone: 'accent' },
+    { key: 'inbound', label: 'Inbound', icon: ArrowDownLeft, count: kpi.inbound, tone: 'ok' },
+    { key: 'outbound', label: 'Outbound', icon: ArrowUpRight, count: kpi.outbound, tone: 'info' },
+    { key: 'missed', label: 'Missed', icon: PhoneMissed, count: kpi.missed, tone: 'bad' },
+  ];
+  const inspected = view === 'list' ? (calls.find((c) => c.id === selectedCall?.id) || calls[0] || null) : null;
+
+  const pager = pagination.total > 0 && (
+    <div className="clx-pages">
+      <span>{pagination.from}-{pagination.to} of {pagination.total} results</span>
+      <div>
+        <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" disabled={pagination.page <= 1} onClick={() => fetchCalls(pagination.page - 1)}>Previous</button>
+        {Array.from({ length: Math.min(5, pagination.totalPages) }, (_, i) => {
+          let pNum = i + 1;
+          if (pagination.totalPages > 5 && pagination.page > 3) {
+            pNum = pagination.page - 2 + i;
+            if (pNum > pagination.totalPages) pNum = pagination.totalPages - (4 - i);
+          }
+          return <button key={pNum} type="button" aria-current={pNum === pagination.page ? 'page' : undefined} className={`ui-btn ui-btn--sm ${pNum === pagination.page ? 'ui-btn--primary' : 'ui-btn--ghost'}`} onClick={() => fetchCalls(pNum)}>{pNum}</button>;
+        })}
+        {pagination.totalPages > 5 && pagination.page < pagination.totalPages - 2 && (
+          <><span className="clx-ellipsis">…</span><button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => fetchCalls(pagination.totalPages)}>{pagination.totalPages}</button></>
+        )}
+        <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" disabled={pagination.page >= pagination.totalPages} onClick={() => fetchCalls(pagination.page + 1)}>Next</button>
+      </div>
+    </div>
+  );
+
+  const inspector = (call, { compact = false } = {}) => {
+    const statusKey = statusOf(call);
+    const isOutbound = String(call.type || '').toLowerCase() === 'outbound';
+    const { date, time } = formatDateTime(call.started_at || call.created_at);
+    const transfer = transferSummary(call.transfer);
+    return (
+      <div className="clx-inspector">
+        {!compact && (
+          <header className="clx-insp-head">
+            <Avatar name={call.lead_name || 'Unknown Lead'} size="lg" accent />
+            <div>
+              <h2>{call.lead_name || 'Unknown Lead'}</h2>
+              <p>{call.lead_phone || call.call_phone || '—'} · <span className="clx-code">{call.lead_code || call.id}</span></p>
+            </div>
+          </header>
+        )}
+        <div className="clx-insp-status">
+          <span className={`clx-dir ${isOutbound ? 'is-out' : 'is-in'}`}>{isOutbound ? <ArrowUpRight size={14} /> : <ArrowDownLeft size={14} />}{isOutbound ? 'Outbound' : 'Inbound'}</span>
+          <StatusChip tone={TONE[callStatusTone(statusKey)] || 'muted'} label={callStatusLabel(statusKey)} dot />
+          <span className="clx-duration"><b>{formatSeconds(call.duration_seconds)}</b><small>duration</small></span>
+        </div>
+        {(transfer || call.end_reason) && (
+          <p className="clx-insp-note">
+            {transfer && <span className="clx-transfer">{transfer.conferenced ? <Users size={12} /> : <ArrowRightLeft size={12} />} {transfer.text}</span>}
+            {call.end_reason && <span>{call.end_reason}</span>}
+          </p>
+        )}
+        <dl className="clx-facts">
+          <div><dt>Started</dt><dd>{date} {time}</dd></div>
+          <div><dt>Ended by</dt><dd>{ENDED_BY_LABEL[call.ended_by] || '—'}</dd></div>
+          <div><dt>Telecaller</dt><dd>{call.telecaller || '—'}</dd></div>
+          <div><dt>Reporting manager</dt><dd>{call.manager || '—'}</dd></div>
+          <div><dt>Caller ID</dt><dd>{call.caller_id || '—'}</dd></div>
+          <div><dt>Dialer campaign</dt><dd>{call.campaign_id ? `Campaign #${call.campaign_id}` : 'None (Manual Call)'}</dd></div>
+        </dl>
+        {call.has_recording && (
+          <div className="clx-recording">
+            <span className="clx-label">Call recording</span>
+            <CallRecordingPlayer callId={call.id} recordingUrl={call.recording_url} duration={Number(call.duration_seconds || 0)} />
+          </div>
+        )}
+        <div className="clx-timeline">
+          <span className="clx-label">Call timeline</span>
+          <CallTimeline callId={call.id} loadTimeline={getCallTimeline} />
+        </div>
+        {call.lead_id && (
+          <button type="button" className="ui-btn ui-btn--secondary clx-open-lead" onClick={() => { setSelectedCall(null); navigate(`/module/leads/${call.lead_id}`); }}>
+            <ExternalLink size={14} /> Open Full Lead Timeline
+          </button>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <div className="cl-page">
-      {/* 1. Header with Breadcrumb & Bulk Action */}
-      <div className="cl-header">
-        <div className="cl-header-title">
-          <Phone size={20} style={{ color: '#FF5C00' }} />
-          <h1>Call Logs</h1>
-        </div>
-        <button
-          type="button"
-          className="cl-btn-bulk"
-          onClick={() => setBulkModalOpen(true)}
-          title="Download recordings in bulk"
-        >
-          <Download size={15} />
-          <span>Bulk Download Recordings</span>
-        </button>
-      </div>
+    <div className="ui-page clx-page">
+      <PageHeader
+        crumbs={['Communication', 'Call Logs']}
+        title="Call Logs"
+        subtitle="Every inbound and outbound call, its outcome, recording and timeline."
+        icon={Phone}
+        actions={<>
+          <button type="button" className="ui-btn ui-btn--secondary" onClick={() => window.print()} title="Print / Save filtered call list as PDF"><FileText size={14} /> Export PDF</button>
+          <button type="button" className="ui-btn ui-btn--primary" onClick={() => setBulkModalOpen(true)} title="Download recordings in bulk"><Download size={15} /> Bulk Download Recordings</button>
+        </>}
+      />
 
-      {/* 2. Top 4 KPI Summary Cards */}
-      <div className="cl-kpis">
-        {/* TOTAL CALLS */}
-        <div
-          className={`cl-kpi-card ${activeScope === 'all' ? 'active-orange' : ''}`}
-          onClick={() => setScope('all')}
-        >
-          <div className="cl-kpi-icon-box">
-            <PhoneCall size={20} />
+      <nav className="clx-scopes" aria-label="Call scope">
+        {scopes.map(({ key, label, icon: Icon, count, tone }) => (
+          <button key={key} type="button" className={`clx-scope is-${tone} ${activeScope === key ? 'is-active' : ''}`} aria-pressed={activeScope === key} onClick={() => setScope(key)}>
+            <span className="clx-scope-icon"><Icon size={18} /></span>
+            <span className="clx-scope-text"><small>{label}</small><b>{count}</b></span>
+            {key !== 'all' && <span className="clx-scope-share"><i style={{ width: `${share(count)}%` }} /><small>{share(count)}%</small></span>}
+          </button>
+        ))}
+      </nav>
+
+      <section className="ui-card clx-filters" aria-label="Filters">
+        <div className="ui-search clx-search"><Search size={15} /><input type="text" placeholder="Lead name, phone or code" aria-label="Search calls" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+        <label className="clx-field"><span>From</span><input type="date" className="ui-input" value={fromDate} onChange={(e) => setFromDate(e.target.value)} /></label>
+        <label className="clx-field"><span>To</span><input type="date" className="ui-input" value={toDate} onChange={(e) => setToDate(e.target.value)} /></label>
+        <select className="ui-select" aria-label="Manager" value={managerId} onChange={(e) => setManagerId(e.target.value)}>
+          <option value="">All Managers</option>
+          {filterOptions.managers.map((m) => <option key={m.user_id} value={m.user_id}>{m.name}</option>)}
+        </select>
+        <select className="ui-select" aria-label="Telecaller" value={telecallerId} onChange={(e) => setTelecallerId(e.target.value)}>
+          <option value="">All Telecallers</option>
+          {filterOptions.telecallers.map((t) => <option key={t.user_id} value={t.user_id}>{t.name}</option>)}
+        </select>
+        <select className="ui-select" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="">All Statuses</option>
+          {filterOptions.statuses.map((s) => <option key={s} value={s}>{callStatusLabel(s)}</option>)}
+        </select>
+        <select className="ui-select" aria-label="Campaign" value={campaignId} onChange={(e) => setCampaignId(e.target.value)}>
+          <option value="">All Campaigns</option>
+          {filterOptions.campaigns.map((c) => <option key={c.campaign_id} value={c.campaign_id}>{c.name}</option>)}
+        </select>
+        {hasActiveFilters && <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={handleResetFilters}><RotateCcw size={13} /> Reset</button>}
+      </section>
+
+      <section className="ui-card ui-card--flush clx-board">
+        <header className="clx-board-head">
+          <div><h2>{scopeTitle}</h2><span className="clx-records">{pagination.total} records found</span></div>
+          <div className="clx-board-tools">
+            <SegmentedTabs size="sm" label="View" value={view} onChange={(v) => { setSelectedCall(null); setView(v); }} options={[{ value: 'list', label: 'Inspector', icon: Rows3 }, { value: 'table', label: 'Table', icon: Table2 }]} />
+            <button type="button" className="ui-btn ui-btn--secondary ui-btn--icon ui-btn--sm" onClick={() => fetchCalls(pagination.page)} disabled={loading} title="Refresh call statuses" aria-label="Refresh call statuses"><RefreshCw size={14} className={loading ? 'call-spin' : ''} /></button>
           </div>
-          <div className="cl-kpi-info">
-            <span className="cl-kpi-title">TOTAL CALLS</span>
-            <span className="cl-kpi-count">{kpi.total}</span>
+        </header>
+
+        {loading && !calls.length ? (
+          <div className="clx-empty"><Loader2 size={24} className="call-spin" /><span>Loading call records…</span></div>
+        ) : calls.length === 0 ? (
+          <div className="clx-empty"><PhoneCall size={30} /><strong>No calls found</strong><span>Try adjusting your search filters or scope.</span></div>
+        ) : view === 'list' ? (
+          <div className="clx-split">
+            <ul className="clx-history" aria-label="Call history">
+              {calls.map((call) => {
+                const statusKey = statusOf(call);
+                const isOutbound = String(call.type || '').toLowerCase() === 'outbound';
+                const { date, time } = formatDateTime(call.started_at || call.created_at);
+                const on = inspected?.id === call.id;
+                return (
+                  <li key={call.id}>
+                    <button type="button" className={`clx-call ${on ? 'is-active' : ''}`} aria-current={on ? 'true' : undefined} onClick={() => setSelectedCall(call)}>
+                      <span className={`clx-call-dir ${statusKey === 'missed' ? 'is-missed' : isOutbound ? 'is-out' : 'is-in'}`}>{statusKey === 'missed' ? <PhoneMissed size={15} /> : isOutbound ? <ArrowUpRight size={15} /> : <ArrowDownLeft size={15} />}</span>
+                      <span className="clx-call-main"><b>{call.lead_name || 'Unknown Lead'}</b><small>{call.telecaller || '—'} · {date}, {time}</small></span>
+                      <span className="clx-call-side"><span className={`clx-call-status tone-${TONE[callStatusTone(statusKey)] || 'muted'}`}>{callStatusLabel(statusKey)}</span><small>{Number(call.duration_seconds || 0) > 0 ? formatSeconds(call.duration_seconds) : '—'}</small></span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <aside className="clx-pane" aria-label="Call details">{inspected && inspector(inspected)}</aside>
           </div>
-        </div>
-
-        {/* INBOUND */}
-        <div
-          className={`cl-kpi-card ${activeScope === 'inbound' ? 'active-green' : ''}`}
-          onClick={() => setScope('inbound')}
-        >
-          <div className="cl-kpi-icon-box" style={{ color: '#059669', background: '#ecfdf5' }}>
-            <ArrowDownLeft size={20} />
-          </div>
-          <div className="cl-kpi-info">
-            <span className="cl-kpi-title">INBOUND</span>
-            <span className="cl-kpi-count">{kpi.inbound}</span>
-          </div>
-        </div>
-
-        {/* OUTBOUND */}
-        <div
-          className={`cl-kpi-card ${activeScope === 'outbound' ? 'active-orange' : ''}`}
-          onClick={() => setScope('outbound')}
-        >
-          <div className="cl-kpi-icon-box" style={{ color: '#ea580c', background: '#fff7ed' }}>
-            <ArrowUpRight size={20} />
-          </div>
-          <div className="cl-kpi-info">
-            <span className="cl-kpi-title">OUTBOUND</span>
-            <span className="cl-kpi-count">{kpi.outbound}</span>
-          </div>
-        </div>
-
-        {/* MISSED */}
-        <div
-          className={`cl-kpi-card ${activeScope === 'missed' ? 'active-red' : ''}`}
-          onClick={() => setScope('missed')}
-        >
-          <div className="cl-kpi-icon-box" style={{ color: '#dc2626', background: '#fef2f2' }}>
-            <PhoneMissed size={20} />
-          </div>
-          <div className="cl-kpi-info">
-            <span className="cl-kpi-title">MISSED</span>
-            <span className="cl-kpi-count">{kpi.missed}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Main Two-Column Layout */}
-      <div className="cl-layout">
-        {/* Left Column: Scope Nav & Filters */}
-        <aside className="cl-sidebar">
-          {/* Scope Selectors */}
-          <div className="cl-scope-list">
-            <button
-              type="button"
-              className={`cl-scope-item ${activeScope === 'all' ? 'active-dark' : ''}`}
-              onClick={() => setScope('all')}
-            >
-              <div className="cl-scope-left">
-                <Phone size={15} />
-                <span>All Calls</span>
-              </div>
-              <span className="cl-scope-count">{kpi.total} calls</span>
-            </button>
-
-            <button
-              type="button"
-              className={`cl-scope-item ${activeScope === 'inbound' ? 'active-green' : ''}`}
-              onClick={() => setScope('inbound')}
-            >
-              <div className="cl-scope-left">
-                <ArrowDownLeft size={15} style={{ color: '#059669' }} />
-                <span>Inbound</span>
-              </div>
-              <span className="cl-scope-count">{kpi.inbound} calls</span>
-            </button>
-
-            <button
-              type="button"
-              className={`cl-scope-item ${activeScope === 'outbound' ? 'active-orange' : ''}`}
-              onClick={() => setScope('outbound')}
-            >
-              <div className="cl-scope-left">
-                <ArrowUpRight size={15} style={{ color: '#ea580c' }} />
-                <span>Outbound</span>
-              </div>
-              <span className="cl-scope-count">{kpi.outbound} calls</span>
-            </button>
-
-            <button
-              type="button"
-              className={`cl-scope-item ${activeScope === 'missed' ? 'active-red' : ''}`}
-              onClick={() => setScope('missed')}
-            >
-              <div className="cl-scope-left">
-                <PhoneMissed size={15} style={{ color: '#dc2626' }} />
-                <span>Missed</span>
-              </div>
-              <span className="cl-scope-count">{kpi.missed} calls</span>
-            </button>
-          </div>
-
-          {/* Filters Card */}
-          <div className="cl-filters-card">
-            <div className="cl-filters-head">
-              <Filter size={14} style={{ color: '#FF5C00' }} />
-              <span>Filters</span>
-            </div>
-
-            {/* SEARCH */}
-            <div className="cl-filter-group">
-              <label className="cl-filter-label">Search</label>
-              <input
-                type="text"
-                className="cl-filter-input"
-                placeholder="Lead name, phone or code"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-
-            {/* FROM DATE */}
-            <div className="cl-filter-group">
-              <label className="cl-filter-label">From Date</label>
-              <input
-                type="date"
-                className="cl-filter-input"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-              />
-            </div>
-
-            {/* TO DATE */}
-            <div className="cl-filter-group">
-              <label className="cl-filter-label">To Date</label>
-              <input
-                type="date"
-                className="cl-filter-input"
-                value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-              />
-            </div>
-
-            {/* MANAGER */}
-            <div className="cl-filter-group">
-              <label className="cl-filter-label">Manager</label>
-              <select
-                className="cl-filter-select"
-                value={managerId}
-                onChange={(e) => setManagerId(e.target.value)}
-              >
-                <option value="">All Managers</option>
-                {filterOptions.managers.map((m) => (
-                  <option key={m.user_id} value={m.user_id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* TELECALLER */}
-            <div className="cl-filter-group">
-              <label className="cl-filter-label">Telecaller</label>
-              <select
-                className="cl-filter-select"
-                value={telecallerId}
-                onChange={(e) => setTelecallerId(e.target.value)}
-              >
-                <option value="">All Telecallers</option>
-                {filterOptions.telecallers.map((t) => (
-                  <option key={t.user_id} value={t.user_id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* STATUS */}
-            <div className="cl-filter-group">
-              <label className="cl-filter-label">Status</label>
-              <select
-                className="cl-filter-select"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-              >
-                <option value="">All Statuses</option>
-                {filterOptions.statuses.map((s) => (
-                  <option key={s} value={s}>
-                    {callStatusLabel(s)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* CAMPAIGN */}
-            <div className="cl-filter-group">
-              <label className="cl-filter-label">Campaign</label>
-              <select
-                className="cl-filter-select"
-                value={campaignId}
-                onChange={(e) => setCampaignId(e.target.value)}
-              >
-                <option value="">All Campaigns</option>
-                {filterOptions.campaigns.map((c) => (
-                  <option key={c.campaign_id} value={c.campaign_id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Reset Filters */}
-            {hasActiveFilters && (
-              <button
-                type="button"
-                className="cl-filter-reset"
-                onClick={handleResetFilters}
-              >
-                <RotateCcw size={12} />
-                <span>Reset Filters</span>
-              </button>
-            )}
-          </div>
-        </aside>
-
-        {/* Right Column: Calls Table & Pagination */}
-        <section className="cl-content-card">
-          {/* Card Header */}
-          <div className="cl-content-header">
-            <div className="cl-content-header-left">
-              <h2 className="cl-content-title">{scopeTitle}</h2>
-              <span className="cl-badge-records">{pagination.total} records found</span>
-              <button
-                type="button"
-                className="cl-btn-refresh-logs"
-                onClick={() => fetchCalls(pagination.page)}
-                disabled={loading}
-                title="Refresh call statuses"
-              >
-                <RefreshCw size={12} className={loading ? 'call-spin' : ''} />
-                <span>{loading ? 'Refreshing…' : 'Refresh'}</span>
-              </button>
-            </div>
-            <button
-              type="button"
-              className="cl-btn-pdf"
-              onClick={() => window.print()}
-              title="Print / Save filtered call list as PDF"
-            >
-              <FileText size={14} style={{ color: '#059669' }} />
-              <span>Export PDF</span>
-            </button>
-          </div>
-
-          {/* 13 Columns Table */}
-          <div className="cl-table-wrap">
-            <table className="cl-table">
+        ) : (
+          <div className="ui-table-wrap clx-table">
+            <table className="ui-table">
               <thead>
                 <tr>
-                  <th className="cl-col-num">#</th>
-                  <th>Date & Time</th>
-                  <th>Code</th>
-                  <th>Lead</th>
-                  <th>Type</th>
-                  <th>Status</th>
-                  <th>Duration</th>
-                  <th>Ended By</th>
-                  <th>Recording</th>
-                  <th>Manager</th>
-                  <th>Telecaller</th>
-                  <th>Dialer</th>
-                  <th>Caller ID</th>
-                  <th>Actions</th>
+                  <th>#</th><th>Date & Time</th><th>Code</th><th>Lead</th><th>Type</th><th>Status</th><th>Duration</th><th>Ended By</th><th>Recording</th><th>Manager</th><th>Telecaller</th><th>Dialer</th><th>Caller ID</th><th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={14} style={{ textAlign: 'center', padding: '40px 0' }}>
-                      <Loader2 size={24} className="call-spin" style={{ margin: '0 auto', color: '#ff5c00' }} />
-                      <div style={{ marginTop: 8, fontSize: 13, color: '#64748b' }}>Loading call records…</div>
-                    </td>
-                  </tr>
-                ) : calls.length === 0 ? (
-                  <tr>
-                    <td colSpan={14} style={{ textAlign: 'center', padding: '40px 0', color: '#64748b' }}>
-                      <PhoneCall size={32} style={{ margin: '0 auto 8px', color: '#cbd5e1' }} />
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>No calls found</div>
-                      <div style={{ fontSize: 12 }}>Try adjusting your search filters or scope.</div>
-                    </td>
-                  </tr>
-                ) : (
-                  calls.map((call, idx) => {
-                    const rowNumber = (pagination.page - 1) * pagination.limit + idx + 1;
-                    const { date, time } = formatDateTime(call.started_at || call.created_at);
-                    const isOutbound = String(call.type || '').toLowerCase() === 'outbound';
-                    const statusKey = String(call.status || call.outcome || 'missed').toLowerCase();
-                    const transfer = transferSummary(call.transfer);
-                    const durationSec = Number(call.duration_seconds || 0);
-
-                    return (
-                      <tr key={call.id}>
-                        {/* 1. Row Index */}
-                        <td className="cl-col-num">{rowNumber}</td>
-
-                        {/* 2. Date & Time */}
-                        <td>
-                          <div className="cl-col-datetime">
-                            <span className="cl-dt-date">{date}</span>
-                            <span className="cl-dt-time">{time}</span>
-                          </div>
-                        </td>
-
-                        {/* 3. Code */}
-                        <td>
-                          <span className="cl-badge-code">
-                            {call.lead_code || `IHCM-${String(call.lead_id || 0).slice(-5).padStart(5, '0')}`}
-                          </span>
-                        </td>
-
-                        {/* 4. Lead */}
-                        <td>
-                          <div className="cl-col-lead">
-                            <span className="cl-lead-name">{call.lead_name || 'Unknown Lead'}</span>
-                            <span className="cl-lead-phone">
-                              <Phone size={10} style={{ color: '#94a3b8' }} />
-                              {call.lead_phone || call.call_phone || '—'}
-                            </span>
-                          </div>
-                        </td>
-
-                        {/* 5. Type */}
-                        <td>
-                          <span className={`cl-badge-type ${isOutbound ? 'outbound' : 'inbound'}`}>
-                            {isOutbound ? (
-                              <>
-                                <ArrowUpRight size={12} /> Outbound
-                              </>
-                            ) : (
-                              <>
-                                <ArrowDownLeft size={12} /> Inbound
-                              </>
-                            )}
-                          </span>
-                        </td>
-
-                        {/* 6. Status */}
-                        <td>
-                          <div className="cl-col-status">
-                            <span className={`cl-badge-status tone-${callStatusTone(statusKey)}`}>
-                              {callStatusLabel(statusKey)}
-                            </span>
-                            {transfer && (
-                              <span className={`cl-transfer-chip tone-${transfer.tone}`} title={transfer.text}>
-                                {transfer.conferenced ? <Users size={11} /> : <ArrowRightLeft size={11} />} {transfer.text}
-                              </span>
-                            )}
-                            {call.end_reason && !(transfer && (/^Transferred to /i.test(call.end_reason) || /^3-Way Conference/i.test(call.end_reason) || /^3-way call/i.test(call.end_reason))) && (
-                              <span className="cl-status-reason" title={call.end_reason}>{call.end_reason}</span>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* 7. Duration */}
-                        <td>
-                          {durationSec > 0 ? (
-                            <span className="cl-pill-duration active">
-                              {formatSeconds(durationSec)}
-                            </span>
-                          ) : (
-                            <span className="cl-pill-duration zero">
-                              00:00:00
-                            </span>
-                          )}
-                        </td>
-
-                        {/* Ended By */}
-                        <td>
-                          <span style={{ color: '#475569', fontSize: 12 }}>
-                            {ENDED_BY_LABEL[call.ended_by] || '—'}
-                          </span>
-                        </td>
-
-                        {/* 8. Recording */}
-                        <td>
-                          {call.has_recording ? (
-                            <CallRecordingPlayer
-                              callId={call.id}
-                              recordingUrl={call.recording_url}
-                              duration={durationSec}
-                            />
-                          ) : (
-                            <span style={{ color: '#94a3b8' }}>—</span>
-                          )}
-                        </td>
-
-                        {/* 9. Manager */}
-                        <td>
-                          <span className="cl-bold-name">{call.manager || '—'}</span>
-                        </td>
-
-                        {/* 10. Telecaller */}
-                        <td>
-                          <span className="cl-bold-name">{call.telecaller || '—'}</span>
-                        </td>
-
-                        {/* 11. Dialer */}
-                        <td>
-                          <span style={{ color: '#64748b', fontSize: 11.5 }}>
-                            {call.campaign_id ? `Campaign #${call.campaign_id}` : '—'}
-                          </span>
-                        </td>
-
-                        {/* 12. Caller ID */}
-                        <td>
-                          <span style={{ fontFamily: 'inherit', fontWeight: 600, color: '#334155' }}>
-                            {call.caller_id || '—'}
-                          </span>
-                        </td>
-
-                        {/* 13. Actions */}
-                        <td>
-                          <div className="cl-col-actions">
-                            <button
-                              type="button"
-                              className="cl-action-btn"
-                              onClick={() => setSelectedCall(call)}
-                              title="View Call Details"
-                            >
-                              <Eye size={14} />
-                            </button>
-                            {call.lead_id && (
-                              <button
-                                type="button"
-                                className="cl-action-btn"
-                                onClick={() => navigate(`/module/leads/${call.lead_id}`)}
-                                title="Open Lead Timeline"
-                              >
-                                <ExternalLink size={14} />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
+                {calls.map((call, idx) => {
+                  const rowNumber = (pagination.page - 1) * pagination.limit + idx + 1;
+                  const { date, time } = formatDateTime(call.started_at || call.created_at);
+                  const isOutbound = String(call.type || '').toLowerCase() === 'outbound';
+                  const statusKey = statusOf(call);
+                  const transfer = transferSummary(call.transfer);
+                  const durationSec = Number(call.duration_seconds || 0);
+                  return (
+                    <tr key={call.id}>
+                      <td className="clx-muted">{rowNumber}</td>
+                      <td><div className="clx-dt"><b>{date}</b><small>{time}</small></div></td>
+                      <td><span className="clx-code">{call.lead_code || `IHCM-${String(call.lead_id || 0).slice(-5).padStart(5, '0')}`}</span></td>
+                      <td><div className="clx-dt"><b>{call.lead_name || 'Unknown Lead'}</b><small>{call.lead_phone || call.call_phone || '—'}</small></div></td>
+                      <td><span className={`clx-dir ${isOutbound ? 'is-out' : 'is-in'}`}>{isOutbound ? <ArrowUpRight size={12} /> : <ArrowDownLeft size={12} />}{isOutbound ? 'Outbound' : 'Inbound'}</span></td>
+                      <td>
+                        <div className="clx-status-cell">
+                          <StatusChip tone={TONE[callStatusTone(statusKey)] || 'muted'} label={callStatusLabel(statusKey)} dot />
+                          {transfer && <span className="clx-transfer" title={transfer.text}>{transfer.conferenced ? <Users size={11} /> : <ArrowRightLeft size={11} />} {transfer.text}</span>}
+                          {call.end_reason && !(transfer && (/^Transferred to /i.test(call.end_reason) || /^3-Way Conference/i.test(call.end_reason) || /^3-way call/i.test(call.end_reason))) && <small className="clx-reason" title={call.end_reason}>{call.end_reason}</small>}
+                        </div>
+                      </td>
+                      <td><span className={`clx-pill ${durationSec > 0 ? 'is-on' : ''}`}>{durationSec > 0 ? formatSeconds(durationSec) : '00:00:00'}</span></td>
+                      <td className="clx-muted">{ENDED_BY_LABEL[call.ended_by] || '—'}</td>
+                      <td>{call.has_recording ? <CallRecordingPlayer callId={call.id} recordingUrl={call.recording_url} duration={durationSec} /> : <span className="clx-muted">—</span>}</td>
+                      <td><b className="clx-name">{call.manager || '—'}</b></td>
+                      <td><b className="clx-name">{call.telecaller || '—'}</b></td>
+                      <td className="clx-muted">{call.campaign_id ? `Campaign #${call.campaign_id}` : '—'}</td>
+                      <td className="clx-nowrap">{call.caller_id || '—'}</td>
+                      <td>
+                        <div className="clx-actions">
+                          <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" onClick={() => setSelectedCall(call)} title="View Call Details" aria-label="View Call Details"><Eye size={14} /></button>
+                          {call.lead_id && <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" onClick={() => navigate(`/module/leads/${call.lead_id}`)} title="Open Lead Timeline" aria-label="Open Lead Timeline"><ExternalLink size={14} /></button>}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
+        )}
+        {pager}
+      </section>
 
-          {/* Pagination Controls */}
-          {pagination.total > 0 && (
-            <div className="cl-pagination">
-              <span className="cl-pagination-info">
-                {pagination.from}-{pagination.to} of {pagination.total} results
-              </span>
+      <Modal
+        open={view === 'table' && Boolean(selectedCall)}
+        onClose={() => setSelectedCall(null)}
+        drawer
+        title={selectedCall ? `Call Details • ${selectedCall.lead_code || selectedCall.id}` : ''}
+        subtitle={selectedCall ? `${selectedCall.lead_name || 'Unknown Lead'} · ${selectedCall.lead_phone || selectedCall.call_phone || '—'}` : ''}
+      >
+        {selectedCall && inspector(selectedCall, { compact: true })}
+      </Modal>
 
-              <div className="cl-pagination-controls">
-                <button
-                  type="button"
-                  className="cl-page-nav"
-                  disabled={pagination.page <= 1}
-                  onClick={() => fetchCalls(pagination.page - 1)}
-                >
-                  &lt; Previous
-                </button>
-
-                {Array.from({ length: Math.min(5, pagination.totalPages) }, (_, i) => {
-                  let pNum = i + 1;
-                  if (pagination.totalPages > 5 && pagination.page > 3) {
-                    pNum = pagination.page - 2 + i;
-                    if (pNum > pagination.totalPages) pNum = pagination.totalPages - (4 - i);
-                  }
-                  return (
-                    <button
-                      key={pNum}
-                      type="button"
-                      className={`cl-page-num ${pNum === pagination.page ? 'active' : ''}`}
-                      onClick={() => fetchCalls(pNum)}
-                    >
-                      {pNum}
-                    </button>
-                  );
-                })}
-
-                {pagination.totalPages > 5 && pagination.page < pagination.totalPages - 2 && (
-                  <>
-                    <span style={{ color: '#94a3b8' }}>…</span>
-                    <button
-                      type="button"
-                      className="cl-page-num"
-                      onClick={() => fetchCalls(pagination.totalPages)}
-                    >
-                      {pagination.totalPages}
-                    </button>
-                  </>
-                )}
-
-                <button
-                  type="button"
-                  className="cl-page-nav"
-                  disabled={pagination.page >= pagination.totalPages}
-                  onClick={() => fetchCalls(pagination.page + 1)}
-                >
-                  Next &gt;
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-      </div>
-
-      {/* 4. Details Modal (Eye Button) */}
-      {selectedCall && (
-        <div className="cl-modal-overlay" onClick={() => setSelectedCall(null)}>
-          <div className="cl-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="cl-modal-header">
-              <h3>Call Details • {selectedCall.lead_code || selectedCall.id}</h3>
-              <button
-                type="button"
-                className="cl-modal-close"
-                onClick={() => setSelectedCall(null)}
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <div className="cl-modal-body">
-              <div className="cl-detail-grid">
-                <div className="cl-detail-item">
-                  <span className="cl-detail-label">Lead Name</span>
-                  <span className="cl-detail-value">{selectedCall.lead_name || '—'}</span>
-                </div>
-                <div className="cl-detail-item">
-                  <span className="cl-detail-label">Phone Number</span>
-                  <span className="cl-detail-value">{selectedCall.lead_phone || selectedCall.call_phone || '—'}</span>
-                </div>
-                <div className="cl-detail-item">
-                  <span className="cl-detail-label">Call Type</span>
-                  <span className="cl-detail-value" style={{ textTransform: 'capitalize' }}>
-                    {selectedCall.type}
-                  </span>
-                </div>
-                <div className="cl-detail-item">
-                  <span className="cl-detail-label">Call Status</span>
-                  <span className="cl-detail-value">
-                    {callStatusLabel(String(selectedCall.status || selectedCall.outcome || 'missed').toLowerCase())}
-                    {selectedCall.end_reason ? ` · ${selectedCall.end_reason}` : ''}
-                  </span>
-                </div>
-                <div className="cl-detail-item">
-                  <span className="cl-detail-label">Ended By</span>
-                  <span className="cl-detail-value">{ENDED_BY_LABEL[selectedCall.ended_by] || '—'}</span>
-                </div>
-                <div className="cl-detail-item">
-                  <span className="cl-detail-label">Duration</span>
-                  <span className="cl-detail-value">{formatSeconds(selectedCall.duration_seconds)}</span>
-                </div>
-                <div className="cl-detail-item">
-                  <span className="cl-detail-label">Caller ID</span>
-                  <span className="cl-detail-value">{selectedCall.caller_id || '—'}</span>
-                </div>
-                <div className="cl-detail-item">
-                  <span className="cl-detail-label">Telecaller</span>
-                  <span className="cl-detail-value">{selectedCall.telecaller || '—'}</span>
-                </div>
-                <div className="cl-detail-item">
-                  <span className="cl-detail-label">Reporting Manager</span>
-                  <span className="cl-detail-value">{selectedCall.manager || '—'}</span>
-                </div>
-                <div className="cl-detail-item">
-                  <span className="cl-detail-label">Started At</span>
-                  <span className="cl-detail-value">
-                    {formatDateTime(selectedCall.started_at || selectedCall.created_at).date}{' '}
-                    {formatDateTime(selectedCall.started_at || selectedCall.created_at).time}
-                  </span>
-                </div>
-                <div className="cl-detail-item">
-                  <span className="cl-detail-label">Dialer Campaign</span>
-                  <span className="cl-detail-value">{selectedCall.campaign_id ? `Campaign #${selectedCall.campaign_id}` : 'None (Manual Call)'}</span>
-                </div>
-              </div>
-
-              <CallTimeline callId={selectedCall.id} loadTimeline={getCallTimeline} />
-
-              {selectedCall.has_recording && (
-                <div style={{ marginTop: 12, padding: 14, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-                  <span className="cl-detail-label" style={{ display: 'block', marginBottom: 8 }}>Call Recording</span>
-                  <CallRecordingPlayer
-                    callId={selectedCall.id}
-                    recordingUrl={selectedCall.recording_url}
-                    duration={Number(selectedCall.duration_seconds || 0)}
-                  />
-                </div>
-              )}
-
-              {selectedCall.lead_id && (
-                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
-                  <button
-                    type="button"
-                    className="cl-btn-bulk"
-                    onClick={() => {
-                      setSelectedCall(null);
-                      navigate(`/module/leads/${selectedCall.lead_id}`);
-                    }}
-                  >
-                    <ExternalLink size={14} /> Open Full Lead Timeline
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
+      <Modal
+        open={bulkModalOpen}
+        onClose={() => setBulkModalOpen(false)}
+        size="lg"
+        title="Bulk Download Recordings"
+        subtitle="Filter and export all call audio recordings for quality assurance or archiving."
+        footer={<>
+          <button type="button" className="ui-btn ui-btn--ghost" onClick={() => setBulkModalOpen(false)}>Cancel</button>
+          <button type="button" className="ui-btn ui-btn--primary" onClick={handleBulkDownload} disabled={bulkLoading}>
+            {bulkLoading ? <Loader2 size={14} className="call-spin" /> : <Download size={14} />}
+            {bulkLoading ? 'Searching…' : 'Find Recordings'}
+          </button>
+        </>}
+      >
+        <div className="clx-bulk-grid">
+          <label className="ui-field"><span className="ui-label">From Date</span><input type="date" className="ui-input" value={fromDate} onChange={(e) => setFromDate(e.target.value)} /></label>
+          <label className="ui-field"><span className="ui-label">To Date</span><input type="date" className="ui-input" value={toDate} onChange={(e) => setToDate(e.target.value)} /></label>
+          <label className="ui-field"><span className="ui-label">Telecaller</span><select className="ui-select" value={telecallerId} onChange={(e) => setTelecallerId(e.target.value)}><option value="">All Telecallers</option>{filterOptions.telecallers.map((t) => <option key={t.user_id} value={t.user_id}>{t.name}</option>)}</select></label>
+          <label className="ui-field"><span className="ui-label">Manager</span><select className="ui-select" value={managerId} onChange={(e) => setManagerId(e.target.value)}><option value="">All Managers</option>{filterOptions.managers.map((m) => <option key={m.user_id} value={m.user_id}>{m.name}</option>)}</select></label>
         </div>
-      )}
-
-      {/* 5. Bulk Download Recordings Modal */}
-      {bulkModalOpen && (
-        <div className="cl-modal-overlay" onClick={() => setBulkModalOpen(false)}>
-          <div className="cl-modal-card" onClick={(e) => e.stopPropagation()}>
-            <div className="cl-modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Download size={18} style={{ color: '#FF5C00' }} />
-                <h3>Bulk Download Recordings</h3>
-              </div>
-              <button
-                type="button"
-                className="cl-modal-close"
-                onClick={() => setBulkModalOpen(false)}
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <div className="cl-modal-body">
-              <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
-                Filter and export all call audio recordings for quality assurance or archiving.
-              </p>
-
-              <div className="cl-detail-grid">
-                <div className="cl-filter-group">
-                  <label className="cl-filter-label">From Date</label>
-                  <input
-                    type="date"
-                    className="cl-filter-input"
-                    value={fromDate}
-                    onChange={(e) => setFromDate(e.target.value)}
-                  />
-                </div>
-                <div className="cl-filter-group">
-                  <label className="cl-filter-label">To Date</label>
-                  <input
-                    type="date"
-                    className="cl-filter-input"
-                    value={toDate}
-                    onChange={(e) => setToDate(e.target.value)}
-                  />
-                </div>
-                <div className="cl-filter-group">
-                  <label className="cl-filter-label">Telecaller</label>
-                  <select
-                    className="cl-filter-select"
-                    value={telecallerId}
-                    onChange={(e) => setTelecallerId(e.target.value)}
-                  >
-                    <option value="">All Telecallers</option>
-                    {filterOptions.telecallers.map((t) => (
-                      <option key={t.user_id} value={t.user_id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="cl-filter-group">
-                  <label className="cl-filter-label">Manager</label>
-                  <select
-                    className="cl-filter-select"
-                    value={managerId}
-                    onChange={(e) => setManagerId(e.target.value)}
-                  >
-                    <option value="">All Managers</option>
-                    {filterOptions.managers.map((m) => (
-                      <option key={m.user_id} value={m.user_id}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 10 }}>
-                <button
-                  type="button"
-                  className="cl-btn-pdf"
-                  onClick={() => setBulkModalOpen(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="cl-btn-bulk"
-                  onClick={handleBulkDownload}
-                  disabled={bulkLoading}
-                  style={{ background: '#FF5C00', color: '#fff', borderColor: '#FF5C00' }}
-                >
-                  {bulkLoading ? <Loader2 size={14} className="call-spin" /> : <Download size={14} />}
-                  <span>{bulkLoading ? 'Searching…' : 'Find Recordings'}</span>
-                </button>
-              </div>
-
-              {bulkResult && (
-                <div style={{ marginTop: 16, padding: 14, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-                  <div style={{ fontWeight: 800, fontSize: 13, color: '#0f172a', marginBottom: 8 }}>
-                    {bulkResult.count} Recordings Found
-                  </div>
-                  {bulkResult.count === 0 ? (
-                    <div style={{ fontSize: 12, color: '#64748b' }}>No call recordings matched the selected date and team filters.</div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 180, overflowY: 'auto' }}>
-                      {bulkResult.recordings.map((rec) => (
-                        <div
-                          key={rec.id}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            padding: '6px 10px',
-                            background: '#fff',
-                            borderRadius: 6,
-                            border: '1px solid #e2e8f0',
-                            fontSize: 12,
-                          }}
-                        >
-                          <div>
-                            <span style={{ fontWeight: 700 }}>{rec.leadName || rec.leadCode}</span>
-                            <span style={{ color: '#64748b', marginLeft: 8 }}>({rec.telecaller || 'Agent'})</span>
-                          </div>
-                          <a
-                            href={rec.downloadUrl}
-                            download
-                            target="_blank"
-                            rel="noreferrer"
-                            className="cl-btn-pdf"
-                            style={{ padding: '2px 8px', fontSize: 11 }}
-                          >
-                            <Download size={11} /> Download
-                          </a>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+        {bulkResult && (
+          <div className="clx-bulk-result">
+            <b>{bulkResult.count} Recordings Found</b>
+            {bulkResult.count === 0 ? (
+              <span className="clx-muted">No call recordings matched the selected date and team filters.</span>
+            ) : (
+              <ul>
+                {bulkResult.recordings.map((rec) => (
+                  <li key={rec.id}>
+                    <span><b>{rec.leadName || rec.leadCode}</b> <small>({rec.telecaller || 'Agent'})</small></span>
+                    <a href={rec.downloadUrl} download target="_blank" rel="noreferrer" className="ui-btn ui-btn--secondary ui-btn--sm"><Download size={12} /> Download</a>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   );
 }

@@ -57,7 +57,7 @@ export default function ChatBubbleStream({
         display: 'flex',
         flexDirection: 'column',
         gap: '12px',
-        backgroundColor: '#f8fafc',
+        backgroundColor: 'var(--pa-fill-1, #f8fafc)',
         boxSizing: 'border-box',
         scrollbarWidth: 'thin',
         scrollbarColor: '#cbd5e1 transparent',
@@ -69,17 +69,17 @@ export default function ChatBubbleStream({
           style={{
             alignSelf: 'center',
             padding: '6px 14px',
-            backgroundColor: '#ffffff',
-            border: '1px solid #e2e8f0',
+            backgroundColor: 'var(--pa-surface-1-solid, #ffffff)',
+            border: '1px solid var(--pa-line-2, #e2e8f0)',
             borderRadius: '16px',
             fontSize: '12px',
-            color: '#64748b',
+            color: 'var(--pa-text-3, #64748b)',
             boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
             marginBottom: '8px',
             textAlign: 'center',
           }}
         >
-          <span style={{ fontWeight: '700', color: '#0f172a' }}>{activeTicket.ticket_number}</span>
+          <span style={{ fontWeight: '700', color: 'var(--pa-text-1, #0f172a)' }}>{activeTicket.ticket_number}</span>
           {' · '}
           <span>{activeTicket.subject}</span>
         </div>
@@ -90,7 +90,7 @@ export default function ChatBubbleStream({
           style={{
             margin: 'auto',
             textAlign: 'center',
-            color: '#94a3b8',
+            color: 'var(--pa-text-4, #94a3b8)',
             fontSize: '13px',
             padding: '32px 16px',
           }}
@@ -112,10 +112,10 @@ export default function ChatBubbleStream({
                 style={{
                   alignSelf: 'center',
                   padding: '4px 12px',
-                  backgroundColor: '#f1f5f9',
+                  backgroundColor: 'var(--pa-fill-2, #f1f5f9)',
                   borderRadius: '12px',
                   fontSize: '11.5px',
-                  color: '#64748b',
+                  color: 'var(--pa-text-3, #64748b)',
                   fontStyle: 'italic',
                 }}
               >
@@ -150,7 +150,7 @@ export default function ChatBubbleStream({
                     paddingLeft: '4px',
                   }}
                 >
-                  <span style={{ fontSize: '12px', fontWeight: '700', color: '#0f172a' }}>
+                  <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--pa-text-1, #0f172a)' }}>
                     {msg.sender_name || 'Support Specialist'}
                   </span>
                   {msg.sender_type === 'platform_user' && (
@@ -158,9 +158,9 @@ export default function ChatBubbleStream({
                       style={{
                         fontSize: '10px',
                         fontWeight: '700',
-                        color: '#ea580c',
-                        backgroundColor: '#fff7ed',
-                        border: '1px solid #fed7aa',
+                        color: 'var(--pa-accent-fg, #ea580c)',
+                        backgroundColor: 'var(--pa-accent-tint, #fff7ed)',
+                        border: '1px solid var(--pa-accent-line, #fed7aa)',
                         padding: '1px 6px',
                         borderRadius: '4px',
                       }}
@@ -177,8 +177,8 @@ export default function ChatBubbleStream({
                   padding: '10px 14px',
                   borderRadius: isMe ? '16px 16px 2px 16px' : '16px 16px 16px 2px',
                   background: isMe ? 'linear-gradient(135deg, #ea580c 0%, #f97316 100%)' : '#ffffff',
-                  color: isMe ? '#ffffff' : '#0f172a',
-                  border: isMe ? 'none' : '1px solid #e2e8f0',
+                  color: isMe ? '#ffffff' : 'var(--pa-text-1, #0f172a)',
+                  border: isMe ? 'none' : '1px solid var(--pa-line-2, #e2e8f0)',
                   boxShadow: isMe
                     ? '0 2px 8px rgba(234, 88, 12, 0.22)'
                     : '0 1px 3px rgba(0,0,0,0.04)',
@@ -229,7 +229,7 @@ export default function ChatBubbleStream({
                             style={{
                               fontSize: '12px',
                               fontWeight: '600',
-                              color: isMe ? '#ffffff' : '#0f172a',
+                              color: isMe ? '#ffffff' : 'var(--pa-text-1, #0f172a)',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap',
@@ -266,7 +266,7 @@ export default function ChatBubbleStream({
                   paddingLeft: !isMe ? '2px' : '0',
                 }}
               >
-                <span style={{ fontSize: '10.5px', color: '#94a3b8' }}>
+                <span style={{ fontSize: '10.5px', color: 'var(--pa-text-4, #94a3b8)' }}>
                   {formatMessageTime(msg.created_at)}
                 </span>
                 {isMe && (
@@ -295,11 +295,11 @@ export default function ChatBubbleStream({
             alignItems: 'center',
             gap: '8px',
             padding: '6px 12px',
-            backgroundColor: '#ffffff',
-            border: '1px solid #e2e8f0',
+            backgroundColor: 'var(--pa-surface-1-solid, #ffffff)',
+            border: '1px solid var(--pa-line-2, #e2e8f0)',
             borderRadius: '14px',
             fontSize: '12px',
-            color: '#64748b',
+            color: 'var(--pa-text-3, #64748b)',
           }}
         >
           <div style={{ display: 'flex', gap: '3px' }}>
@@ -307,7 +307,7 @@ export default function ChatBubbleStream({
               style={{
                 width: '5px',
                 height: '5px',
-                backgroundColor: '#ea580c',
+                backgroundColor: 'var(--pa-accent, #ea580c)',
                 borderRadius: '50%',
                 animation: 'bounce 1s infinite',
               }}
@@ -316,7 +316,7 @@ export default function ChatBubbleStream({
               style={{
                 width: '5px',
                 height: '5px',
-                backgroundColor: '#ea580c',
+                backgroundColor: 'var(--pa-accent, #ea580c)',
                 borderRadius: '50%',
                 animation: 'bounce 1s infinite 0.2s',
               }}
@@ -325,7 +325,7 @@ export default function ChatBubbleStream({
               style={{
                 width: '5px',
                 height: '5px',
-                backgroundColor: '#ea580c',
+                backgroundColor: 'var(--pa-accent, #ea580c)',
                 borderRadius: '50%',
                 animation: 'bounce 1s infinite 0.4s',
               }}

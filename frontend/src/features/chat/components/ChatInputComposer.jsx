@@ -101,11 +101,11 @@ export default function ChatInputComposer({
         id="chat-composer-closed-notice"
         style={{
           padding: '12px 16px',
-          backgroundColor: '#f1f5f9',
-          borderTop: '1px solid #e2e8f0',
+          backgroundColor: 'var(--pa-fill-2, #f1f5f9)',
+          borderTop: '1px solid var(--pa-line-2, #e2e8f0)',
           textAlign: 'center',
           fontSize: '12.5px',
-          color: '#64748b',
+          color: 'var(--pa-text-3, #64748b)',
           fontStyle: 'italic',
         }}
       >
@@ -119,8 +119,8 @@ export default function ChatInputComposer({
       id="chat-composer-container"
       style={{
         padding: '12px 16px',
-        backgroundColor: '#ffffff',
-        borderTop: '1px solid #e2e8f0',
+        backgroundColor: 'var(--pa-surface-1-solid, #ffffff)',
+        borderTop: '1px solid var(--pa-line-2, #e2e8f0)',
         display: 'flex',
         flexDirection: 'column',
         gap: '8px',
@@ -148,10 +148,10 @@ export default function ChatInputComposer({
                 gap: '6px',
                 padding: '4px 8px',
                 borderRadius: '6px',
-                backgroundColor: '#fff7ed',
-                border: '1px solid #fed7aa',
+                backgroundColor: 'var(--pa-accent-tint, #fff7ed)',
+                border: '1px solid var(--pa-accent-line, #fed7aa)',
                 fontSize: '11.5px',
-                color: '#ea580c',
+                color: 'var(--pa-accent-fg, #ea580c)',
                 fontWeight: '600',
               }}
             >
@@ -173,7 +173,7 @@ export default function ChatInputComposer({
                   display: 'flex',
                   alignItems: 'center',
                   padding: '2px',
-                  color: '#9a3412',
+                  color: 'var(--pa-accent-fg, #9a3412)',
                   cursor: 'pointer',
                 }}
               >
@@ -213,7 +213,7 @@ export default function ChatInputComposer({
           style={{
             padding: '8px',
             borderRadius: '8px',
-            color: '#64748b',
+            color: 'var(--pa-text-3, #64748b)',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
@@ -252,11 +252,11 @@ export default function ChatInputComposer({
             resize: 'none',
             padding: '9px 12px',
             borderRadius: '10px',
-            border: '1.5px solid #cbd5e1',
-            backgroundColor: '#ffffff',
+            border: '1.5px solid var(--pa-line-3, #cbd5e1)',
+            backgroundColor: 'var(--pa-surface-1-solid, #ffffff)',
             fontSize: '13.5px',
             lineHeight: '1.4',
-            color: '#0f172a',
+            color: 'var(--pa-text-1, #0f172a)',
             outline: 'none',
             fontFamily: 'inherit',
             overflowY: text.includes('\n') || text.length > 80 ? 'auto' : 'hidden',

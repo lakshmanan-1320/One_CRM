@@ -73,7 +73,7 @@ export default function AutoDialerDialog({ open, onClose, selectedLeads = [], on
           </label>
           {target === NEW && (
             <label className="call-field">
-              <span className="call-field-label">Campaign name <span style={{ fontWeight: 400, color: '#94a3b8' }}>(optional)</span></span>
+              <span className="call-field-label">Campaign name <span style={{ fontWeight: 400, color: 'var(--pa-text-4, #94a3b8)' }}>(optional)</span></span>
               <input className="call-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="e.g. October admissions" />
             </label>
           )}

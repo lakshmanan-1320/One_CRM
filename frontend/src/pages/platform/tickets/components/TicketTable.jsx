@@ -1,17 +1,216 @@
 /**
  * frontend/src/pages/platform/tickets/components/TicketTable.jsx
  *
- * Data table for platform support tickets.
- * Displays ticket number, client & requester, subject/category,
- * department, priority, status, assignee avatar/chip, creation date,
- * and review/classify action button.
+ * Split inbox for platform support tickets (Figma "Pending Approvals"):
+ * the queue on the left, a preview of the selected ticket on the right with
+ * SLA time tiles and the review / chat actions. Below 1100px the preview is
+ * hidden and choosing a ticket opens the full review modal directly.
  */
 
-import React from 'react';
-import { Loader2, LifeBuoy, Layers, Eye, MessageSquare } from 'lucide-react';
-import { STATUS_BADGES, PRIORITY_BADGES, TicketSlaBadge } from './TicketStatusBadge';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Loader2, LifeBuoy, Layers, Eye, MessageSquare, Building2, CalendarClock, Timer, Hourglass, Siren, ArrowUpRight,
+  Flame, ChevronsUp, Equal, ChevronDown, HelpCircle,
+} from 'lucide-react';
+import { statusBadgeFor, priorityBadgeFor, TicketSlaBadge } from './TicketStatusBadge';
 import useSupportChatStore from '../../../../features/chat/store/useSupportChatStore';
 import Pagination from '../../../../components/ui/Pagination';
+import { Avatar } from '../../../../components/ui/Avatar';
+import { timeAgo, dueLabel } from '../../../../features/dashboard/format';
+
+const WIDE_QUERY = '(min-width: 1100px)';
+
+function useIsWide() {
+  const [wide, setWide] = useState(() => typeof window === 'undefined' || window.matchMedia(WIDE_QUERY).matches);
+  useEffect(() => {
+    const media = window.matchMedia(WIDE_QUERY);
+    const onChange = () => setWide(media.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+  return wide;
+}
+
+const formatDateTime = (value) => (value
+  ? new Date(value).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+  : '—');
+
+const PRIORITY_GLYPHS = { urgent: Flame, critical: Flame, high: ChevronsUp, medium: Equal, low: ChevronDown };
+
+function PriorityGlyph({ ticket }) {
+  const triage = ticket.needs_triage;
+  const key = String(ticket.priority || 'medium').toLowerCase();
+  const Icon = triage ? HelpCircle : (PRIORITY_GLYPHS[key] || Equal);
+  const label = triage ? 'Needs review' : `${priorityBadgeFor(ticket.priority).label} priority`;
+  return (
+    <span className="tk-prio" title={label} aria-label={label} role="img">
+      <Icon size={14} strokeWidth={2.4} />
+    </span>
+  );
+}
+
+const concernLabel =(reason) => (reason === 'NO_ON_DUTY_MEMBER' ? 'Concern: Off duty' : 'Concern: Unstaffed');
+
+function TicketChips({ ticket }) {
+  const priority = priorityBadgeFor(ticket.priority);
+  const status = statusBadgeFor(ticket.status);
+  if (ticket.needs_triage) {
+    return <span className="ui-chip ui-chip--warn"><span className="ui-chip-dot" aria-hidden="true" />Needs review</span>;
+  }
+  return (
+    <>
+      <span className={`ui-chip ui-chip--${status.tone}`}>{status.label}</span>
+      <span className={`ui-chip ui-chip--${priority.tone}`}>{priority.label}</span>
+    </>
+  );
+}
+
+function Assignee({ ticket, compact = false }) {
+  if (ticket.assigned_to_name) {
+    const duty = ticket.assignee_duty;
+    return (
+      <span className="tk-assignee">
+        <Avatar name={ticket.assigned_to_name} />
+        <span className="tk-assignee-text">
+          <b>{ticket.assigned_to_name}</b>
+          {duty && !compact && (
+            <small
+              className={duty.is_on_duty ? 'is-on' : ''}
+              title={duty.shift_name ? `${duty.shift_name}: ${duty.start_time || ''}–${duty.end_time || ''}` : 'Shift status'}
+            >
+              <i aria-hidden="true" />
+              {duty.is_on_duty ? 'On duty' : 'Off duty'}
+              {duty.shift_name ? ` · ${duty.shift_name}` : ''}
+            </small>
+          )}
+        </span>
+      </span>
+    );
+  }
+  if (ticket.escalation_reason) {
+    return (
+      <span id={compact ? undefined : `badge-escalation-${ticket.ticket_id}`} className="ui-chip ui-chip--bad" title={`Concern: ${ticket.escalation_reason}`}>
+        <span className="ui-chip-dot" aria-hidden="true" />
+        {concernLabel(ticket.escalation_reason)}
+      </span>
+    );
+  }
+  return <span className="ui-chip ui-chip--muted">{ticket.needs_triage ? 'Unclassified' : 'Unassigned'}</span>;
+}
+
+function TicketPane({ ticket, unread, onOpenReview, onOpenChat }) {
+  const priority = priorityBadgeFor(ticket.priority);
+  const status = statusBadgeFor(ticket.status);
+  const resolutionDue = ticket.resolution_due_at || ticket.sla_due_at;
+
+  return (
+    <aside className="tk-pane" aria-label={`Ticket ${ticket.ticket_number}`}>
+      <div className="tk-pane-top">
+        <span className="tk-number">{ticket.ticket_number}</span>
+        <span className={`ui-chip ui-chip--${ticket.needs_triage ? 'warn' : status.tone}`}>
+          <span className="ui-chip-dot" aria-hidden="true" />
+          {ticket.needs_triage ? 'Needs review' : status.label}
+        </span>
+      </div>
+
+      <h2 className="tk-pane-title">{ticket.subject}</h2>
+
+      <div className="tk-pane-client">
+        <span className="ui-tile ui-tile--sm ui-tile--accent"><Building2 size={16} /></span>
+        <span className="tk-assignee-text">
+          <b>{ticket.tenant_name || ticket.company_name || 'Organization'}</b>
+          <small>Requested by {ticket.requester_name || 'requester'}</small>
+        </span>
+      </div>
+
+      <div className="tk-times">
+        <div className="tk-time">
+          <span><CalendarClock size={14} /> Created</span>
+          <b>{timeAgo(ticket.created_at)}</b>
+          <small>{formatDateTime(ticket.created_at)}</small>
+        </div>
+        <div className="tk-time">
+          <span><Timer size={14} /> First response</span>
+          <b>{ticket.first_response_sla_status ? ticket.first_response_sla_status.replace(/_/g, ' ').toLowerCase() : '—'}</b>
+          <small>{ticket.first_response_due_at ? `Due ${formatDateTime(ticket.first_response_due_at)}` : 'No target set'}</small>
+        </div>
+        <div className="tk-time">
+          <span><Hourglass size={14} /> Resolution</span>
+          <b>{resolutionDue ? dueLabel(resolutionDue) : '—'}</b>
+          <small>{resolutionDue ? formatDateTime(resolutionDue) : 'No target set'}</small>
+        </div>
+      </div>
+
+      <dl className="tk-facts">
+        <div>
+          <dt>SLA</dt>
+          <dd><TicketSlaBadge ticket={ticket} /></dd>
+        </div>
+        <div>
+          <dt>Priority</dt>
+          <dd>
+            {ticket.needs_triage
+              ? <span className="ui-chip ui-chip--warn">Pending review</span>
+              : <span className={`ui-chip ui-chip--${priority.tone}`}>{priority.label}</span>}
+          </dd>
+        </div>
+        <div>
+          <dt>Category</dt>
+          <dd className={ticket.needs_triage ? 'tk-warn-text' : ''}>
+            {ticket.needs_triage
+              ? 'Other / Not listed'
+              : `${ticket.category_name || 'Uncategorized'}${ticket.sub_category_name ? ` › ${ticket.sub_category_name}` : ''}`}
+          </dd>
+        </div>
+        <div>
+          <dt>Department</dt>
+          <dd>
+            <span className={`ui-chip ${ticket.needs_triage ? 'ui-chip--warn' : ''}`}>
+              <Layers size={13} />
+              {ticket.needs_triage ? 'Pending classification' : (ticket.department_name || '—')}
+            </span>
+          </dd>
+        </div>
+        <div>
+          <dt>Assignee</dt>
+          <dd><Assignee ticket={ticket} /></dd>
+        </div>
+      </dl>
+
+      {ticket.escalation_reason && (
+        <div className="tk-alert" role="note">
+          <Siren size={16} />
+          <span>
+            <b>{concernLabel(ticket.escalation_reason)}</b>
+            No eligible agent could take this ticket automatically. Review it to assign an agent manually.
+          </span>
+        </div>
+      )}
+
+      <div className="tk-pane-actions">
+        <button
+          type="button"
+          id={`btn-pane-review-${ticket.ticket_id}`}
+          className="ui-btn ui-btn--primary"
+          onClick={() => onOpenReview(ticket.ticket_id)}
+        >
+          {ticket.needs_triage ? 'Classify ticket' : 'Open full review'}
+          <ArrowUpRight size={16} />
+        </button>
+        <button
+          type="button"
+          id={`btn-pane-chat-${ticket.ticket_id}`}
+          className={`ui-btn ${unread > 0 ? 'ui-btn--danger' : 'ui-btn--secondary'}`}
+          onClick={() => onOpenChat(ticket.ticket_id)}
+        >
+          <MessageSquare size={16} />
+          Live chat
+          {unread > 0 && <span className="tk-unread">{unread} new</span>}
+        </button>
+      </div>
+    </aside>
+  );
+}
 
 export default function TicketTable({
   isLoading,
@@ -22,454 +221,116 @@ export default function TicketTable({
   onLimitChange,
 }) {
   const { openChat, unreadCounts } = useSupportChatStore();
+  const isWide = useIsWide();
+  const [selectedId, setSelectedId] = useState(null);
+
+  // Keep a valid selection as the queue changes (filters, tabs, pages).
+  const selected = useMemo(
+    () => platformTickets.find((t) => t.ticket_id === selectedId) || platformTickets[0] || null,
+    [platformTickets, selectedId],
+  );
+
+  const openChatFor = (ticketId) => openChat(ticketId, false);
+
+  const choose = (ticket) => {
+    if (isWide) setSelectedId(ticket.ticket_id);
+    else onOpenReview(ticket.ticket_id);
+  };
+
   return (
-    <div
-      style={{
-        background: '#ffffff',
-        borderRadius: '12px',
-        border: '1px solid #e2e8f0',
-        overflow: 'hidden',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
-      }}
-    >
+    <section className="ui-card ui-card--flush tk-inbox" aria-busy={isLoading}>
       {isLoading ? (
-        <div style={{ padding: '60px 20px', textAlign: 'center', color: '#64748b' }}>
-          <Loader2 size={32} className="spin" style={{ margin: '0 auto 12px' }} />
-          <p style={{ margin: 0, fontSize: '14px' }}>Loading platform tickets...</p>
+        <div className="ui-empty">
+          <Loader2 size={28} className="spin" color="var(--orange-soft)" />
+          <span>Loading platform tickets…</span>
         </div>
       ) : platformTickets.length === 0 ? (
-        <div style={{ padding: '60px 20px', textAlign: 'center' }}>
-          <div
-            style={{
-              width: '56px',
-              height: '56px',
-              borderRadius: '50%',
-              background: '#f1f5f9',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 16px',
-              color: '#64748b',
-            }}
-          >
-            <LifeBuoy size={28} />
-          </div>
-          <h3 style={{ margin: '0 0 8px', fontSize: '17px', fontWeight: '700', color: '#0f172a' }}>
-            No support tickets found
-          </h3>
-          <p style={{ margin: 0, fontSize: '14px', color: '#64748b' }}>
-            No client support tickets match your filter criteria.
-          </p>
+        <div className="ui-empty">
+          <span className="ui-empty-icon"><LifeBuoy size={22} /></span>
+          <b>No support tickets found</b>
+          <span>No client support tickets match your filter criteria.</span>
         </div>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
-          <table
-            id="table-platform-tickets"
-            style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              textAlign: 'left',
-              fontSize: '13px',
-            }}
-          >
-            <thead>
-              <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569' }}>Ticket #</th>
-                <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569' }}>Client & Requester</th>
-                <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569' }}>Subject</th>
-                <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569' }}>Department</th>
-                <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569' }}>Priority</th>
-                <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569' }}>Status</th>
-                <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569' }}>SLA</th>
-                <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569' }}>Assigned To</th>
-                <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569' }}>Created</th>
-                <th style={{ padding: '12px 16px', fontWeight: '700', color: '#475569', textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {platformTickets.map((t) => {
-                const priority = (t.priority || 'medium').toLowerCase();
-                const pBadge = PRIORITY_BADGES[priority] || PRIORITY_BADGES.medium;
-                const sBadge = STATUS_BADGES[t.status] || STATUS_BADGES.OPEN;
+        <div className="tk-split">
+          <ul id="table-platform-tickets" className="tk-queue" aria-label="Ticket queue">
+            {platformTickets.map((t) => {
+              const priority = priorityBadgeFor(t.priority);
+              const unread = unreadCounts[t.ticket_id] || 0;
+              const isSelected = isWide && selected?.ticket_id === t.ticket_id;
 
-                return (
-                  <tr
-                    key={t.ticket_id}
-                    id={`platform-ticket-row-${t.ticket_id}`}
-                    style={{
-                      borderBottom: '1px solid #f1f5f9',
-                      transition: 'background-color 0.1s ease',
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#fafafa')}
-                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+              return (
+                <li
+                  key={t.ticket_id}
+                  id={`platform-ticket-row-${t.ticket_id}`}
+                  className={`tk-item tk-item--${t.needs_triage ? 'warn' : priority.tone} ${isSelected ? 'is-selected' : ''}`}
+                >
+                  <button
+                    type="button"
+                    className="tk-item-main"
+                    aria-current={isSelected ? 'true' : undefined}
+                    onClick={() => choose(t)}
                   >
-                    {/* Ticket # */}
-                    <td style={{ padding: '14px 16px' }}>
-                      <span
-                        style={{
-                          fontFamily: 'monospace',
-                          fontWeight: '700',
-                          fontSize: '13px',
-                          color: '#0f172a',
-                          background: '#f1f5f9',
-                          padding: '3px 8px',
-                          borderRadius: '6px',
-                          border: '1px solid #e2e8f0',
-                        }}
-                      >
-                        {t.ticket_number}
-                      </span>
-                    </td>
-
-                    {/* Client & Requester */}
-                    <td style={{ padding: '14px 16px' }}>
-                      <div style={{ fontWeight: '700', color: '#0f172a' }}>
-                        {t.tenant_name || 'Organization'}
-                      </div>
-                      <div style={{ fontSize: '12px', color: '#64748b' }}>
-                        {t.requester_name || 'Requester'}
-                      </div>
-                    </td>
-
-                    {/* Subject */}
-                    <td style={{ padding: '14px 16px', maxWidth: '280px' }}>
-                      <div
-                        style={{
-                          fontWeight: '600',
-                          color: '#1e293b',
-                          marginBottom: '2px',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        {t.subject}
-                      </div>
-                      <div style={{ fontSize: '11px', color: t.needs_triage ? '#d97706' : '#64748b', fontWeight: t.needs_triage ? '600' : '400' }}>
-                        {t.needs_triage ? 'Other / Not Listed' : `${t.category_name || 'Uncategorized'}${t.sub_category_name ? ' ↳ ' + t.sub_category_name : ''}`}
-                      </div>
-                    </td>
-
-                    {/* Department */}
-                    <td style={{ padding: '14px 16px' }}>
-                      {t.needs_triage ? (
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            fontWeight: '600',
-                            color: '#b45309',
-                            background: '#fffbeb',
-                            padding: '3px 8px',
-                            borderRadius: '6px',
-                            border: '1px solid #fef3c7',
-                            fontSize: '12px',
-                          }}
-                        >
-                          <Layers size={13} color="#d97706" />
-                          <span>Pending Classification</span>
-                        </span>
-                      ) : (
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            fontWeight: '600',
-                            color: '#334155',
-                            background: '#f8fafc',
-                            padding: '3px 8px',
-                            borderRadius: '6px',
-                            border: '1px solid #e2e8f0',
-                            fontSize: '12px',
-                          }}
-                        >
-                          <Layers size={13} color="#64748b" />
-                          <span>{t.department_name}</span>
-                        </span>
-                      )}
-                    </td>
-
-                    {/* Priority */}
-                    <td style={{ padding: '14px 16px' }}>
-                      {t.needs_triage ? (
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            padding: '3px 9px',
-                            borderRadius: '999px',
-                            fontSize: '11px',
-                            fontWeight: '700',
-                            color: '#b45309',
-                            background: '#fef3c7',
-                            border: '1px solid #fde68a',
-                            letterSpacing: '0.04em',
-                          }}
-                        >
-                          Pending Review
-                        </span>
-                      ) : (
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            padding: '3px 9px',
-                            borderRadius: '999px',
-                            fontSize: '11px',
-                            fontWeight: '700',
-                            color: pBadge.color,
-                            background: pBadge.bg,
-                            border: `1px solid ${pBadge.border}`,
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.04em',
-                          }}
-                        >
-                          {pBadge.label}
-                        </span>
-                      )}
-                    </td>
-
-                    {/* Status */}
-                    <td style={{ padding: '14px 16px' }}>
-                      {t.needs_triage ? (
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            padding: '3px 9px',
-                            borderRadius: '999px',
-                            fontSize: '11px',
-                            fontWeight: '700',
-                            color: '#b45309',
-                            background: '#fef3c7',
-                            border: '1px solid #fde68a',
-                          }}
-                        >
-                          Needs Review
-                        </span>
-                      ) : (
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            padding: '3px 9px',
-                            borderRadius: '999px',
-                            fontSize: '11px',
-                            fontWeight: '700',
-                            color: sBadge.color,
-                            background: sBadge.bg,
-                            border: `1px solid ${sBadge.border}`,
-                          }}
-                        >
-                          {sBadge.label}
-                        </span>
-                      )}
-                    </td>
-
-                    {/* SLA Status */}
-                    <td style={{ padding: '14px 16px' }}>
+                    <span className="tk-item-row">
+                      <PriorityGlyph ticket={t} />
+                      <span className="tk-number">{t.ticket_number}</span>
+                      <span className="tk-item-client">{t.tenant_name || t.company_name || 'Organization'}</span>
+                      <span className="tk-item-time">{timeAgo(t.created_at)}</span>
+                    </span>
+                    <span className="tk-item-subject">{t.subject}</span>
+                    <span className="tk-item-meta">
+                      {t.needs_triage
+                        ? 'Other / Not listed'
+                        : `${t.category_name || 'Uncategorized'}${t.sub_category_name ? ` › ${t.sub_category_name}` : ''}`}
+                      {t.department_name && !t.needs_triage ? ` · ${t.department_name}` : ''}
+                      {t.requester_name ? ` · ${t.requester_name}` : ''}
+                    </span>
+                    <span className="tk-item-chips">
+                      <TicketChips ticket={t} />
                       <TicketSlaBadge ticket={t} />
-                    </td>
+                    </span>
+                  </button>
 
-                    {/* Assigned To */}
-                    <td style={{ padding: '14px 16px' }}>
-                      {t.assigned_to_name ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <div
-                            style={{
-                              width: '26px',
-                              height: '26px',
-                              borderRadius: '50%',
-                              background: '#eff6ff',
-                              color: '#2563eb',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontWeight: '700',
-                              fontSize: '11px',
-                              border: '1px solid #bfdbfe',
-                              flexShrink: 0,
-                            }}
-                          >
-                            {t.assigned_to_name.charAt(0).toUpperCase()}
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <div
-                              style={{
-                                fontSize: '13px',
-                                fontWeight: '700',
-                                color: '#1e293b',
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                maxWidth: '140px',
-                              }}
-                            >
-                              {t.assigned_to_name}
-                            </div>
-                            {t.assignee_duty && (
-                              <div
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '4px',
-                                  marginTop: '2px',
-                                }}
-                                title={
-                                  t.assignee_duty.shift_name
-                                    ? `${t.assignee_duty.shift_name}: ${t.assignee_duty.start_time || ''}–${t.assignee_duty.end_time || ''}`
-                                    : 'Shift Status'
-                                }
-                              >
-                                <span
-                                  style={{
-                                    display: 'inline-block',
-                                    width: '6px',
-                                    height: '6px',
-                                    borderRadius: '50%',
-                                    backgroundColor: t.assignee_duty.is_on_duty ? '#10b981' : '#94a3b8',
-                                    boxShadow: t.assignee_duty.is_on_duty ? '0 0 5px rgba(16, 185, 129, 0.6)' : 'none',
-                                    flexShrink: 0,
-                                  }}
-                                />
-                                <span
-                                  style={{
-                                    fontSize: '11px',
-                                    fontWeight: '600',
-                                    color: t.assignee_duty.is_on_duty ? '#047857' : '#64748b',
-                                    whiteSpace: 'nowrap',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    maxWidth: '135px',
-                                  }}
-                                >
-                                  {t.assignee_duty.is_on_duty ? 'On Duty' : 'Off Duty'}
-                                  {t.assignee_duty.shift_name ? ` · ${t.assignee_duty.shift_name}` : ''}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      ) : t.escalation_reason ? (
-                        <span
-                          id={`badge-escalation-${t.ticket_id}`}
-                          title={`Concern: ${t.escalation_reason}`}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            padding: '3px 8px',
-                            borderRadius: '999px',
-                            fontSize: '11px',
-                            fontWeight: '700',
-                            color: '#b91c1c',
-                            background: '#fef2f2',
-                            border: '1px solid #fecaca',
-                          }}
-                        >
-                          <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#ef4444' }} />
-                          {t.escalation_reason === 'NO_ON_DUTY_MEMBER' ? 'Concern: Off Duty' : 'Concern: Unstaffed'}
-                        </span>
-                      ) : (
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            padding: '2px 8px',
-                            borderRadius: '999px',
-                            fontSize: '11px',
-                            fontWeight: '600',
-                            color: t.needs_triage ? '#b45309' : '#64748b',
-                            background: t.needs_triage ? '#fef3c7' : '#f1f5f9',
-                            border: t.needs_triage ? '1px solid #fde68a' : '1px solid #e2e8f0',
-                          }}
-                        >
-                          {t.needs_triage ? 'Unclassified' : 'Unassigned'}
-                        </span>
-                      )}
-                    </td>
+                  <span className="tk-item-side">
+                    <Assignee ticket={t} compact />
+                    <span className="tk-item-actions">
+                      <button
+                        type="button"
+                        id={`btn-chat-platform-ticket-${t.ticket_id}`}
+                        className={`ui-btn ui-btn--sm ${unread > 0 ? 'ui-btn--danger' : 'ui-btn--ghost'}`}
+                        onClick={() => openChatFor(t.ticket_id)}
+                        title={unread > 0 ? 'New client message. Click to open live chat' : 'Open live chat'}
+                        aria-label={unread > 0 ? `Open live chat, ${unread} new messages` : 'Open live chat'}
+                      >
+                        <MessageSquare size={14} />
+                        {unread > 0 && <span>{unread}</span>}
+                      </button>
+                      <button
+                        type="button"
+                        id={`btn-review-ticket-${t.ticket_id}`}
+                        className={`ui-btn ui-btn--sm ${t.needs_triage ? 'ui-btn--primary' : 'ui-btn--secondary'}`}
+                        onClick={() => onOpenReview(t.ticket_id)}
+                      >
+                        <Eye size={14} />
+                        {t.needs_triage ? 'Classify' : 'Review'}
+                      </button>
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
 
-                    {/* Created */}
-                    <td style={{ padding: '14px 16px', color: '#64748b', fontSize: '12px' }}>
-                      {t.created_at ? new Date(t.created_at).toLocaleDateString() : '-'}
-                    </td>
-
-                    {/* Actions */}
-                    <td style={{ padding: '14px 16px', textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                        <button
-                          type="button"
-                          id={`btn-chat-platform-ticket-${t.ticket_id}`}
-                          onClick={() => openChat(t.ticket_id, false)}
-                          title={unreadCounts[t.ticket_id] > 0 ? 'New client message. Click to open live chat' : 'Open live chat'}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            padding: '6px 12px',
-                            borderRadius: '6px',
-                            // Red while the client has unread messages
-                            border: unreadCounts[t.ticket_id] > 0 ? '1px solid #fca5a5' : '1px solid #fed7aa',
-                            background: unreadCounts[t.ticket_id] > 0 ? '#fef2f2' : '#fff7ed',
-                            color: unreadCounts[t.ticket_id] > 0 ? '#dc2626' : '#ea580c',
-                            fontSize: '12px',
-                            fontWeight: '700',
-                            cursor: 'pointer',
-                            transition: 'all 0.15s ease',
-                          }}
-                        >
-                          <MessageSquare size={13} color={unreadCounts[t.ticket_id] > 0 ? '#dc2626' : '#ea580c'} />
-                          <span>Chat</span>
-                          {unreadCounts[t.ticket_id] > 0 && (
-                            <span
-                              style={{
-                                backgroundColor: '#ef4444',
-                                color: '#ffffff',
-                                fontSize: '10px',
-                                fontWeight: '800',
-                                padding: '1px 6px',
-                                borderRadius: '8px',
-                              }}
-                            >
-                              {unreadCounts[t.ticket_id]} New
-                            </span>
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          id={`btn-review-ticket-${t.ticket_id}`}
-                          onClick={() => onOpenReview(t.ticket_id)}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            padding: '6px 12px',
-                            borderRadius: '6px',
-                            border: t.needs_triage ? '1px solid #fde68a' : '1px solid #cbd5e1',
-                            background: t.needs_triage ? '#fef3c7' : '#ffffff',
-                            color: t.needs_triage ? '#92400e' : '#334155',
-                            fontSize: '12px',
-                            fontWeight: '700',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <Eye size={14} />
-                          <span>{t.needs_triage ? 'Classify' : 'Review'}</span>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          {isWide && selected && (
+            <TicketPane
+              ticket={selected}
+              unread={unreadCounts[selected.ticket_id] || 0}
+              onOpenReview={onOpenReview}
+              onOpenChat={openChatFor}
+            />
+          )}
         </div>
       )}
 
-      {/* Pagination Footer */}
       {!isLoading && pagination && pagination.total > 0 && (
         <Pagination
           currentPage={pagination.page}
@@ -481,6 +342,6 @@ export default function TicketTable({
           isLoading={isLoading}
         />
       )}
-    </div>
+    </section>
   );
 }

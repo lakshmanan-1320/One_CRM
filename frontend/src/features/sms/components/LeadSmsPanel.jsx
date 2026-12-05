@@ -49,7 +49,7 @@ export default function LeadSmsPanel({ leadId, lead }) {
                 <MessageStatusPill status={message.status} />
               </footer>
               {message.error_message && ['failed', 'rejected'].includes(message.status) && (
-                <footer><span style={{ color: '#b42318' }}>{message.error_message}</span></footer>
+                <footer><span style={{ color: 'var(--pa-bad, #b42318)' }}>{message.error_message}</span></footer>
               )}
             </div>
           ))}

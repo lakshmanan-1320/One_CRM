@@ -1,0 +1,307 @@
+/*
+ * Super Admin: create client — progress rail + live workspace preview beside the form.
+ */
+
+.cc-layout {
+    display: grid;
+    grid-template-columns: 290px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+}
+
+.cc-rail {
+    position: sticky;
+    top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.cc-progress {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    font-size: 12.5px;
+    color: var(--text-3);
+}
+
+.cc-progress b {
+    font-size: 15px;
+    color: var(--text-1);
+    font-variant-numeric: tabular-nums;
+}
+
+.cc-steps ol {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cc-step {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    width: 100%;
+    padding: 10px;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background .15s;
+}
+
+.cc-step:hover {
+    background: var(--fill-1);
+}
+
+/* Connector line between step marks */
+.cc-steps li:not(:last-child) .cc-step::after {
+    content: '';
+    position: absolute;
+    left: 24px;
+    top: 42px;
+    bottom: -6px;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--line-2);
+}
+
+.cc-steps li:not(:last-child) .cc-step.is-done::after {
+    background: var(--orange-soft);
+}
+
+.cc-step-mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--fill-2);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.cc-step.is-done .cc-step-mark {
+    background: var(--orange-gradient);
+    box-shadow: none;
+    color: #fff;
+}
+
+.cc-step.has-errors .cc-step-mark {
+    background: var(--bad-bg);
+    box-shadow: inset 0 0 0 1px var(--bad-line);
+    color: var(--bad);
+}
+
+.cc-step-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding-top: 1px;
+}
+
+.cc-step-text b {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-1);
+}
+
+.cc-step-text small {
+    font-size: 12px;
+    color: var(--text-4);
+}
+
+.cc-step.has-errors small {
+    color: var(--bad);
+}
+
+/* Live preview */
+.cc-preview {
+    background:
+        radial-gradient(120% 80% at 100% 0%, var(--orange-tint), transparent 60%),
+        var(--surface-1);
+}
+
+.cc-preview-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--text-4);
+}
+
+.cc-preview-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 14px 0;
+    min-width: 0;
+}
+
+.cc-preview-head > span:last-child {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.cc-preview-head b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15.5px;
+    color: var(--text-1);
+}
+
+.cc-preview-head small {
+    font-size: 12px;
+    color: var(--text-4);
+    text-transform: capitalize;
+}
+
+.cc-preview-logo {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
+    background: var(--orange-tint);
+    box-shadow: inset 0 0 0 1px var(--orange-tint-line);
+    color: var(--accent-fg);
+    font-weight: 700;
+}
+
+.cc-preview dl {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--line-1);
+}
+
+.cc-preview dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12.5px;
+}
+
+.cc-preview dt {
+    color: var(--text-4);
+}
+
+.cc-preview dd {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-1);
+    font-weight: 500;
+}
+
+/* Form column */
+.cc-form {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+}
+
+.cc-anchor {
+    scroll-margin-top: 16px;
+}
+
+/* FormSection (shared with tenant pages) carries its own bottom margin; the form column owns spacing here. */
+.cc-anchor > * {
+    margin-bottom: 0 !important;
+}
+
+.cc-branding {
+    padding: 26px 32px;
+}
+
+.cc-actions {
+    position: sticky;
+    bottom: 16px;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 10px 10px 20px;
+    border-radius: 18px;
+    background: var(--surface-2);
+    border: 1px solid var(--line-2);
+    box-shadow: var(--shadow-pop);
+}
+
+.cc-actions .ui-muted {
+    margin-right: auto;
+    font-size: 13px;
+}
+
+@media (max-width: 1023px) {
+    .cc-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .cc-rail {
+        position: static;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    }
+}
+
+@media (max-width: 560px) {
+    .cc-preview {
+        display: none;
+    }
+
+    .cc-steps ol {
+        flex-direction: row;
+        gap: 6px;
+    }
+
+    .cc-steps li {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .cc-step {
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 4px;
+        text-align: center;
+    }
+
+    .cc-steps li:not(:last-child) .cc-step::after,
+    .cc-step-text small {
+        display: none;
+    }
+
+    .cc-step-text b {
+        font-size: 12px;
+    }
+
+    .cc-actions .ui-muted {
+        flex-basis: 100%;
+    }
+
+    .cc-actions .ui-btn {
+        flex: 1;
+    }
+}

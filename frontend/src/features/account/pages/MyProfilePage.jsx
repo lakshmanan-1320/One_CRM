@@ -7,18 +7,15 @@
 
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { UserRound, Pencil, Save, X, KeyRound, Loader2 } from 'lucide-react';
+import { UserRound, Pencil, Save, X, KeyRound, Loader2, Mail, Phone, Lock } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useAccountStore } from '../store/useAccountStore';
 import { useAuth } from '../../../hooks/useAuth';
 import ConnectPhoneLine from '../../calling/components/ConnectPhoneLine';
-
-const box = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 22 };
-const labelStyle = { display: 'block', fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 6 };
-const valueStyle = { fontSize: 14, color: '#0f172a', minHeight: 20, wordBreak: 'break-word' };
-const inputStyle = { width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 14, background: '#fff' };
-const grid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 18 };
-const ghostBtn = { display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' };
+import { PageHeader } from '../../../components/ui/PageHeader';
+import { StatusChip } from '../../../components/ui/StatusChip';
+import { Avatar } from '../../../components/ui/Avatar';
+import '../../../styles/settings-pages.css';
 
 export default function MyProfilePage() {
   const navigate = useNavigate();
@@ -77,104 +74,89 @@ export default function MyProfilePage() {
   };
 
   if (isLoading && !me) {
-    return <main style={{ padding: 32, color: '#64748b' }}><Loader2 size={18} className="spin" /> Loading your profile…</main>;
+    return <main className="ui-page"><div className="ui-card st-loading"><Loader2 size={18} className="st-spin" /> Loading your profile…</div></main>;
   }
   if (!me) {
-    return <main style={{ padding: 32, color: '#b91c1c' }}>{error || 'Your profile is unavailable.'}</main>;
+    return <main className="ui-page"><div className="ui-card st-loading st-error">{error || 'Your profile is unavailable.'}</div></main>;
   }
 
+  const strength = (() => {
+    const value = passwords.newPassword;
+    if (!value) return 0;
+    return [value.length >= 8, /[A-Z]/.test(value) && /[a-z]/.test(value), /\d/.test(value), /[^A-Za-z0-9]/.test(value)].filter(Boolean).length;
+  })();
+  const strengthLabel = ['Too short', 'Weak', 'Fair', 'Good', 'Strong'][strength];
+  const mismatch = passwords.confirmPassword && passwords.newPassword !== passwords.confirmPassword;
+
   return (
-    <main style={{ display: 'grid', gap: 20 }}>
-      <section className="page-head">
-        <div>
-          <span className="eyebrow">ACCOUNT</span>
-          <h1>My Profile</h1>
-          <p>Your personal details and sign-in security.</p>
-        </div>
-      </section>
+    <main className="ui-page mp-page">
+      <PageHeader crumbs={['Account', 'My Profile']} title="My Profile" subtitle="Your personal details and sign-in security." icon={UserRound} />
 
-      <form onSubmit={handleSave} style={box}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <UserRound size={17} color="#64748b" /> Personal details
-          </h2>
-          {!isEditing ? (
-            <button type="button" style={ghostBtn} onClick={startEdit}><Pencil size={15} /> Edit</button>
-          ) : (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" style={ghostBtn} onClick={() => { setIsEditing(false); clearErrors(); }} disabled={isSaving}><X size={15} /> Cancel</button>
-              <button type="submit" className="primary" disabled={isSaving} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                {isSaving ? <Loader2 size={15} className="spin" /> : <Save size={15} />} Save
-              </button>
-            </div>
-          )}
-        </div>
-        <div style={grid}>
-          {[{ key: 'user_name', label: 'Full Name', type: 'text' }, { key: 'mobile', label: 'Mobile', type: 'tel' }].map((f) => (
-            <div key={f.key}>
-              <label htmlFor={`me-${f.key}`} style={labelStyle}>{f.label}</label>
-              {isEditing ? (
-                <>
-                  <input
-                    id={`me-${f.key}`}
-                    type={f.type}
-                    value={form[f.key]}
-                    onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                    style={{ ...inputStyle, borderColor: fieldErrors[f.key] ? '#f87171' : '#cbd5e1' }}
-                    aria-invalid={Boolean(fieldErrors[f.key])}
-                  />
-                  {fieldErrors[f.key] && <div style={{ color: '#b91c1c', fontSize: 12, marginTop: 4 }}>{fieldErrors[f.key]}</div>}
-                </>
-              ) : (
-                <div style={valueStyle}>{me[f.key] || <span style={{ color: '#94a3b8' }}>—</span>}</div>
-              )}
-            </div>
-          ))}
-          <div>
-            <span style={labelStyle}>Login Email</span>
-            <div style={valueStyle}>{me.email}</div>
-          </div>
-          <div>
-            <span style={labelStyle}>Role</span>
-            <div style={valueStyle}>{me.role_name}</div>
-          </div>
-        </div>
-      </form>
+      <div className="mp-layout">
+        <aside className="ui-card mp-card">
+          <div className="mp-cover" aria-hidden="true" />
+          <Avatar name={me.user_name || me.email} size="lg" accent />
+          <h2>{me.user_name || '—'}</h2>
+          <StatusChip tone="info" label={me.role_name || 'Member'} />
+          <dl>
+            <div><dt><Mail size={13} /> Login email</dt><dd>{me.email}</dd></div>
+            <div><dt><Phone size={13} /> Mobile</dt><dd>{me.mobile || '—'}</dd></div>
+          </dl>
+        </aside>
 
-      <form onSubmit={handlePassword} style={box}>
-        <h2 style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <KeyRound size={17} color="#64748b" /> Change password
-        </h2>
-        <p style={{ margin: '0 0 16px', fontSize: 13, color: '#64748b' }}>
-          Enter your current password and choose a new one (at least 8 characters). You will be signed out everywhere afterwards.
-        </p>
-        <div style={grid}>
-          {[
-            { key: 'currentPassword', label: 'Current password', auto: 'current-password' },
-            { key: 'newPassword', label: 'New password', auto: 'new-password' },
-            { key: 'confirmPassword', label: 'Confirm new password', auto: 'new-password' },
-          ].map((f) => (
-            <div key={f.key}>
-              <label htmlFor={`pw-${f.key}`} style={labelStyle}>{f.label}</label>
-              <input
-                id={`pw-${f.key}`}
-                type="password"
-                required
-                autoComplete={f.auto}
-                value={passwords[f.key]}
-                onChange={(e) => setPasswords((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                style={inputStyle}
-              />
+        <div className="mp-main">
+          <form onSubmit={handleSave} className="ui-card mp-section">
+            <header className="st-card-head">
+              <div><h2>Personal details</h2><p>Email and role are managed by your Client Admin.</p></div>
+              {!isEditing ? <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={startEdit}><Pencil size={14} /> Edit</button>
+                : <div className="st-head-actions">
+                  <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => { setIsEditing(false); clearErrors(); }} disabled={isSaving}><X size={14} /> Cancel</button>
+                  <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={isSaving}>{isSaving ? <Loader2 size={14} className="st-spin" /> : <Save size={14} />} Save</button>
+                </div>}
+            </header>
+            <div className="st-fields">
+              {[{ key: 'user_name', label: 'Full Name', type: 'text' }, { key: 'mobile', label: 'Mobile', type: 'tel' }].map((f) => (
+                <div key={f.key} className="st-field">
+                  <label htmlFor={`me-${f.key}`}>{f.label}</label>
+                  {isEditing ? <>
+                    <input id={`me-${f.key}`} className={`ui-input ${fieldErrors[f.key] ? 'is-invalid' : ''}`} type={f.type} value={form[f.key]}
+                      onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))} aria-invalid={Boolean(fieldErrors[f.key])} />
+                    {fieldErrors[f.key] && <small className="st-field-error">{fieldErrors[f.key]}</small>}
+                  </> : <div className="st-value">{me[f.key] || <i>Not set</i>}</div>}
+                </div>
+              ))}
+              <div className="st-field"><span className="st-label">Login Email</span><div className="st-value st-locked"><Lock size={13} /> {me.email}</div></div>
+              <div className="st-field"><span className="st-label">Role</span><div className="st-value st-locked"><Lock size={13} /> {me.role_name}</div></div>
             </div>
-          ))}
+          </form>
+
+          <form onSubmit={handlePassword} className="ui-card mp-section">
+            <header className="st-card-head">
+              <div><h2><KeyRound size={16} /> Change password</h2><p>At least 8 characters. You will be signed out everywhere afterwards.</p></div>
+            </header>
+            <div className="mp-password">
+              {[
+                { key: 'currentPassword', label: 'Current password', auto: 'current-password' },
+                { key: 'newPassword', label: 'New password', auto: 'new-password' },
+                { key: 'confirmPassword', label: 'Confirm new password', auto: 'new-password' },
+              ].map((f) => (
+                <div key={f.key} className="st-field">
+                  <label htmlFor={`pw-${f.key}`}>{f.label}</label>
+                  <input id={`pw-${f.key}`} className={`ui-input ${f.key === 'confirmPassword' && mismatch ? 'is-invalid' : ''}`} type="password" required autoComplete={f.auto}
+                    value={passwords[f.key]} onChange={(e) => setPasswords((prev) => ({ ...prev, [f.key]: e.target.value }))} />
+                  {f.key === 'newPassword' && <div className={`mp-strength s${strength}`} aria-live="polite"><span><i /><i /><i /><i /></span><small>{passwords.newPassword ? strengthLabel : 'Use letters, numbers and a symbol'}</small></div>}
+                  {f.key === 'confirmPassword' && mismatch && <small className="st-field-error">Passwords do not match.</small>}
+                </div>
+              ))}
+            </div>
+            <footer className="mp-footer">
+              <button type="submit" className="ui-btn ui-btn--primary" disabled={isChangingPassword}>{isChangingPassword ? <Loader2 size={15} className="st-spin" /> : <KeyRound size={15} />} Change password</button>
+            </footer>
+          </form>
+
+          <div className="mp-phone"><ConnectPhoneLine /></div>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-          <button type="submit" className="primary" disabled={isChangingPassword} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            {isChangingPassword ? <Loader2 size={15} className="spin" /> : <KeyRound size={15} />} Change password
-          </button>
-        </div>
-      </form>
-      <ConnectPhoneLine />
+      </div>
     </main>
   );
 }

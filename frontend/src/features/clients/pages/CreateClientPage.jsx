@@ -8,7 +8,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Loader2, Database } from 'lucide-react';
+import { ArrowLeft, Loader2, Database, Building2, Check, AlertCircle } from 'lucide-react';
 import { useClientStore } from '../store/useClientStore';
 import { CompanyInformationForm } from '../components/CompanyInformationForm';
 import { ClientAdminForm } from '../components/ClientAdminForm';
@@ -16,7 +16,9 @@ import { CreateClientSummary } from '../components/CreateClientSummary';
 import { FormError } from '../../../components/form/FormError';
 import { toast } from 'react-toastify';
 import { LogoPicker } from '../components/LogoPicker';
-import { readLogoFile } from '../../../utils/branding';
+import { readLogoFile, companyInitials } from '../../../utils/branding';
+import PageHeader from '../../../components/ui/PageHeader';
+import './create-client.css';
 
 const INITIAL_FORM = {
   company_name: '',
@@ -247,52 +249,39 @@ export function CreateClientPage() {
     setLogoFile(null);
   };
 
-  return (
-    <div style={{ width: '100%', boxSizing: 'border-box', padding: '10px 0 80px' }}>
-      {/* Top Breadcrumb / Back Action */}
-      <div style={{ marginBottom: '22px' }}>
-        <button
-          type="button"
-          onClick={() => navigate('/platform/clients')}
-          disabled={isCreating}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            background: 'none',
-            border: 'none',
-            color: '#64748b',
-            fontSize: '14px',
-            fontWeight: '600',
-            cursor: isCreating ? 'not-allowed' : 'pointer',
-            padding: '4px 0',
-            transition: 'color 0.15s ease',
-          }}
-          onMouseEnter={(e) => { if (!isCreating) e.currentTarget.style.color = '#0f172a'; }}
-          onMouseLeave={(e) => { if (!isCreating) e.currentTarget.style.color = '#64748b'; }}
-        >
-          <ArrowLeft size={16} />
-          <span>Back to Clients</span>
-        </button>
-      </div>
+  const filled = (keys) => keys.every((k) => String(formData[k] || '').trim());
+  const errorsIn = (keys) => keys.filter((k) => combinedErrors[k]).length;
+  const COMPANY_KEYS = ['company_name', 'company_code', 'industry', 'company_email', 'company_phone', 'country', 'timezone', 'currency', 'domain'];
+  const ADMIN_KEYS = ['admin_first_name', 'admin_email', 'admin_password'];
+  const steps = [
+    { id: 'cc-company', label: 'Company details', hint: 'Identity, contact & workspace domain', done: filled(COMPANY_KEYS), errors: errorsIn([...COMPANY_KEYS, 'website', 'state', 'city', 'address', 'postal_code']) },
+    { id: 'cc-branding', label: 'Branding', hint: 'Optional company logo', done: Boolean(logoFile), optional: true, errors: 0 },
+    { id: 'cc-admin', label: 'Client administrator', hint: 'First login for the workspace', done: filled(ADMIN_KEYS) && formData.admin_password.length >= 8, errors: errorsIn([...ADMIN_KEYS, 'admin_last_name', 'admin_phone']) },
+  ];
+  const doneCount = steps.filter((s) => s.done && !s.optional).length;
+  const requiredCount = steps.filter((s) => !s.optional).length;
 
-      {/* Page Header */}
-      <header style={{ marginBottom: '32px' }}>
-        <h1
-          style={{
-            fontSize: '28px',
-            fontWeight: '800',
-            color: '#0f172a',
-            margin: '0 0 6px',
-            letterSpacing: '-0.02em',
-          }}
-        >
-          Create Client
-        </h1>
-        <p style={{ fontSize: '15px', color: '#64748b', margin: 0 }}>
-          Create a new client company and its initial administrator.
-        </p>
-      </header>
+  const jumpTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  return (
+    <div className="ui-page cc-page">
+      <PageHeader
+        icon={Building2}
+        crumbs={['Platform', 'Clients', 'Create']}
+        title="Create client"
+        subtitle="Create a new client company and its initial administrator. An isolated tenant database is provisioned on submit."
+        actions={(
+          <button
+            type="button"
+            className="ui-btn ui-btn--secondary"
+            onClick={() => navigate('/platform/clients')}
+            disabled={isCreating}
+          >
+            <ArrowLeft size={16} />
+            Back to clients
+          </button>
+        )}
+      />
 
       {/* Global Server Error Banner */}
       <FormError
@@ -308,115 +297,115 @@ export function CreateClientPage() {
           onNavigateToList={() => navigate('/platform/clients?tab=all-clients')}
         />
       ) : (
-        /* Otherwise show the creation form */
-        <form onSubmit={handleSubmit} noValidate>
-          {/* Section 1: Company Information */}
-          <CompanyInformationForm
-            formData={formData}
-            errors={combinedErrors}
-            onChange={handleFieldChange}
-            disabled={isCreating}
-          />
+        <div className="cc-layout">
+          <aside className="cc-rail">
+            <div className="ui-card ui-card--tight cc-steps">
+              <div className="cc-progress">
+                <span>Setup progress</span>
+                <b>{doneCount}/{requiredCount}</b>
+              </div>
+              <div className="ui-progress"><span style={{ width: `${(doneCount / requiredCount) * 100}%` }} /></div>
+              <ol>
+                {steps.map((step, index) => (
+                  <li key={step.id}>
+                    <button
+                      type="button"
+                      className={`cc-step ${step.done ? 'is-done' : ''} ${step.errors ? 'has-errors' : ''}`}
+                      onClick={() => jumpTo(step.id)}
+                    >
+                      <span className="cc-step-mark" aria-hidden="true">
+                        {step.errors ? <AlertCircle size={15} /> : step.done ? <Check size={15} /> : index + 1}
+                      </span>
+                      <span className="cc-step-text">
+                        <b>{step.label}</b>
+                        <small>
+                          {step.errors
+                            ? `${step.errors} field${step.errors === 1 ? '' : 's'} to fix`
+                            : step.optional && !step.done ? `${step.hint}` : step.hint}
+                        </small>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </div>
 
-          {/* Company logo (optional) */}
-          <section
-            style={{
-              background: '#ffffff',
-              border: '1px solid #e2e8f0',
-              borderRadius: '16px',
-              padding: '24px 28px',
-              marginBottom: '24px',
-            }}
-          >
-            <h2 style={{ margin: '0 0 4px', fontSize: '16px', fontWeight: '800', color: '#0f172a' }}>Company Logo</h2>
-            <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#64748b' }}>
-              Shown in the client's workspace. The Client Admin can change it later.
-            </p>
-            <LogoPicker
-              file={logoFile}
-              companyName={formData.company_name}
-              onPick={setLogoFile}
-              onRemove={() => setLogoFile(null)}
-              disabled={isCreating}
-            />
-          </section>
+            <div className="ui-card ui-card--tight cc-preview" aria-label="Workspace preview">
+              <span className="cc-preview-label">Workspace preview</span>
+              <div className="cc-preview-head">
+                <span className="cc-preview-logo">{companyInitials(formData.company_name || 'New client')}</span>
+                <span>
+                  <b>{formData.company_name || 'Company name'}</b>
+                  <small>{formData.company_code || 'CODE'} · {formData.industry || 'industry'}</small>
+                </span>
+              </div>
+              <dl>
+                <div><dt>Domain</dt><dd>{formData.domain || 'workspace.yourcrm.com'}</dd></div>
+                <div><dt>Admin</dt><dd>{formData.admin_email || 'admin@company.com'}</dd></div>
+                <div><dt>Region</dt><dd>{[formData.timezone, formData.currency].filter(Boolean).join(' · ')}</dd></div>
+              </dl>
+            </div>
+          </aside>
 
-          {/* Section 2: Initial Client Admin */}
-          <ClientAdminForm
-            formData={formData}
-            errors={combinedErrors}
-            onChange={handleFieldChange}
-            disabled={isCreating}
-          />
+          <form onSubmit={handleSubmit} noValidate className="cc-form">
+            <div id="cc-company" className="cc-anchor">
+              <CompanyInformationForm
+                formData={formData}
+                errors={combinedErrors}
+                onChange={handleFieldChange}
+                disabled={isCreating}
+              />
+            </div>
 
-          {/* Form Actions Footer */}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'flex-end',
-              alignItems: 'center',
-              gap: '16px',
-              padding: '24px 0',
-              borderTop: '1px solid #e2e8f0',
-              marginTop: '12px',
-            }}
-          >
-            <button
-              type="button"
-              onClick={handleCancel}
-              disabled={isCreating}
-              style={{
-                padding: '12px 24px',
-                borderRadius: '10px',
-                fontSize: '14.5px',
-                fontWeight: '700',
-                color: '#64748b',
-                background: '#f1f5f9',
-                border: '1px solid #cbd5e1',
-                cursor: isCreating ? 'not-allowed' : 'pointer',
-                transition: 'background 0.15s ease',
-              }}
-              onMouseEnter={(e) => { if (!isCreating) e.currentTarget.style.background = '#e2e8f0'; }}
-              onMouseLeave={(e) => { if (!isCreating) e.currentTarget.style.background = '#f1f5f9'; }}
-            >
-              Cancel
-            </button>
+            <section id="cc-branding" className="ui-card cc-anchor cc-branding">
+              <div className="ui-card-head">
+                <div>
+                  <h3>Company logo</h3>
+                  <p>Shown in the client&apos;s workspace. The Client Admin can change it later.</p>
+                </div>
+                <span className="ui-chip ui-chip--muted">Optional</span>
+              </div>
+              <LogoPicker
+                file={logoFile}
+                companyName={formData.company_name}
+                onPick={setLogoFile}
+                onRemove={() => setLogoFile(null)}
+                disabled={isCreating}
+              />
+            </section>
 
-            <button
-              type="submit"
-              disabled={isCreating}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                padding: '12px 32px',
-                borderRadius: '10px',
-                fontSize: '15px',
-                fontWeight: '800',
-                color: '#ffffff',
-                background: isCreating ? '#94a3b8' : 'var(--accent, #f26b38)',
-                border: 'none',
-                cursor: isCreating ? 'not-allowed' : 'pointer',
-                boxShadow: isCreating ? 'none' : '0 4px 14px rgba(242, 107, 56, 0.28)',
-                transition: 'all 0.15s ease',
-              }}
-              onMouseEnter={(e) => { if (!isCreating) e.currentTarget.style.opacity = '0.92'; }}
-              onMouseLeave={(e) => { if (!isCreating) e.currentTarget.style.opacity = '1'; }}
-            >
-              {isCreating ? (
-                <>
-                  <Loader2 size={18} className="animate-spin" />
-                  <span>Creating Client...</span>
-                </>
-              ) : (
-                <>
-                  <Database size={18} />
-                  <span>Create Client</span>
-                </>
-              )}
-            </button>
-          </div>
-        </form>
+            <div id="cc-admin" className="cc-anchor">
+              <ClientAdminForm
+                formData={formData}
+                errors={combinedErrors}
+                onChange={handleFieldChange}
+                disabled={isCreating}
+              />
+            </div>
+
+            <div className="cc-actions">
+              <span className="ui-muted">
+                {doneCount === requiredCount ? 'Ready to provision the workspace.' : 'Complete the required sections to continue.'}
+              </span>
+              <button type="button" className="ui-btn ui-btn--ghost" onClick={handleCancel} disabled={isCreating}>
+                Cancel
+              </button>
+              <button type="submit" className="ui-btn ui-btn--primary" disabled={isCreating}>
+                {isCreating ? (
+                  <>
+                    <Loader2 size={18} className="animate-spin" />
+                    Creating client…
+                  </>
+                ) : (
+                  <>
+                    <Database size={18} />
+                    Create client
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

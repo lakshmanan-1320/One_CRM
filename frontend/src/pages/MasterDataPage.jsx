@@ -3,6 +3,9 @@ import { ChevronLeft, ChevronRight, Database, Mail, MessageCircle, Pencil, Plus,
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../hooks/useAuth';
+import { PageHeader } from '../components/ui/PageHeader';
+import { StatusChip } from '../components/ui/StatusChip';
+import { Modal } from '../components/ui/Modal';
 import './MasterDataPage.css';
 
 const ENDPOINT = '/crm/master-data/task-categories';
@@ -18,12 +21,14 @@ const PAGE_SIZE = 10;
 function MasterDataPagination({ page, pageCount, onPageChange }) {
   return <div className="master-data-pagination" aria-label="Master data pages">
     <span>Page {page} of {pageCount} · 10 per page</span>
-    <button type="button" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>Previous</button>
-    {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => (
-      <button key={number} type="button" className={page === number ? 'active' : ''}
-        aria-current={page === number ? 'page' : undefined} onClick={() => onPageChange(number)}>{number}</button>
-    ))}
-    <button type="button" disabled={page >= pageCount} onClick={() => onPageChange(page + 1)}>Next</button>
+    <div>
+      <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>Previous</button>
+      {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => (
+        <button key={number} type="button" className={`ui-btn ui-btn--sm ${page === number ? 'ui-btn--secondary' : 'ui-btn--ghost'}`}
+          aria-current={page === number ? 'page' : undefined} onClick={() => onPageChange(number)}>{number}</button>
+      ))}
+      <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" disabled={page >= pageCount} onClick={() => onPageChange(page + 1)}>Next</button>
+    </div>
   </div>;
 }
 
@@ -97,6 +102,7 @@ export default function MasterDataPage() {
     finally { setEmailLoading(false); }
   }, []);
   useEffect(() => { if (activeTab === 'email-templates') loadEmailTemplates(); }, [activeTab, loadEmailTemplates]);
+  useEffect(() => { loadWaTemplates(); loadEmailTemplates(); }, [loadWaTemplates, loadEmailTemplates]);
 
   const openWaCreate = () => { setWaEditing(null); setWaForm({ name: '', language: 'en_US', category: 'UTILITY', body: '' }); setWaModalOpen(true); };
   const openWaEdit = (template) => { setWaEditing(template); setWaForm({ name: template.name, language: template.language, category: template.category, body: template.components?.find((part) => part.type === 'BODY')?.text || '' }); setWaModalOpen(true); };
@@ -225,90 +231,121 @@ export default function MasterDataPage() {
     }
   };
 
+  const tabMeta = {
+    'task-categories': { icon: Database, hint: 'Organise tasks', count: categories.length },
+    'whatsapp-templates': { icon: MessageCircle, hint: 'Meta approved messages', count: waTemplates.length },
+    'email-templates': { icon: Mail, hint: 'Bulk mail content', count: emailTemplates.length },
+  };
+  const activeCategories = categories.filter((item) => item.is_active).length;
+  const waTone = (status) => (status === 'APPROVED' ? 'ok' : status === 'REJECTED' ? 'bad' : 'warn');
+  const highlight = (text = '') => String(text).split(/(\{\{[^}]+\}\})/g).map((part, index) => (/^\{\{/.test(part) ? <mark key={index}>{part}</mark> : <React.Fragment key={index}>{part}</React.Fragment>));
+
   return (
-    <main className="master-data-page">
-      <section className="page-head master-data-heading">
-        <div><span className="eyebrow">SETTINGS</span><h1>Master Data</h1><p>Manage reusable data and lists for your workspace.</p></div>
-      </section>
+    <main className="ui-page master-data-page">
+      <PageHeader crumbs={['Settings', 'Master Data']} title="Master Data" subtitle="Reusable lists and message templates shared across your workspace." icon={Database} />
 
-      <div className="master-data-tabbar">
-        <button type="button" className="master-data-tab-scroll" aria-label="Scroll tabs left" disabled={!tabScroll.canScrollLeft} onClick={() => scrollTabs(-1)}><ChevronLeft size={17} /></button>
-        <nav ref={tabScrollerRef} className="master-data-tabs" aria-label="Master data sections" onScroll={updateTabScroll}>
-          {visibleTabs.map((tab) => (
-            <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id}
-              className={activeTab === tab.id ? 'active' : ''} onClick={() => setActiveTab(tab.id)}>
-              {tab.id === 'task-categories' ? <Database size={16} /> : <MessageCircle size={16} />}<span>{tab.label}</span>
-            </button>
-          ))}
-        </nav>
-        <button type="button" className="master-data-tab-scroll" aria-label="Scroll tabs right" disabled={!tabScroll.canScrollRight} onClick={() => scrollTabs(1)}><ChevronRight size={17} /></button>
-      </div>
+      <nav ref={tabScrollerRef} onScroll={updateTabScroll} className="md-sources" role="tablist" aria-label="Master data sections">
+        {visibleTabs.map((tab) => {
+          const meta = tabMeta[tab.id]; const Icon = meta.icon;
+          return <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id} className={activeTab === tab.id ? 'is-on' : ''} onClick={() => setActiveTab(tab.id)}>
+            <span className="md-source-icon"><Icon size={18} /></span>
+            <span><b>{tab.label}</b><small>{meta.hint}</small></span>
+            <em>{meta.count}</em>
+          </button>;
+        })}
+      </nav>
 
-      {activeTab === 'task-categories' && hasTaskCategoriesFeature && <section className="master-data-section" role="tabpanel" aria-label="Task Category">
-        <header className="master-data-section-head">
-          <div><h2><Database size={19} /> Task Category</h2><p>Create and manage categories used to organize tasks.</p></div>
-          <button type="button" className="primary master-data-add" onClick={openCreate}><Plus size={16} /> Add Category</button>
-        </header>
-        <div className="master-data-toolbar">
-          <label className="master-data-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search task categories" aria-label="Search task categories" /></label>
-        </div>
-        <div className="card table-card master-data-table-wrap"><table className="master-data-table">
-          <thead><tr><th>Category Name</th><th>Description</th><th>Status</th><th>Actions</th></tr></thead>
-          <tbody>
-            {loading ? <tr><td colSpan="4" className="empty">Loading categories…</td></tr>
-              : visibleCategories.length === 0 ? <tr><td colSpan="4" className="empty">{categories.length ? 'No categories match your search.' : 'No task categories yet. Add one to get started.'}</td></tr>
-                : paginatedCategories.map((category) => <tr key={category.id || category.task_category_id}>
-                  <td><strong>{category.name}</strong></td><td>{category.description || '—'}</td>
-                  <td><button type="button" className={`master-data-status ${category.is_active ? 'active' : 'inactive'}`} title={`Click to mark ${category.is_active ? 'inactive' : 'active'}`} aria-label={`Mark ${category.name} ${category.is_active ? 'inactive' : 'active'}`} onClick={() => toggleCategoryStatus(category)}>{category.is_active ? 'Active' : 'Inactive'}</button></td>
-                  <td><div className="master-data-actions">
-                    <button type="button" title="Edit category" aria-label={`Edit ${category.name}`} onClick={() => openEdit(category)}><Pencil size={16} /></button>
-                    <button type="button" title="Delete category" aria-label={`Delete ${category.name}`} onClick={() => deleteCategory(category)}><Trash2 size={16} /></button>
-                  </div></td>
-                </tr>)}
-          </tbody>
-        </table>
+      {activeTab === 'task-categories' && hasTaskCategoriesFeature && <section className="md-split" role="tabpanel" aria-label="Task Category">
+        <div className="ui-card ui-card--flush md-list">
+          <header className="md-list-head">
+            <label className="ui-search md-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search task categories" aria-label="Search task categories" /></label>
+            <button type="button" className="ui-btn ui-btn--primary" onClick={openCreate}><Plus size={15} /> Add Category</button>
+          </header>
+          {loading ? <p className="md-empty">Loading categories…</p>
+            : visibleCategories.length === 0 ? <p className="md-empty">{categories.length ? 'No categories match your search.' : 'No task categories yet. Add one to get started.'}</p>
+              : <ul className="md-rows">{paginatedCategories.map((category) => <li key={category.id || category.task_category_id} className={category.is_active ? '' : 'is-off'}>
+                <span className="md-row-mark" aria-hidden="true">{(category.name || '?').slice(0, 1)}</span>
+                <div className="md-row-text"><b>{category.name}</b><small>{category.description || 'No description'}</small></div>
+                <button type="button" className={`md-toggle ${category.is_active ? 'is-on' : ''}`} title={`Click to mark ${category.is_active ? 'inactive' : 'active'}`} aria-label={`Mark ${category.name} ${category.is_active ? 'inactive' : 'active'}`} aria-pressed={Boolean(category.is_active)} onClick={() => toggleCategoryStatus(category)}><i />{category.is_active ? 'Active' : 'Inactive'}</button>
+                <div className="md-row-actions">
+                  <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" title="Edit category" aria-label={`Edit ${category.name}`} onClick={() => openEdit(category)}><Pencil size={15} /></button>
+                  <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm md-danger" title="Delete category" aria-label={`Delete ${category.name}`} onClick={() => deleteCategory(category)}><Trash2 size={15} /></button>
+                </div>
+              </li>)}</ul>}
           {!loading && visibleCategories.length > 0 && <MasterDataPagination page={activePage} pageCount={pageCount} onPageChange={setCurrentPage} />}
         </div>
+        <aside className="ui-card md-aside">
+          <h2>Category health</h2>
+          <div className="md-ring" style={{ '--pct': `${categories.length ? (activeCategories / categories.length) * 100 : 0}%` }}><b>{activeCategories}</b><small>of {categories.length} active</small></div>
+          <p>Inactive categories stay on existing tasks but are hidden when new tasks are created.</p>
+        </aside>
       </section>}
 
-      {activeTab === 'whatsapp-templates' && <section className="master-data-section" role="tabpanel" aria-label="WhatsApp Template">
-        <header className="master-data-section-head"><div><h2><MessageCircle size={19} /> WhatsApp Template</h2><p>Create templates for this workspace. Meta must approve a template before it can be sent.</p></div><button type="button" className="primary master-data-add" onClick={openWaCreate}><Plus size={16} /> Create Template</button></header>
-        <div className="card table-card master-data-table-wrap"><table className="master-data-table"><thead><tr><th>Name</th><th>Language</th><th>Category</th><th>Status</th><th>Message</th><th>Actions</th></tr></thead><tbody>
-          {waLoading ? <tr><td colSpan="6" className="empty">Loading templates…</td></tr> : waTemplates.length === 0 ? <tr><td colSpan="6" className="empty">No WhatsApp templates yet. Create one to submit it to Meta.</td></tr> : waTemplates.map((template) => <tr key={template.id || template.name}><td><strong>{template.name}</strong></td><td>{template.language}</td><td>{template.category}</td><td><span className={`master-data-status ${template.status === 'APPROVED' ? 'active' : 'inactive'}`}>{template.status || 'PENDING'}</span></td><td>{template.components?.find((part) => part.type === 'BODY')?.text || '—'}</td><td><div className="master-data-actions"><button type="button" title="Edit template" aria-label={`Edit ${template.name}`} onClick={() => openWaEdit(template)}><Pencil size={16} /></button><button type="button" title="Delete template" aria-label={`Delete ${template.name}`} onClick={() => deleteWaTemplate(template)}><Trash2 size={16} /></button></div></td></tr>)}
-        </tbody></table></div>
+      {activeTab === 'whatsapp-templates' && <section className="md-panel" role="tabpanel" aria-label="WhatsApp Template">
+        <header className="md-panel-head"><p>Meta must approve a template before it can be sent. Edits are resubmitted for review.</p><button type="button" className="ui-btn ui-btn--primary" onClick={openWaCreate}><Plus size={15} /> Create Template</button></header>
+        {waLoading ? <p className="ui-card md-empty">Loading templates…</p> : waTemplates.length === 0 ? <p className="ui-card md-empty">No WhatsApp templates yet. Create one to submit it to Meta.</p>
+          : <div className="md-wa-grid">{waTemplates.map((template) => <article key={template.id || template.name} className="ui-card md-wa">
+            <header><div><b>{template.name}</b><small>{template.language} · {String(template.category || '').toLowerCase()}</small></div><StatusChip tone={waTone(template.status)} label={template.status || 'PENDING'} dot /></header>
+            <div className="md-bubble">{highlight(template.components?.find((part) => part.type === 'BODY')?.text || '—')}</div>
+            <footer>
+              <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" aria-label={`Edit ${template.name}`} onClick={() => openWaEdit(template)}><Pencil size={14} /> Edit</button>
+              <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm md-danger" aria-label={`Delete ${template.name}`} onClick={() => deleteWaTemplate(template)}><Trash2 size={14} /> Delete</button>
+            </footer>
+          </article>)}</div>}
       </section>}
 
-      {activeTab === 'email-templates' && <section className="master-data-section" role="tabpanel" aria-label="Email Template">
-        <header className="master-data-section-head"><div><h2><Mail size={19} /> Email Template</h2><p>Create reusable subject and message templates for Bulk Mail campaigns.</p></div><button type="button" className="primary master-data-add" onClick={openEmailCreate}><Plus size={16} /> Create Template</button></header>
-        <div className="card table-card master-data-table-wrap"><table className="master-data-table"><thead><tr><th>Name</th><th>Subject</th><th>Message</th><th>Updated</th><th>Actions</th></tr></thead><tbody>
-          {emailLoading ? <tr><td colSpan="5" className="empty">Loading email templates…</td></tr> : emailTemplates.length === 0 ? <tr><td colSpan="5" className="empty">No email templates yet. Create one to use it in Bulk Mail.</td></tr> : emailTemplates.map((template) => <tr key={template.templateId}><td><strong>{template.name}</strong></td><td>{template.subject}</td><td>{template.body}</td><td>{template.updatedAt ? new Date(template.updatedAt).toLocaleDateString() : '—'}</td><td><div className="master-data-actions"><button type="button" title="Edit template" aria-label={`Edit ${template.name}`} onClick={() => openEmailEdit(template)}><Pencil size={16} /></button><button type="button" title="Delete template" aria-label={`Delete ${template.name}`} onClick={() => deleteEmailTemplate(template)}><Trash2 size={16} /></button></div></td></tr>)}
-        </tbody></table></div>
+      {activeTab === 'email-templates' && <section className="md-panel" role="tabpanel" aria-label="Email Template">
+        <header className="md-panel-head"><p>Reusable subject and message templates for Bulk Mail campaigns.</p><button type="button" className="ui-btn ui-btn--primary" onClick={openEmailCreate}><Plus size={15} /> Create Template</button></header>
+        {emailLoading ? <p className="ui-card md-empty">Loading email templates…</p> : emailTemplates.length === 0 ? <p className="ui-card md-empty">No email templates yet. Create one to use it in Bulk Mail.</p>
+          : <div className="md-letters">{emailTemplates.map((template) => <article key={template.templateId} className="ui-card md-letter">
+            <span className="md-letter-icon"><Mail size={18} /></span>
+            <div className="md-letter-body">
+              <small>{template.name}</small>
+              <b>{highlight(template.subject)}</b>
+              <p>{highlight(template.body)}</p>
+            </div>
+            <div className="md-letter-side">
+              <time>{template.updatedAt ? new Date(template.updatedAt).toLocaleDateString() : '—'}</time>
+              <div>
+                <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" title="Edit template" aria-label={`Edit ${template.name}`} onClick={() => openEmailEdit(template)}><Pencil size={15} /></button>
+                <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm md-danger" title="Delete template" aria-label={`Delete ${template.name}`} onClick={() => deleteEmailTemplate(template)}><Trash2 size={15} /></button>
+              </div>
+            </div>
+          </article>)}</div>}
       </section>}
 
-      {modalOpen && <div className="master-data-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setModalOpen(false); }}>
-        <section className="master-data-modal" role="dialog" aria-modal="true" aria-labelledby="master-data-modal-title">
-          <header><div><span className="eyebrow">TASK CATEGORY</span><h2 id="master-data-modal-title">{editingId ? 'Edit Category' : 'Add Category'}</h2></div><button type="button" aria-label="Close" onClick={() => setModalOpen(false)}><X size={19} /></button></header>
-          <form onSubmit={saveCategory}>
-            <label>Category Name<input name="name" value={form.name} onChange={updateForm} required maxLength="120" autoFocus placeholder="e.g. Follow-up" /></label>
-            <label>Description<textarea name="description" value={form.description} onChange={updateForm} maxLength="1000" rows="3" placeholder="Optional description" /></label>
-            <label className="master-data-active-field"><input type="checkbox" name="isActive" checked={form.isActive} onChange={updateForm} /> Active</label>
-            <footer><button type="button" onClick={() => setModalOpen(false)}>Cancel</button><button type="submit" className="primary" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save Changes' : 'Add Category'}</button></footer>
-          </form>
-        </section>
-      </div>}
+      <Modal open={modalOpen} onClose={() => { if (!saving) setModalOpen(false); }} title={editingId ? 'Edit Category' : 'Add Category'} subtitle="Task category"
+        footer={<><button type="button" className="ui-btn ui-btn--ghost" onClick={() => setModalOpen(false)}>Cancel</button><button type="submit" form="md-category-form" className="ui-btn ui-btn--primary" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save Changes' : 'Add Category'}</button></>}>
+        <form id="md-category-form" className="md-form" onSubmit={saveCategory}>
+          <label className="ui-field"><span>Category Name</span><input className="ui-input" name="name" value={form.name} onChange={updateForm} required maxLength="120" autoFocus placeholder="e.g. Follow-up" /></label>
+          <label className="ui-field"><span>Description</span><textarea className="ui-input md-textarea" name="description" value={form.description} onChange={updateForm} maxLength="1000" rows="3" placeholder="Optional description" /></label>
+          <label className="md-check"><input type="checkbox" name="isActive" checked={form.isActive} onChange={updateForm} /> Active</label>
+        </form>
+      </Modal>
 
-      {waModalOpen && <div className="master-data-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !waSaving) setWaModalOpen(false); }}><section className="master-data-modal" role="dialog" aria-modal="true" aria-labelledby="wa-template-title"><header><div><span className="eyebrow">WHATSAPP TEMPLATE</span><h2 id="wa-template-title">{waEditing ? 'Edit Template' : 'Create Template'}</h2></div><button type="button" aria-label="Close" onClick={() => setWaModalOpen(false)}><X size={19} /></button></header><form onSubmit={saveWaTemplate}>
-        {!waEditing && <><label>Template Name<input value={waForm.name} onChange={(event) => setWaForm((value) => ({ ...value, name: event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') }))} required maxLength="512" pattern="[a-z0-9_]+" placeholder="order_update" /></label><label>Language<input value={waForm.language} onChange={(event) => setWaForm((value) => ({ ...value, language: event.target.value }))} required maxLength="20" placeholder="en_US" /></label><label>Category<select value={waForm.category} onChange={(event) => setWaForm((value) => ({ ...value, category: event.target.value }))}><option value="UTILITY">Utility</option><option value="MARKETING">Marketing</option></select></label></>}
-        <label>Message Body<textarea value={waForm.body} onChange={(event) => setWaForm((value) => ({ ...value, body: event.target.value }))} required maxLength="1024" rows="5" placeholder="Hello {{1}}, your order is ready." /></label><p className="muted" style={{ margin: 0, fontSize: 12 }}>Use numbered placeholders such as {'{{1}}'}. Meta reviews new and edited templates; they appear in the WhatsApp sender after approval.</p><footer><button type="button" onClick={() => setWaModalOpen(false)}>Cancel</button><button type="submit" className="primary" disabled={waSaving}>{waSaving ? 'Submitting…' : waEditing ? 'Save and Resubmit' : 'Submit for Review'}</button></footer>
-      </form></section></div>}
+      <Modal open={waModalOpen} onClose={() => { if (!waSaving) setWaModalOpen(false); }} title={waEditing ? 'Edit Template' : 'Create Template'} subtitle="WhatsApp template"
+        footer={<><button type="button" className="ui-btn ui-btn--ghost" onClick={() => setWaModalOpen(false)}>Cancel</button><button type="submit" form="md-wa-form" className="ui-btn ui-btn--primary" disabled={waSaving}>{waSaving ? 'Submitting…' : waEditing ? 'Save and Resubmit' : 'Submit for Review'}</button></>}>
+        <form id="md-wa-form" className="md-form" onSubmit={saveWaTemplate}>
+          {!waEditing && <div className="md-form-row">
+            <label className="ui-field"><span>Template Name</span><input className="ui-input" value={waForm.name} onChange={(event) => setWaForm((value) => ({ ...value, name: event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') }))} required maxLength="512" pattern="[a-z0-9_]+" placeholder="order_update" /></label>
+            <label className="ui-field"><span>Language</span><input className="ui-input" value={waForm.language} onChange={(event) => setWaForm((value) => ({ ...value, language: event.target.value }))} required maxLength="20" placeholder="en_US" /></label>
+            <label className="ui-field"><span>Category</span><select className="ui-select" value={waForm.category} onChange={(event) => setWaForm((value) => ({ ...value, category: event.target.value }))}><option value="UTILITY">Utility</option><option value="MARKETING">Marketing</option></select></label>
+          </div>}
+          <label className="ui-field"><span>Message Body</span><textarea className="ui-input md-textarea" value={waForm.body} onChange={(event) => setWaForm((value) => ({ ...value, body: event.target.value }))} required maxLength="1024" rows="5" placeholder="Hello {{1}}, your order is ready." /></label>
+          {waForm.body && <div className="md-bubble md-bubble--preview">{highlight(waForm.body)}</div>}
+          <p className="md-hint">Use numbered placeholders such as {'{{1}}'}. Meta reviews new and edited templates; they appear in the WhatsApp sender after approval.</p>
+        </form>
+      </Modal>
 
-      {emailModalOpen && <div className="master-data-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !emailSaving) setEmailModalOpen(false); }}><section className="master-data-modal" role="dialog" aria-modal="true" aria-labelledby="email-template-title"><header><div><span className="eyebrow">EMAIL TEMPLATE</span><h2 id="email-template-title">{emailEditing ? 'Edit Template' : 'Create Template'}</h2></div><button type="button" aria-label="Close" onClick={() => setEmailModalOpen(false)}><X size={19} /></button></header><form onSubmit={saveEmailTemplate}>
-        <label>Template Name<input value={emailForm.name} onChange={(event) => setEmailForm((value) => ({ ...value, name: event.target.value }))} required maxLength="120" placeholder="e.g. New lead introduction" /></label>
-        <label>Email Subject<input value={emailForm.subject} onChange={(event) => setEmailForm((value) => ({ ...value, subject: event.target.value }))} required maxLength="250" placeholder="e.g. Hello {{name}}, welcome" /></label>
-        <label>Message Body<textarea value={emailForm.body} onChange={(event) => setEmailForm((value) => ({ ...value, body: event.target.value }))} required maxLength="100000" rows="7" placeholder="Write your reusable email message…" /></label>
-        <p className="muted" style={{ margin: 0, fontSize: 12 }}>Personalize with {'{{name}}'} and {'{{email}}'}. These values are filled from each selected lead when the campaign sends.</p>
-        <footer><button type="button" onClick={() => setEmailModalOpen(false)}>Cancel</button><button type="submit" className="primary" disabled={emailSaving}>{emailSaving ? 'Saving…' : emailEditing ? 'Save Changes' : 'Create Template'}</button></footer>
-      </form></section></div>}
+      <Modal open={emailModalOpen} onClose={() => { if (!emailSaving) setEmailModalOpen(false); }} size="lg" title={emailEditing ? 'Edit Template' : 'Create Template'} subtitle="Email template"
+        footer={<><button type="button" className="ui-btn ui-btn--ghost" onClick={() => setEmailModalOpen(false)}>Cancel</button><button type="submit" form="md-email-form" className="ui-btn ui-btn--primary" disabled={emailSaving}>{emailSaving ? 'Saving…' : emailEditing ? 'Save Changes' : 'Create Template'}</button></>}>
+        <form id="md-email-form" className="md-form" onSubmit={saveEmailTemplate}>
+          <label className="ui-field"><span>Template Name</span><input className="ui-input" value={emailForm.name} onChange={(event) => setEmailForm((value) => ({ ...value, name: event.target.value }))} required maxLength="120" placeholder="e.g. New lead introduction" /></label>
+          <label className="ui-field"><span>Email Subject</span><input className="ui-input" value={emailForm.subject} onChange={(event) => setEmailForm((value) => ({ ...value, subject: event.target.value }))} required maxLength="250" placeholder="e.g. Hello {{name}}, welcome" /></label>
+          <label className="ui-field"><span>Message Body</span><textarea className="ui-input md-textarea" value={emailForm.body} onChange={(event) => setEmailForm((value) => ({ ...value, body: event.target.value }))} required maxLength="100000" rows="7" placeholder="Write your reusable email message…" /></label>
+          <p className="md-hint">Personalize with {'{{name}}'} and {'{{email}}'}. These values are filled from each selected lead when the campaign sends.</p>
+        </form>
+      </Modal>
     </main>
   );
 }

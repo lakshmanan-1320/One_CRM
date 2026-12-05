@@ -1,0 +1,823 @@
+/*
+ * Super Admin organization hierarchy: tree canvas (Figma "Create hierarchy" 1290 feel —
+ * dotted canvas, connector lines, people cards) + matrix table + member/manager dialogs.
+ * Replaces the page's former inline <style> block; everything reads theme tokens.
+ */
+
+@keyframes org-spin { to { transform: rotate(360deg); } }
+.org-hierarchy-page .spin,
+.org-modal-backdrop .spin { animation: org-spin 1s linear infinite; }
+
+/* ── Metric strip ───────────────────────────────────────────────────────── */
+.org-metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.org-metric-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 20px;
+    border-radius: var(--radius-card, 24px);
+    background: var(--surface-1);
+    border: 1px solid var(--line-1);
+    box-shadow: var(--shadow-card);
+}
+
+.org-metric-icon-box {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+    background: var(--orange-tint);
+    box-shadow: inset 0 0 0 1px var(--orange-tint-line);
+    color: var(--orange-soft);
+}
+
+.org-metric-val {
+    font: 700 24px/1.1 'DM Sans', system-ui, sans-serif;
+    color: var(--text-1);
+    font-variant-numeric: tabular-nums;
+}
+
+.org-metric-lbl {
+    margin-top: 2px;
+    font-size: 12.5px;
+    color: var(--text-4);
+}
+
+/* ── Control card ───────────────────────────────────────────────────────── */
+.org-control-card {
+    overflow: hidden;
+}
+
+.org-filters-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--line-1);
+}
+
+.org-search-box {
+    flex: 0 1 300px;
+}
+
+.org-dept-select {
+    width: auto;
+    min-width: 170px;
+}
+
+.org-counter-badge {
+    margin-left: auto;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--fill-1);
+    font-size: 12.5px;
+    color: var(--text-3);
+    white-space: nowrap;
+}
+
+.org-counter-badge b {
+    color: var(--text-1);
+}
+
+/* ── Tree canvas ────────────────────────────────────────────────────────── */
+.org-tree-canvas {
+    width: 100%;
+    min-height: 480px;
+    overflow-x: auto;
+    padding: 32px 16px 40px;
+    box-sizing: border-box;
+    background-color: var(--fill-1);
+    background-image: radial-gradient(var(--line-2) 1px, transparent 1.4px);
+    background-size: 22px 22px;
+}
+
+.org-tree-wrapper {
+    display: flex;
+    justify-content: center;
+    min-width: fit-content;
+    margin: 0 auto;
+}
+
+.org-tree-root,
+.org-tree-root ul {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.org-tree-root ul {
+    padding-top: 26px;
+}
+
+.org-tree-node {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 26px 8px 0;
+}
+
+/* Connector lines */
+.org-tree-node::before,
+.org-tree-node::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 50%;
+    width: 50%;
+    height: 26px;
+    border-top: 2px solid var(--line-3);
+}
+
+.org-tree-node::after {
+    right: auto;
+    left: 50%;
+    border-left: 2px solid var(--line-3);
+}
+
+.org-tree-node:only-child::before,
+.org-tree-node:only-child::after {
+    display: none;
+}
+
+.org-tree-node:only-child {
+    padding-top: 0;
+}
+
+.org-tree-node:first-child::before,
+.org-tree-node:last-child::after {
+    border: 0 none;
+}
+
+.org-tree-node:first-child::after {
+    border-radius: 10px 0 0 0;
+}
+
+.org-tree-node:last-child::before {
+    border-right: 2px solid var(--line-3);
+    border-radius: 0 10px 0 0;
+}
+
+.org-tree-root ul::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 0;
+    height: 26px;
+    border-left: 2px solid var(--line-3);
+}
+
+/* People cards */
+.org-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 188px;
+    padding: 16px 12px 12px;
+    border-radius: 20px;
+    background: var(--surface-1-solid);
+    border: 1px solid var(--line-2);
+    box-shadow: var(--shadow-card);
+    text-align: center;
+    transition: transform .15s var(--ease), border-color .15s;
+}
+
+.org-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--orange-tint-line);
+}
+
+.org-card-root {
+    border-color: var(--orange-tint-line);
+    background:
+        radial-gradient(120% 70% at 50% 0%, var(--orange-tint), transparent 70%),
+        var(--surface-1-solid);
+    box-shadow: var(--shadow-card), 0 10px 30px -14px var(--orange);
+}
+
+.org-card-avatar {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    margin-bottom: 10px;
+    border-radius: 50%;
+    background: var(--fill-2);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    color: var(--text-1);
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.org-card-root .org-card-avatar {
+    background: var(--orange-gradient);
+    box-shadow: 0 6px 16px -6px var(--orange);
+    color: #fff;
+}
+
+.org-card-actions-top {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: flex;
+    gap: 4px;
+}
+
+.org-card-action-btn,
+.org-card-crown-badge {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid var(--line-2);
+    background: var(--fill-1);
+    color: var(--text-3);
+}
+
+.org-card-action-btn {
+    cursor: pointer;
+}
+
+.org-card-action-btn:hover {
+    border-color: var(--orange-tint-line);
+    color: var(--orange-soft);
+}
+
+.org-card-crown-badge {
+    border-color: var(--orange-tint-line);
+    background: var(--orange-tint);
+}
+
+.org-card-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--text-1);
+}
+
+.org-card-role {
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--text-3);
+}
+
+.org-card-dept {
+    margin: 8px 0;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--fill-2);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-2);
+}
+
+.org-card-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    color: var(--ok);
+}
+
+.status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ok);
+    box-shadow: 0 0 0 3px var(--ok-bg);
+}
+
+.org-card-children-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--line-2);
+    background: var(--fill-1);
+    color: var(--text-2);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.org-card-children-pill:hover {
+    border-color: var(--orange-tint-line);
+    color: var(--orange-soft);
+}
+
+.org-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 400px;
+    text-align: center;
+    color: var(--text-3);
+}
+
+.org-empty-state h3 {
+    margin: 6px 0 0;
+    color: var(--text-1);
+}
+
+.org-empty-state p {
+    margin: 0;
+    font-size: 13px;
+}
+
+/* ── Matrix ─────────────────────────────────────────────────────────────── */
+.org-matrix-table-wrapper {
+    overflow-x: auto;
+}
+
+.org-matrix-table {
+    width: 100%;
+    min-width: 880px;
+    border-collapse: collapse;
+}
+
+.org-matrix-table th {
+    padding: 12px 18px;
+    background: var(--fill-1);
+    border-bottom: 1px solid var(--line-1);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: .05em;
+    text-align: left;
+    text-transform: uppercase;
+    color: var(--text-4);
+}
+
+.org-matrix-table td {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--line-1);
+    font-size: 13px;
+    color: var(--text-2);
+    vertical-align: middle;
+}
+
+.org-matrix-table tbody tr:hover td {
+    background: var(--fill-1);
+}
+
+.org-matrix-table td span:not([class]) {
+    display: inline;
+    margin: 0;
+    font-size: inherit;
+}
+
+.matrix-avatar,
+.matrix-mgr-avatar,
+.directs-hero-avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--fill-2);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    color: var(--text-1);
+    font-size: 12.5px;
+    font-weight: 700;
+}
+
+.matrix-mgr-avatar {
+    width: 28px;
+    height: 28px;
+    font-size: 10.5px;
+}
+
+.matrix-role-pill,
+.matrix-dept-pill,
+.matrix-root-tag,
+.matrix-direct-admin-tag,
+.sub-count-badge {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 5px;
+    margin: 0 !important;
+    padding: 3px 9px;
+    border-radius: 8px;
+    font-size: 11.5px !important;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.matrix-role-pill {
+    background: var(--fill-2);
+    color: var(--text-1) !important;
+}
+
+.matrix-dept-pill {
+    background: var(--info-bg);
+    box-shadow: inset 0 0 0 1px var(--info-line);
+    color: var(--info) !important;
+}
+
+.matrix-root-tag,
+.matrix-direct-admin-tag {
+    background: var(--orange-tint);
+    box-shadow: inset 0 0 0 1px var(--orange-tint-line);
+    color: var(--accent-fg) !important;
+}
+
+.sub-count-badge {
+    background: var(--violet-bg);
+    color: var(--violet) !important;
+}
+
+.matrix-mgr-cell,
+.directs-mgr-box-user {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.matrix-mgr-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-1);
+}
+
+.matrix-mgr-sub {
+    font-size: 11.5px;
+    color: var(--text-4);
+}
+
+.matrix-directs-btn,
+.matrix-action-btn,
+.direct-action-btn,
+.directs-mgr-edit-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--line-2);
+    background: var(--fill-1);
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color .15s, color .15s;
+}
+
+.matrix-action-btn {
+    width: 30px;
+    height: 30px;
+    justify-content: center;
+    padding: 0;
+    border-radius: 9px;
+}
+
+.matrix-directs-btn:hover,
+.matrix-action-btn:hover,
+.direct-action-btn:hover,
+.directs-mgr-edit-link:hover {
+    border-color: var(--orange-tint-line);
+    color: var(--orange-soft);
+}
+
+/* ── Dialogs ────────────────────────────────────────────────────────────── */
+.org-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: var(--scrim);
+    backdrop-filter: blur(4px);
+}
+
+.org-modal-card,
+.org-directs-modal-card {
+    width: 100%;
+    max-width: 500px;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 24px;
+    border-radius: 24px;
+    background: var(--surface-2);
+    border: 1px solid var(--line-2);
+    box-shadow: var(--shadow-pop);
+    color: var(--text-1);
+}
+
+.org-directs-modal-card {
+    display: flex;
+    flex-direction: column;
+    max-width: 760px;
+    padding: 0;
+    overflow: hidden;
+}
+
+.org-modal-header,
+.org-directs-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.org-directs-modal-header {
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--line-1);
+}
+
+.org-header-icon-box {
+    display: grid;
+    place-items: center;
+    flex: none;
+    background: var(--orange-gradient);
+}
+
+.org-modal-close {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: var(--fill-2);
+    color: var(--text-3);
+    cursor: pointer;
+}
+
+.org-modal-close:hover {
+    color: var(--text-1);
+}
+
+.org-modal-label {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-2);
+}
+
+.org-modal-select {
+    height: 42px;
+    padding: 0 12px;
+    border-radius: 12px;
+    border: 1px solid var(--line-2);
+    background: var(--surface-input);
+    color: var(--text-1);
+    font-size: 13.5px;
+}
+
+.org-modal-actions,
+.org-directs-modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 20px;
+}
+
+.org-directs-modal-footer {
+    margin: 0;
+    padding: 14px 24px;
+    border-top: 1px solid var(--line-1);
+}
+
+.org-btn-primary,
+.org-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 18px;
+    border-radius: 999px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.org-btn-primary {
+    border: 0;
+    background: var(--orange-gradient);
+    color: #fff;
+}
+
+.org-btn-primary:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+.org-btn-secondary {
+    border: 1px solid var(--line-2);
+    background: var(--fill-1);
+    color: var(--text-1);
+}
+
+.org-directs-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 20px 24px;
+    overflow-y: auto;
+}
+
+.directs-member-hero {
+    display: grid;
+    grid-template-columns: 1fr 260px;
+    gap: 14px;
+}
+
+.directs-hero-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 16px;
+    border-radius: 18px;
+    background: var(--fill-1);
+    border: 1px solid var(--line-1);
+}
+
+.directs-hero-avatar {
+    width: 52px;
+    height: 52px;
+    background: var(--orange-gradient);
+    box-shadow: none;
+    color: #fff;
+    font-size: 16px;
+}
+
+.directs-hero-name-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.directs-hero-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 10px;
+}
+
+.directs-manager-box {
+    padding: 16px;
+    border-radius: 18px;
+    background: var(--fill-1);
+    border: 1px solid var(--line-1);
+}
+
+.directs-mgr-box-label,
+.directs-chain-title {
+    margin-bottom: 10px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--text-4);
+}
+
+.directs-mgr-box-content {
+    display: flex;
+    align-items: center;
+}
+
+.directs-mgr-edit-link {
+    margin-left: auto;
+    padding: 4px 9px;
+    font-size: 11.5px;
+}
+
+.directs-chain-flow {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.directs-chain-node {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: var(--fill-1);
+    border: 1px solid var(--line-2);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-2);
+}
+
+.directs-chain-node.active {
+    border-color: var(--orange-tint-line);
+    background: var(--orange-tint);
+    color: var(--accent-fg);
+}
+
+.chain-dot-active {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--orange-soft);
+}
+
+.directs-list-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.directs-empty-box {
+    padding: 28px;
+    border-radius: 18px;
+    border: 1px dashed var(--line-3);
+    text-align: center;
+}
+
+.directs-empty-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--fill-2);
+}
+
+.directs-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    gap: 10px;
+}
+
+.direct-card-item {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 16px;
+    background: var(--fill-1);
+    border: 1px solid var(--line-1);
+}
+
+.direct-card-left {
+    display: flex;
+    gap: 12px;
+}
+
+.direct-card-actions {
+    display: flex;
+    gap: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line-1);
+}
+
+@media (max-width: 1100px) {
+    .org-metrics-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 720px) {
+    .org-metrics-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .org-search-box {
+        flex-basis: 100%;
+    }
+
+    .org-counter-badge {
+        margin-left: 0;
+    }
+
+    .directs-member-hero {
+        grid-template-columns: 1fr;
+    }
+}

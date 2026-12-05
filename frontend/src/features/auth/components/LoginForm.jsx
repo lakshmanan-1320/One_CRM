@@ -84,7 +84,7 @@ export function LoginForm({
               style={{
                 marginTop: 0,
                 paddingRight: '36px',
-                borderColor: validationErrors.email ? '#ef4444' : undefined,
+                borderColor: validationErrors.email ? 'var(--pa-bad-line, #ef4444)' : undefined,
               }}
             />
             <span
@@ -93,7 +93,7 @@ export function LoginForm({
                 right: '12px',
                 top: '50%',
                 transform: 'translateY(-50%)',
-                color: '#94a3b8',
+                color: 'var(--pa-text-4, #94a3b8)',
                 display: 'flex',
                 alignItems: 'center',
                 pointerEvents: 'none',
@@ -103,7 +103,7 @@ export function LoginForm({
             </span>
           </div>
           {validationErrors.email && (
-            <span style={{ color: '#ef4444', fontSize: '11px', display: 'block', marginTop: '4px' }}>
+            <span style={{ color: 'var(--pa-bad, #ef4444)', fontSize: '11px', display: 'block', marginTop: '4px' }}>
               {validationErrors.email}
             </span>
           )}
@@ -127,7 +127,7 @@ export function LoginForm({
               style={{
                 marginTop: 0,
                 paddingRight: '36px',
-                borderColor: validationErrors.password ? '#ef4444' : undefined,
+                borderColor: validationErrors.password ? 'var(--pa-bad-line, #ef4444)' : undefined,
               }}
             />
             <button
@@ -142,7 +142,7 @@ export function LoginForm({
                 background: 'none',
                 border: 'none',
                 cursor: 'pointer',
-                color: '#94a3b8',
+                color: 'var(--pa-text-4, #94a3b8)',
                 display: 'flex',
                 alignItems: 'center',
                 padding: '4px',
@@ -152,7 +152,7 @@ export function LoginForm({
             </button>
           </div>
           {validationErrors.password && (
-            <span style={{ color: '#ef4444', fontSize: '11px', display: 'block', marginTop: '4px' }}>
+            <span style={{ color: 'var(--pa-bad, #ef4444)', fontSize: '11px', display: 'block', marginTop: '4px' }}>
               {validationErrors.password}
             </span>
           )}

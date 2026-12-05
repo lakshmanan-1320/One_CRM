@@ -1,28 +1,39 @@
 /**
  * frontend/src/pages/platform/tickets/components/TicketStatusBadge.jsx
  *
- * Reusable pill badges for Ticket Status and Priority.
+ * Reusable pill badges for Ticket Status, Priority and SLA state.
  */
 
 import React from 'react';
 
 export const STATUS_BADGES = {
-  OPEN: { label: 'Open', color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
-  IN_PROGRESS: { label: 'In Progress', color: '#d97706', bg: '#fef3c7', border: '#fde68a' },
-  PENDING_CLIENT: { label: 'Waiting for Client', color: '#7c3aed', bg: '#f5f3ff', border: '#ddd6fe' },
-  RESOLVED: { label: 'Resolved', color: '#16a34a', bg: '#f0fdf4', border: '#bbf7d0' },
-  CLOSED: { label: 'Closed', color: '#64748b', bg: '#f1f5f9', border: '#cbd5e1' },
+  OPEN: { label: 'Open', tone: 'info', color: 'var(--pa-accent-fg, #2563eb)', bg: 'var(--pa-accent-tint, #eff6ff)', border: 'var(--pa-accent-line, #bfdbfe)' },
+  IN_PROGRESS: { label: 'In Progress', tone: 'warn', color: 'var(--pa-warn, #d97706)', bg: 'var(--pa-warn-bg, #fef3c7)', border: 'var(--pa-warn-line, #fde68a)' },
+  PENDING_CLIENT: { label: 'Waiting for Client', tone: 'violet', color: 'var(--pa-violet, #7c3aed)', bg: 'var(--pa-violet-bg, #f5f3ff)', border: 'var(--pa-violet-line, #ddd6fe)' },
+  RESOLVED: { label: 'Resolved', tone: 'ok', color: 'var(--pa-ok, #16a34a)', bg: 'var(--pa-ok-bg, #f0fdf4)', border: 'var(--pa-ok-line, #bbf7d0)' },
+  CLOSED: { label: 'Closed', tone: 'muted', color: 'var(--pa-text-3, #64748b)', bg: 'var(--pa-fill-2, #f1f5f9)', border: 'var(--pa-line-3, #cbd5e1)' },
 };
 
 export const PRIORITY_BADGES = {
-  low: { label: 'Low', color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
-  medium: { label: 'Medium', color: '#d97706', bg: '#fef3c7', border: '#fde68a' },
-  high: { label: 'High', color: '#ea580c', bg: '#fff7ed', border: '#fed7aa' },
-  urgent: { label: 'Urgent', color: '#dc2626', bg: '#fef2f2', border: '#fecaca' },
+  low: { label: 'Low', tone: 'info', color: 'var(--pa-accent-fg, #2563eb)', bg: 'var(--pa-accent-tint, #eff6ff)', border: 'var(--pa-accent-line, #bfdbfe)' },
+  medium: { label: 'Medium', tone: 'warn', color: 'var(--pa-warn, #d97706)', bg: 'var(--pa-warn-bg, #fef3c7)', border: 'var(--pa-warn-line, #fde68a)' },
+  high: { label: 'High', tone: 'accent', color: 'var(--pa-accent-fg, #ea580c)', bg: 'var(--pa-accent-tint, #fff7ed)', border: 'var(--pa-accent-line, #fed7aa)' },
+  urgent: { label: 'Urgent', tone: 'bad', color: 'var(--pa-bad, #dc2626)', bg: 'var(--pa-bad-bg, #fef2f2)', border: 'var(--pa-bad-line, #fecaca)' },
 };
 
+/** Status badge entry, tolerant of lower-case status values. */
+export function statusBadgeFor(status) {
+  return STATUS_BADGES[String(status || '').toUpperCase()] || STATUS_BADGES.OPEN;
+}
+
+/** Priority badge entry; "critical" is treated as urgent. */
+export function priorityBadgeFor(priority) {
+  const key = String(priority || 'medium').toLowerCase();
+  return PRIORITY_BADGES[key === 'critical' ? 'urgent' : key] || PRIORITY_BADGES.medium;
+}
+
 export function TicketStatusBadge({ status, style = {} }) {
-  const badge = STATUS_BADGES[status] || STATUS_BADGES.OPEN;
+  const badge = statusBadgeFor(status);
 
   return (
     <span
@@ -47,8 +58,7 @@ export function TicketStatusBadge({ status, style = {} }) {
 }
 
 export function TicketPriorityBadge({ priority, style = {} }) {
-  const normalized = (priority || 'medium').toLowerCase();
-  const badge = PRIORITY_BADGES[normalized] || PRIORITY_BADGES.medium;
+  const badge = priorityBadgeFor(priority);
 
   return (
     <span
@@ -72,83 +82,39 @@ export function TicketPriorityBadge({ priority, style = {} }) {
   );
 }
 
+/** SLA state of a ticket as { label, tone }; breaches take priority. */
+export function slaStateFor(ticket) {
+  if (!ticket) return { label: 'On Track', tone: 'ok' };
+  const status = String(ticket.status || '').toUpperCase();
+  const isDone = status === 'RESOLVED' || status === 'CLOSED';
+
+  // A resolved ticket that missed a deadline is not "Fulfilled".
+  if (ticket.resolution_sla_status === 'BREACHED') return { label: 'Resolution Breached', tone: 'bad' };
+  if (ticket.first_response_sla_status === 'BREACHED') return { label: 'Response Breached', tone: 'bad' };
+  if (isDone) return { label: 'Fulfilled', tone: 'ok' };
+  if (ticket.escalation_level === 2) return { label: 'Concern Queue', tone: 'bad' };
+  if (ticket.escalation_level === 1) {
+    return {
+      label: ticket.escalated_to_manager_name ? `Escalated: ${ticket.escalated_to_manager_name}` : 'Escalated to Manager',
+      tone: 'accent',
+    };
+  }
+  if (status === 'PENDING_CLIENT' || ticket.first_response_sla_status === 'PAUSED' || ticket.resolution_sla_status === 'PAUSED') {
+    return { label: 'Paused (Client)', tone: 'violet' };
+  }
+  if (ticket.first_response_sla_status === 'AT_RISK' || ticket.resolution_sla_status === 'AT_RISK') {
+    return { label: 'SLA At Risk', tone: 'warn' };
+  }
+  return { label: 'On Track', tone: 'ok' };
+}
+
 export function TicketSlaBadge({ ticket, style = {} }) {
   if (!ticket) return null;
-
-  let label = 'On Track';
-  let color = '#15803d';
-  let bg = '#f0fdf4';
-  let border = '#bbf7d0';
-  let dotColor = '#22c55e';
-
-  const isDone = ticket.status === 'RESOLVED' || ticket.status === 'CLOSED';
-
-  // Breaches take priority: a resolved ticket that missed a deadline is not "Fulfilled".
-  if (ticket.resolution_sla_status === 'BREACHED') {
-    label = 'Resolution Breached';
-    color = '#dc2626';
-    bg = '#fef2f2';
-    border = '#fecaca';
-    dotColor = '#ef4444';
-  } else if (ticket.first_response_sla_status === 'BREACHED') {
-    label = 'Response Breached';
-    color = '#dc2626';
-    bg = '#fef2f2';
-    border = '#fecaca';
-    dotColor = '#ef4444';
-  } else if (isDone) {
-    label = 'Fulfilled';
-    color = '#15803d';
-    bg = '#f0fdf4';
-    border = '#bbf7d0';
-    dotColor = '#22c55e';
-  } else if (ticket.escalation_level === 2) {
-    label = 'Concern Queue';
-    color = '#b91c1c';
-    bg = '#fef2f2';
-    border = '#fecaca';
-    dotColor = '#ef4444';
-  } else if (ticket.escalation_level === 1) {
-    label = ticket.escalated_to_manager_name
-      ? `Escalated: ${ticket.escalated_to_manager_name}`
-      : 'Escalated to Manager';
-    color = '#c2410c';
-    bg = '#fff7ed';
-    border = '#fed7aa';
-    dotColor = '#f97316';
-  } else if (ticket.status === 'PENDING_CLIENT' || ticket.first_response_sla_status === 'PAUSED' || ticket.resolution_sla_status === 'PAUSED') {
-    label = 'Paused (Client)';
-    color = '#6b21a8';
-    bg = '#f3e8ff';
-    border = '#e9d5ff';
-    dotColor = '#a855f7';
-  } else if (ticket.first_response_sla_status === 'AT_RISK' || ticket.resolution_sla_status === 'AT_RISK') {
-    label = 'SLA At Risk';
-    color = '#b45309';
-    bg = '#fffbeb';
-    border = '#fef3c7';
-    dotColor = '#f59e0b';
-  }
+  const { label, tone } = slaStateFor(ticket);
 
   return (
-    <span
-      id={`badge-sla-${ticket.ticket_id}`}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '5px',
-        padding: '3px 8px',
-        borderRadius: '999px',
-        fontSize: '11px',
-        fontWeight: '700',
-        color,
-        background: bg,
-        border: `1px solid ${border}`,
-        whiteSpace: 'nowrap',
-        ...style,
-      }}
-    >
-      <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: dotColor, flexShrink: 0 }} />
+    <span id={`badge-sla-${ticket.ticket_id}`} className={`ui-chip ui-chip--${tone}`} style={style}>
+      <span className="ui-chip-dot" aria-hidden="true" />
       <span>{label}</span>
     </span>
   );

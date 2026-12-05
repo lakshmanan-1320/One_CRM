@@ -30,22 +30,22 @@ const formatDate = (s) =>
   s ? new Date(`${String(s).slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '';
 
 const ACTION_LABEL = {
-  assign: { text: 'Assign', bg: '#eff6ff', color: '#1d4ed8' },
-  replace: { text: 'Change', bg: '#fff7ed', color: '#c2410c' },
-  unchanged: { text: 'No change', bg: '#f1f5f9', color: '#475569' },
-  skip: { text: 'Keeps current shift', bg: '#f1f5f9', color: '#475569' },
-  leave: { text: 'Not changed', bg: '#f1f5f9', color: '#475569' },
+  assign: { text: 'Assign', bg: 'var(--pa-accent-tint, #eff6ff)', color: 'var(--pa-accent-fg, #1d4ed8)' },
+  replace: { text: 'Change', bg: 'var(--pa-accent-tint, #fff7ed)', color: 'var(--pa-accent-fg, #c2410c)' },
+  unchanged: { text: 'No change', bg: 'var(--pa-fill-2, #f1f5f9)', color: 'var(--pa-text-2, #475569)' },
+  skip: { text: 'Keeps current shift', bg: 'var(--pa-fill-2, #f1f5f9)', color: 'var(--pa-text-2, #475569)' },
+  leave: { text: 'Not changed', bg: 'var(--pa-fill-2, #f1f5f9)', color: 'var(--pa-text-2, #475569)' },
 };
 
-const label = { display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '6px' };
+const label = { display: 'block', fontSize: '12px', fontWeight: '700', color: 'var(--pa-text-2, #334155)', marginBottom: '6px' };
 const input = {
   width: '100%',
   padding: '9px 12px',
   borderRadius: '8px',
-  border: '1px solid #cbd5e1',
+  border: '1px solid var(--pa-line-3, #cbd5e1)',
   fontSize: '13px',
-  background: '#ffffff',
-  color: '#0f172a',
+  background: 'var(--pa-surface-1, #ffffff)',
+  color: 'var(--pa-text-1, #0f172a)',
   outline: 'none',
 };
 
@@ -193,7 +193,7 @@ export default function DistributeShiftsModal({ isOpen, onClose, onApplied, shif
           width: '100%',
           maxWidth: '920px',
           maxHeight: '92vh',
-          background: '#ffffff',
+          background: 'var(--pa-surface-1, #ffffff)',
           borderRadius: '14px',
           boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
           display: 'flex',
@@ -206,22 +206,22 @@ export default function DistributeShiftsModal({ isOpen, onClose, onApplied, shif
         <div
           style={{
             padding: '20px 24px',
-            borderBottom: '1px solid #e2e8f0',
+            borderBottom: '1px solid var(--pa-line-2, #e2e8f0)',
             display: 'flex',
             alignItems: 'flex-start',
             justifyContent: 'space-between',
-            background: 'linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)',
+            background: 'var(--pa-surface-1, linear-gradient(180deg, #ffffff 0%, #f8fafc 100%))',
           }}
         >
           <div>
-            <h2 style={{ margin: 0, fontSize: '20px', fontWeight: '800', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Shuffle size={20} color="#2563eb" /> Distribute department across shifts
+            <h2 style={{ margin: 0, fontSize: '20px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Shuffle size={20} style={{ color: 'var(--pa-accent-fg, #2563eb)' }} /> Distribute department across shifts
             </h2>
-            <p style={{ margin: '6px 0 0', fontSize: '13px', color: '#64748b' }}>
+            <p style={{ margin: '6px 0 0', fontSize: '13px', color: 'var(--pa-text-3, #64748b)' }}>
               Managers go to their shift. Everyone else is split evenly so every shift is covered.
             </p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748b', padding: '4px' }}>
+          <button type="button" onClick={onClose} aria-label="Close" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--pa-text-3, #64748b)', padding: '4px' }}>
             <X size={20} />
           </button>
         </div>
@@ -272,9 +272,9 @@ export default function DistributeShiftsModal({ isOpen, onClose, onApplied, shif
                       gap: '6px',
                       padding: '7px 12px',
                       borderRadius: '8px',
-                      border: `1px solid ${on ? '#93c5fd' : '#cbd5e1'}`,
-                      background: on ? '#eff6ff' : '#ffffff',
-                      color: on ? '#1d4ed8' : '#475569',
+                      border: `1px solid ${on ? 'var(--pa-accent-line, #93c5fd)' : 'var(--pa-line-3, #cbd5e1)'}`,
+                      background: on ? 'var(--pa-accent-tint, #eff6ff)' : 'var(--pa-surface-1, #ffffff)',
+                      color: on ? 'var(--pa-accent-fg, #1d4ed8)' : 'var(--pa-text-2, #475569)',
                       fontSize: '13px',
                       fontWeight: '600',
                       cursor: 'pointer',
@@ -282,7 +282,7 @@ export default function DistributeShiftsModal({ isOpen, onClose, onApplied, shif
                   >
                     {on && <Check size={14} />}
                     {s.shift_name}
-                    <span style={{ fontWeight: '500', color: '#64748b' }}>
+                    <span style={{ fontWeight: '500', color: 'var(--pa-text-3, #64748b)' }}>
                       {formatTime12h(s.start_time)} – {formatTime12h(s.end_time)}
                     </span>
                   </button>
@@ -292,20 +292,20 @@ export default function DistributeShiftsModal({ isOpen, onClose, onApplied, shif
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '16px' }}>
-            <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', fontSize: '13px', color: '#1e293b', cursor: 'pointer' }}>
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', fontSize: '13px', color: 'var(--pa-text-1, #1e293b)', cursor: 'pointer' }}>
               <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} style={{ marginTop: '2px' }} />
               <span>
                 <strong>Replace current shifts</strong>
-                <span style={{ display: 'block', color: '#64748b' }}>
+                <span style={{ display: 'block', color: 'var(--pa-text-3, #64748b)' }}>
                   Off: people who already have a shift keep it. On: everyone is re-assigned (old shifts end the day before).
                 </span>
               </span>
             </label>
-            <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', fontSize: '13px', color: '#1e293b', cursor: 'pointer' }}>
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', fontSize: '13px', color: 'var(--pa-text-1, #1e293b)', cursor: 'pointer' }}>
               <input type="checkbox" checked={rotate} onChange={(e) => setRotate(e.target.checked)} style={{ marginTop: '2px' }} />
               <span>
                 <strong>Rotate every week</strong>
-                <span style={{ display: 'block', color: '#64748b' }}>
+                <span style={{ display: 'block', color: 'var(--pa-text-3, #64748b)' }}>
                   Every 7 days each person moves to the next shift ({orderedCycle.map((id) => activeShifts.find((s) => s.shift_id === id)?.shift_name).join(' → ') || '—'} → …), automatically. Managers don't rotate.
                 </span>
               </span>
@@ -322,11 +322,11 @@ export default function DistributeShiftsModal({ isOpen, onClose, onApplied, shif
                 flexWrap: 'wrap',
                 padding: '12px 14px',
                 borderRadius: '10px',
-                background: '#f5f3ff',
-                border: '1px solid #ddd6fe',
+                background: 'var(--pa-violet-bg, #f5f3ff)',
+                border: '1px solid var(--pa-violet-line, #ddd6fe)',
                 marginBottom: '16px',
                 fontSize: '13px',
-                color: '#4c1d95',
+                color: 'var(--pa-violet, #4c1d95)',
               }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -341,7 +341,7 @@ export default function DistributeShiftsModal({ isOpen, onClose, onApplied, shif
                 type="button"
                 onClick={handleStopRotation}
                 disabled={busy === 'stop'}
-                style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #c4b5fd', background: '#ffffff', color: '#5b21b6', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
+                style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid var(--pa-violet-line, #c4b5fd)', background: 'var(--pa-surface-1, #ffffff)', color: 'var(--pa-violet, #5b21b6)', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
               >
                 {busy === 'stop' ? 'Stopping…' : 'Stop rotation'}
               </button>
@@ -350,20 +350,20 @@ export default function DistributeShiftsModal({ isOpen, onClose, onApplied, shif
 
           {/* Preview */}
           {plan && (
-            <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
-              <div style={{ padding: '12px 14px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-                <strong style={{ fontSize: '13px', color: '#0f172a', marginRight: '4px' }}>
+            <div style={{ border: '1px solid var(--pa-line-2, #e2e8f0)', borderRadius: '10px', overflow: 'hidden' }}>
+              <div style={{ padding: '12px 14px', background: 'var(--pa-fill-1, #f8fafc)', borderBottom: '1px solid var(--pa-line-2, #e2e8f0)', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+                <strong style={{ fontSize: '13px', color: 'var(--pa-text-1, #0f172a)', marginRight: '4px' }}>
                   From {formatDate(plan.start_date)}:
                 </strong>
                 {Object.entries(plan.counts).map(([name, n]) => (
-                  <span key={name} style={{ fontSize: '12px', fontWeight: '700', padding: '3px 10px', borderRadius: '999px', background: '#ffffff', border: '1px solid #cbd5e1', color: '#334155' }}>
+                  <span key={name} style={{ fontSize: '12px', fontWeight: '700', padding: '3px 10px', borderRadius: '999px', background: 'var(--pa-surface-1, #ffffff)', border: '1px solid var(--pa-line-3, #cbd5e1)', color: 'var(--pa-text-2, #334155)' }}>
                     {name}: {n}
                   </span>
                 ))}
-                {plan.rows.length === 0 && <span style={{ fontSize: '13px', color: '#64748b' }}>This department has no active members.</span>}
+                {plan.rows.length === 0 && <span style={{ fontSize: '13px', color: 'var(--pa-text-3, #64748b)' }}>This department has no active members.</span>}
               </div>
               {plan.uncovered?.length > 0 && plan.rows.length > 0 && (
-                <div style={{ padding: '10px 14px', background: '#fef2f2', borderBottom: '1px solid #fecaca', fontSize: '13px', color: '#991b1b' }}>
+                <div style={{ padding: '10px 14px', background: 'var(--pa-bad-bg, #fef2f2)', borderBottom: '1px solid var(--pa-bad-line, #fecaca)', fontSize: '13px', color: 'var(--pa-bad, #991b1b)' }}>
                   Nobody will be on <strong>{plan.uncovered.join(', ')}</strong>, so tickets wait during those hours.
                   Add more people to this department, or choose fewer shifts.
                 </div>
@@ -372,7 +372,7 @@ export default function DistributeShiftsModal({ isOpen, onClose, onApplied, shif
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                     <thead>
-                      <tr style={{ textAlign: 'left', color: '#475569', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                      <tr style={{ textAlign: 'left', color: 'var(--pa-text-2, #475569)', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                         <th style={{ padding: '10px 14px' }}>Person</th>
                         <th style={{ padding: '10px 14px' }}>Now</th>
                         <th style={{ padding: '10px 14px' }}>New shift</th>
@@ -383,19 +383,19 @@ export default function DistributeShiftsModal({ isOpen, onClose, onApplied, shif
                       {plan.rows.map((r) => {
                         const a = ACTION_LABEL[r.action] || ACTION_LABEL.leave;
                         return (
-                          <tr key={r.platform_user_id} style={{ borderTop: '1px solid #f1f5f9' }}>
+                          <tr key={r.platform_user_id} style={{ borderTop: '1px solid var(--pa-line-1, #f1f5f9)' }}>
                             <td style={{ padding: '9px 14px' }}>
-                              <div style={{ fontWeight: '700', color: '#0f172a' }}>
+                              <div style={{ fontWeight: '700', color: 'var(--pa-text-1, #0f172a)' }}>
                                 {r.platform_user_name}
                                 {r.is_manager && (
-                                  <span style={{ marginLeft: '6px', fontSize: '10px', fontWeight: '700', padding: '1px 6px', borderRadius: '4px', background: '#fef3c7', color: '#92400e' }}>
+                                  <span style={{ marginLeft: '6px', fontSize: '10px', fontWeight: '700', padding: '1px 6px', borderRadius: '4px', background: 'var(--pa-warn-bg, #fef3c7)', color: 'var(--pa-warn, #92400e)' }}>
                                     Manager
                                   </span>
                                 )}
                               </div>
-                              <div style={{ fontSize: '11px', color: '#64748b' }}>{r.platform_user_email}</div>
+                              <div style={{ fontSize: '11px', color: 'var(--pa-text-3, #64748b)' }}>{r.platform_user_email}</div>
                             </td>
-                            <td style={{ padding: '9px 14px', color: '#475569' }}>{r.current_shift_name || '—'}</td>
+                            <td style={{ padding: '9px 14px', color: 'var(--pa-text-2, #475569)' }}>{r.current_shift_name || '—'}</td>
                             <td style={{ padding: '9px 14px' }}>
                               <select
                                 aria-label={`New shift for ${r.platform_user_name}`}
@@ -413,7 +413,7 @@ export default function DistributeShiftsModal({ isOpen, onClose, onApplied, shif
                             <td style={{ padding: '9px 14px' }}>
                               <span style={{ fontSize: '11px', fontWeight: '700', padding: '3px 8px', borderRadius: '6px', background: a.bg, color: a.color }}>{a.text}</span>
                               {rotate && r.in_cycle && r.action !== 'skip' && (
-                                <span title="Moves to the next shift every week" style={{ marginLeft: '6px', fontSize: '11px', color: '#6d28d9', fontWeight: '700' }}>↻ weekly</span>
+                                <span title="Moves to the next shift every week" style={{ marginLeft: '6px', fontSize: '11px', color: 'var(--pa-violet, #6d28d9)', fontWeight: '700' }}>↻ weekly</span>
                               )}
                             </td>
                           </tr>
@@ -428,15 +428,15 @@ export default function DistributeShiftsModal({ isOpen, onClose, onApplied, shif
         </div>
 
         {/* Footer */}
-        <div style={{ padding: '14px 24px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', gap: '10px', background: '#f8fafc', flexWrap: 'wrap' }}>
-          <button type="button" onClick={onClose} style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#334155', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>
+        <div style={{ padding: '14px 24px', borderTop: '1px solid var(--pa-line-2, #e2e8f0)', display: 'flex', justifyContent: 'flex-end', gap: '10px', background: 'var(--pa-fill-1, #f8fafc)', flexWrap: 'wrap' }}>
+          <button type="button" onClick={onClose} style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid var(--pa-line-3, #cbd5e1)', background: 'var(--pa-surface-1, #ffffff)', color: 'var(--pa-text-2, #334155)', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>
             Cancel
           </button>
           <button
             type="button"
             onClick={() => runPreview()}
             disabled={!!busy}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 16px', borderRadius: '8px', border: '1px solid #93c5fd', background: '#eff6ff', color: '#1d4ed8', fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 16px', borderRadius: '8px', border: '1px solid var(--pa-accent-line, #93c5fd)', background: 'var(--pa-accent-tint, #eff6ff)', color: 'var(--pa-accent-fg, #1d4ed8)', fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}
           >
             {busy === 'preview' ? <Loader2 size={14} className="animate-spin" /> : <Eye size={14} />}
             {plan ? 'Refresh preview' : 'Preview'}
@@ -453,7 +453,7 @@ export default function DistributeShiftsModal({ isOpen, onClose, onApplied, shif
               padding: '9px 18px',
               borderRadius: '8px',
               border: 'none',
-              background: !plan || (willChange === 0 && !rotate) ? '#94a3b8' : '#2563eb',
+              background: !plan || (willChange === 0 && !rotate) ? 'var(--pa-fill-3, #94a3b8)' : 'var(--pa-accent, #2563eb)',
               color: '#ffffff',
               fontSize: '13px',
               fontWeight: '700',

@@ -32,6 +32,8 @@ import { useRoleStore } from '../../../features/roles/store/useRoleStore';
 import roleService from '../../../features/roles/services/roleService';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import RoleFormModal from './RoleFormModal';
+import PageHeader from '../../../components/ui/PageHeader';
+import './role-hierarchy.css';
 import {
   UNRANKED_LEVEL,
   actorLevel,
@@ -215,11 +217,11 @@ export default function RoleHierarchy() {
       <div className={`rh-role-card ${role.is_locked ? 'rh-role-locked' : ''} ${!role.is_active ? 'rh-role-inactive' : ''}`}>
         <div className="rh-role-top">
           <div className="rh-role-name">
-            {role.is_locked ? <Crown size={14} color="#f26b38" /> : <Shield size={14} color="#64748b" />}
+            <span className={`rh-role-icon ${role.is_locked ? 'rh-role-icon--crown' : ''}`}>{role.is_locked ? <Crown size={14} /> : <Shield size={14} />}</span>
             <span>{role.role_name}</span>
           </div>
           {role.is_locked && (
-            <span className="rh-badge rh-badge-lock" title="Super Admin is permanently locked at L1">
+            <span className="ui-chip ui-chip--accent" title="Super Admin is permanently locked at L1">
               <Lock size={11} /> Locked
             </span>
           )}
@@ -227,10 +229,10 @@ export default function RoleHierarchy() {
         <div className="rh-role-code">{role.role_code}</div>
 
         <div className="rh-badges">
-          <span className="rh-badge"><Users size={11} /> {role.user_count} user{role.user_count === 1 ? '' : 's'}</span>
-          {!role.is_active && <span className="rh-badge rh-badge-off">Inactive</span>}
+          <span className="ui-chip ui-chip--muted"><Users size={11} /> {role.user_count} user{role.user_count === 1 ? '' : 's'}</span>
+          {!role.is_active && <span className="ui-chip ui-chip--muted rh-chip-off">Inactive</span>}
           {role.violation_count > 0 && (
-            <span className="rh-badge rh-badge-warn" title="Existing reporting lines where the manager is not more senior. They are preserved; fix them in User Management.">
+            <span className="ui-chip ui-chip--bad" title="Existing reporting lines where the manager is not more senior. They are preserved; fix them in User Management.">
               <AlertTriangle size={11} /> {role.violation_count} legacy violation{role.violation_count === 1 ? '' : 's'}
             </span>
           )}
@@ -284,106 +286,166 @@ export default function RoleHierarchy() {
   };
 
   const preview = pendingMove?.preview;
+  const rankedLanes = lanes.ranked.filter(([level]) => level !== 1);
+  const totalUsers = roles.reduce((sum, role) => sum + (Number(role.user_count) || 0), 0);
+  const violationTotal = roles.reduce((sum, role) => sum + (Number(role.violation_count) || 0), 0);
 
   return (
-    <div className="rh-page">
-      <div className="rh-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div className="rh-icon-box"><Layers size={22} color="#ffffff" /></div>
-          <div>
-            <h1 className="rh-title">Role Hierarchy</h1>
-            <p className="rh-subtitle">Define platform roles and their seniority. Assign roles to users in User Management → Add Users.</p>
+    <div className="ui-page rh-page">
+      <PageHeader
+        icon={Layers}
+        crumbs={['Platform', 'Organization hierarchy', 'Roles']}
+        title="Role hierarchy"
+        subtitle="Define platform roles and their seniority. Assign roles to users in User Management → Add Users."
+        actions={(
+          <>
+            <button type="button" className="ui-btn ui-btn--secondary" onClick={() => fetchRoles({ includeInactive: true })} disabled={isLoading}>
+              <RefreshCw size={15} className={isLoading ? 'rh-spin' : ''} /> Refresh
+            </button>
+            {canCreate && (
+              <button type="button" className="ui-btn ui-btn--primary" onClick={() => openCreate(Math.max(maxLevel, 2))}>
+                <Plus size={15} /> New role
+              </button>
+            )}
+          </>
+        )}
+      />
+
+      <div className="rh-layout">
+        <aside className="rh-aside">
+          <div className="ui-card ui-card--tight rh-summary">
+            <span className="rh-eyebrow">Structure</span>
+            <div className="rh-summary-grid">
+              <div><b>{rankedLanes.length + 1}</b><span>Levels</span></div>
+              <div><b>{roles.length + 1}</b><span>Roles</span></div>
+              <div><b>{totalUsers}</b><span>Users placed</span></div>
+              <div><b className={violationTotal ? 'rh-warn-text' : ''}>{violationTotal}</b><span>Legacy violations</span></div>
+            </div>
+            {/* Mini ladder: roles per level */}
+            <div className="rh-minimap" aria-hidden="true">
+              <span className="rh-minimap-row">
+                <i>L1</i><span style={{ width: '18%' }} />
+              </span>
+              {rankedLanes.map(([level, laneRoles]) => (
+                <span key={level} className="rh-minimap-row">
+                  <i>{levelLabel(level)}</i>
+                  <span style={{ width: `${Math.max(6, (laneRoles.length / Math.max(1, ...rankedLanes.map(([, r]) => r.length))) * 100)}%` }} />
+                </span>
+              ))}
+            </div>
           </div>
-        </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="rh-btn-secondary" onClick={() => fetchRoles({ includeInactive: true })} disabled={isLoading}>
-            <RefreshCw size={14} className={isLoading ? 'rh-spin' : ''} /> Refresh
-          </button>
-          {canCreate && (
-            <button type="button" className="rh-btn-primary" onClick={() => openCreate(Math.max(maxLevel, 2))}>
-              <Plus size={14} /> New Role
-            </button>
-          )}
-        </div>
-      </div>
 
-      <div className="rh-info">
-        <strong>How levels work:</strong> L1 is permanently reserved for Super Admin. A lower number is more senior, and
-        several roles can share a level. A user's reporting manager must hold a strictly more senior level.
-      </div>
+          <div className="ui-card ui-card--tight rh-rules">
+            <span className="rh-eyebrow">How levels work</span>
+            <ol>
+              <li><b>L1</b> is permanently reserved for Super Admin.</li>
+              <li>A <b>lower number</b> is more senior; several roles can share a level.</li>
+              <li>A user&apos;s reporting manager must hold a <b>strictly more senior</b> level.</li>
+              <li>Moves are checked by the server first; nothing changes until you confirm.</li>
+            </ol>
+          </div>
+        </aside>
 
-      {error && !roles.length ? (
-        <div className="rh-empty"><AlertTriangle size={28} color="#f26b38" /><p>{error}</p></div>
-      ) : isLoading && !roles.length ? (
-        <div className="rh-empty"><Loader2 size={28} className="rh-spin" color="#f26b38" /><p>Loading roles…</p></div>
-      ) : (
-        <div className="rh-board">
-          {/* L1 is fixed: Super Admin is not part of the role catalog API. */}
-          <section className="rh-lane rh-lane-root" aria-label="Level 1">
-            <div className="rh-lane-label">
-              <span className="rh-level-chip">L1</span>
-              <span className="rh-muted">Root · locked</span>
-            </div>
-            <div className="rh-lane-roles">
-              <div className="rh-role-card rh-role-locked">
-                <div className="rh-role-top">
-                  <div className="rh-role-name">
-                    <Crown size={14} color="#f26b38" />
-                    <span>Super Admin</span>
+        <div className="rh-main">
+          {error && !roles.length ? (
+            <div className="ui-card ui-empty"><span className="ui-empty-icon"><AlertTriangle size={22} /></span><b>{error}</b></div>
+          ) : isLoading && !roles.length ? (
+            <div className="ui-card ui-empty"><Loader2 size={28} className="rh-spin" color="var(--orange-soft)" /><span>Loading roles…</span></div>
+          ) : (
+            <ol className="rh-ladder">
+              {/* L1 is fixed: Super Admin is not part of the role catalog API. */}
+              <li className="rh-step rh-step--root" aria-label="Level 1">
+                <span className="rh-node">1</span>
+                <div className="rh-level ui-card">
+                  <div className="rh-level-head">
+                    <div>
+                      <h2>Level 1 <span className="rh-root">ROOT</span></h2>
+                      <p>Platform root · locked</p>
+                    </div>
                   </div>
-                  <span className="rh-badge rh-badge-lock" title="Super Admin is permanently locked at L1">
-                    <Lock size={11} /> Locked
-                  </span>
+                  <div className="rh-roles">
+                    <div className="rh-role-card rh-role-locked">
+                      <div className="rh-role-top">
+                        <div className="rh-role-name">
+                          <span className="rh-role-icon rh-role-icon--crown"><Crown size={14} /></span>
+                          <span>Super Admin</span>
+                        </div>
+                        <span className="ui-chip ui-chip--accent" title="Super Admin is permanently locked at L1">
+                          <Lock size={11} /> Locked
+                        </span>
+                      </div>
+                      <div className="rh-muted">Cannot be moved, edited, deleted or assigned here.</div>
+                    </div>
+                  </div>
                 </div>
-                <div className="rh-muted">Platform root. Cannot be moved, edited, deleted or assigned here.</div>
-              </div>
-            </div>
-          </section>
+              </li>
 
-          {lanes.ranked.filter(([level]) => level !== 1).map(([level, laneRoles]) => (
-            <section key={level} className="rh-lane" aria-label={`Level ${level}`}>
-              <div className="rh-lane-label">
-                <span className="rh-level-chip">{levelLabel(level)}</span>
-              </div>
-              <div className="rh-lane-roles">
-                {laneRoles.length ? (
-                  laneRoles.map((role) => <RoleCard key={role.role_code} role={role} />)
-                ) : (
-                  <div className="rh-lane-empty">
-                    No roles at this level{canEdit || canCreate ? ' — use “Move to…” on a role, or ' : '.'}
-                    {canCreate && (
-                      <button type="button" className="rh-link-btn" onClick={() => openCreate(level)}>
-                        create a role at {levelLabel(level)}
-                      </button>
-                    )}
-                    {canCreate && '.'}
+              {rankedLanes.map(([level, laneRoles]) => (
+                <li key={level} className="rh-step" aria-label={`Level ${level}`}>
+                  <span className="rh-node">{level}</span>
+                  <div className="rh-level ui-card">
+                    <div className="rh-level-head">
+                      <div>
+                        <h2>Level {level}</h2>
+                        <p>
+                          {laneRoles.length} role{laneRoles.length === 1 ? '' : 's'} ·{' '}
+                          {laneRoles.reduce((sum, r) => sum + (Number(r.user_count) || 0), 0)} users
+                        </p>
+                      </div>
+                      {canCreate && existingLevelOptions.includes(level) && (
+                        <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => openCreate(level)}>
+                          <Plus size={14} /> Add role
+                        </button>
+                      )}
+                    </div>
+                    <div className="rh-roles">
+                      {laneRoles.length ? (
+                        laneRoles.map((role) => <RoleCard key={role.role_code} role={role} />)
+                      ) : (
+                        <div className="rh-lane-empty">
+                          No roles at this level{canEdit || canCreate ? ' — use “Move to…” on a role, or ' : '.'}
+                          {canCreate && (
+                            <button type="button" className="rh-link-btn" onClick={() => openCreate(level)}>
+                              create a role at {levelLabel(level)}
+                            </button>
+                          )}
+                          {canCreate && '.'}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                )}
-              </div>
-            </section>
-          ))}
+                </li>
+              ))}
 
-          {/* A new level is created together with its first role — nothing is drawn until it is saved. */}
-          {canCreate && canCreateNewLevel && (
-            <button type="button" className="rh-add-level" onClick={() => openCreate(maxLevel + 1)}>
-              <Plus size={14} /> Add role at new level {levelLabel(maxLevel + 1)}
-            </button>
+              {/* A new level is created together with its first role — nothing is drawn until it is saved. */}
+              {canCreate && canCreateNewLevel && (
+                <li className="rh-step rh-step--add">
+                  <span className="rh-node rh-node--add"><Plus size={14} /></span>
+                  <button type="button" className="rh-add-level" onClick={() => openCreate(maxLevel + 1)}>
+                    <b>Add role at new level {levelLabel(maxLevel + 1)}</b>
+                    <span>The level is created together with its first role.</span>
+                  </button>
+                </li>
+              )}
+            </ol>
           )}
 
           {/* Draft roles (level 0) — shown only when any exist; place them with "Move to…". */}
           {lanes.unranked.length > 0 && (
-            <section className="rh-lane rh-lane-unranked" aria-label="Unranked roles">
-              <div className="rh-lane-label">
-                <span className="rh-level-chip rh-level-chip-muted">Unranked</span>
-                <span className="rh-muted">Draft · not assignable to users</span>
+            <section className="ui-card rh-unranked" aria-label="Unranked roles">
+              <div className="rh-level-head">
+                <div>
+                  <h2>Unranked <span className="ui-chip ui-chip--muted">Draft</span></h2>
+                  <p>Not assignable to users. Place them with “Move to…”.</p>
+                </div>
               </div>
-              <div className="rh-lane-roles">
+              <div className="rh-roles">
                 {lanes.unranked.map((role) => <RoleCard key={role.role_code} role={role} />)}
               </div>
             </section>
           )}
         </div>
-      )}
+      </div>
 
       <RoleFormModal
         open={formState.open}
@@ -453,63 +515,6 @@ export default function RoleHierarchy() {
           <p style={{ margin: 0 }}>Delete the <strong>{pendingAction.role.role_name}</strong> role? It will be hidden and can no longer be assigned to users.</p>
         )}
       </ConfirmDialog>
-
-      <style>{`
-        .rh-page { width: 100%; max-width: 100%; margin: 0; padding: 0 28px 40px; box-sizing: border-box; color: #0f172a; }
-        .rh-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
-        .rh-icon-box { width: 44px; height: 44px; border-radius: 12px; background: #f26b38; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-        .rh-title { margin: 0; font-size: 22px; font-weight: 800; }
-        .rh-subtitle { margin: 2px 0 0; font-size: 13px; color: #64748b; }
-        .rh-info { background: #fff7ed; border: 1px solid #fed7aa; color: #7c2d12; border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.5; margin-bottom: 18px; }
-        .rh-board { display: flex; flex-direction: column; gap: 12px; }
-        .rh-lane { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; display: grid; grid-template-columns: 170px 1fr; gap: 14px; align-items: start; }
-        .rh-lane-root { border-color: #fed7aa; background: #fffaf5; }
-        .rh-lane-unranked { background: #f8fafc; border-style: dashed; }
-        .rh-lane-label { display: flex; flex-direction: column; gap: 6px; }
-        .rh-level-chip { display: inline-flex; align-self: flex-start; padding: 4px 10px; border-radius: 999px; background: #0f172a; color: #ffffff; font-weight: 800; font-size: 13px; }
-        .rh-level-chip-muted { background: #94a3b8; }
-        .rh-lane-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
-        .rh-lane-empty { font-size: 12.5px; color: #94a3b8; font-style: italic; padding: 8px 0; }
-        .rh-link-btn { border: none; background: none; padding: 0; color: #f26b38; font: inherit; font-style: normal; font-weight: 600; cursor: pointer; text-decoration: underline; }
-        .rh-role-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; background: #ffffff; display: flex; flex-direction: column; gap: 6px; }
-        .rh-role-locked { border-color: #fdba74; }
-        .rh-role-inactive { opacity: 0.7; }
-        .rh-role-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-        .rh-role-name { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; }
-        .rh-role-code { font-size: 11.5px; color: #94a3b8; font-family: ui-monospace, monospace; }
-        .rh-badges { display: flex; flex-wrap: wrap; gap: 6px; }
-        .rh-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #f1f5f9; color: #475569; }
-        .rh-badge-lock { background: #fff7ed; color: #c2410c; }
-        .rh-badge-sup { background: #f5f3ff; color: #6d28d9; }
-        .rh-badge-off { background: #f1f5f9; color: #64748b; text-decoration: line-through; }
-        .rh-badge-warn { background: #fef2f2; color: #b91c1c; }
-        .rh-role-actions { display: flex; align-items: center; gap: 6px; border-top: 1px solid #f1f5f9; padding-top: 8px; margin-top: 2px; }
-        .rh-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 7px; border: 1px solid #e2e8f0; background: #ffffff; color: #334155; cursor: pointer; }
-        .rh-icon-btn:hover:not(:disabled) { border-color: #f26b38; color: #f26b38; }
-        .rh-icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-        .rh-icon-danger:hover:not(:disabled) { border-color: #dc2626; color: #dc2626; }
-        .rh-move-select { height: 28px; border-radius: 7px; border: 1px solid #e2e8f0; font-size: 12px; padding: 0 6px; background: #ffffff; }
-        .rh-add-level { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; border: 1px dashed #f26b38; color: #f26b38; background: #ffffff; border-radius: 8px; padding: 8px 14px; font-weight: 700; font-size: 13px; cursor: pointer; }
-        .rh-btn-primary, .rh-btn-secondary { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 8px; font-weight: 700; font-size: 13px; cursor: pointer; }
-        .rh-btn-primary { border: none; background: #f26b38; color: #ffffff; }
-        .rh-btn-primary:disabled { background: #fdba74; cursor: not-allowed; }
-        .rh-btn-secondary { border: 1px solid #cbd5e1; background: #ffffff; color: #334155; }
-        .rh-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 48px; color: #64748b; }
-        .rh-muted { font-size: 12.5px; color: #64748b; }
-        .rh-error-line { display: flex; align-items: center; gap: 6px; color: #b91c1c; font-size: 13px; margin: 4px 0; }
-        .rh-conflicts { margin-top: 8px; border: 1px solid #fecaca; background: #fef2f2; border-radius: 8px; padding: 10px 12px; }
-        .rh-conflicts-title { display: flex; align-items: center; gap: 6px; font-weight: 700; color: #b91c1c; margin-bottom: 6px; }
-        .rh-conflicts ul { margin: 0 0 6px; padding-left: 18px; font-size: 12.5px; }
-        .rh-modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
-        .rh-modal-card { background: #ffffff; border-radius: 12px; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; padding: 22px; box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25); }
-        .rh-modal-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-        @keyframes rh-spin { to { transform: rotate(360deg); } }
-        .rh-spin { animation: rh-spin 1s linear infinite; }
-        @media (max-width: 720px) {
-          .rh-page { padding: 0 16px 32px; }
-          .rh-lane { grid-template-columns: 1fr; }
-        }
-      `}</style>
     </div>
   );
 }

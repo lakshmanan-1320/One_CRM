@@ -1,8 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Filter, Pencil, RotateCcw, Search, ShieldCheck, Trash2, UserCheck, Users, UserX, X } from 'lucide-react';
+import { Filter, GitBranch, Mail, Pencil, Phone, RotateCcw, Search, ShieldCheck, Trash2, UserCheck, UserPlus, Users, UserX } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../../api/axiosClient';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { StatusChip } from '../../components/ui/StatusChip';
+import { Avatar } from '../../components/ui/Avatar';
+import { Modal } from '../../components/ui/Modal';
 import './AddTenantUserPage.css';
 
 const initialForm = { name: '', email: '', mobile: '', roleId: '', reportsToUserId: '', password: '' };
@@ -20,6 +24,7 @@ export default function AddTenantUserPage() {
   const [page, setPage] = useState(1);
   const [filterDraft, setFilterDraft] = useState(initialFilters);
   const [filters, setFilters] = useState(initialFilters);
+  const [drawerUserId, setDrawerUserId] = useState(null);
 
   const visibleUsers = useMemo(() => users.filter((item) => !item.is_client_admin), [users]);
   const filteredUsers = useMemo(() => {
@@ -150,54 +155,109 @@ export default function AddTenantUserPage() {
     }
   };
 
-  return <>
-    <section className="page-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
-      <div><span className="eyebrow">USER MANAGEMENT</span><h1>All Users</h1><p>Manage workspace accounts. Access is configured in Access Policies.</p></div>
-      <div className="tenant-user-head-actions"><Link className="tenant-user-policy-link" to="/module/users/access-policies">Access Policies</Link><button className="primary" type="button" onClick={openAddModal}>Add User</button></div>
+
+  const roleCounts = useMemo(() => {
+    const counts = new Map();
+    visibleUsers.forEach((item) => { if (item.role_id) counts.set(item.role_id, (counts.get(item.role_id) || 0) + 1); });
+    return roles.filter((role) => counts.has(role.id)).map((role) => ({ ...role, count: counts.get(role.id) })).sort((a, b) => Number(a.hierarchy_level || 99) - Number(b.hierarchy_level || 99));
+  }, [roles, visibleUsers]);
+  const pickRole = (roleId) => { const next = { ...filters, role: filters.role === roleId ? '' : roleId }; setFilterDraft(next); setFilters(next); };
+  const statusLabel = (status) => (status === 'active' ? 'Active' : status === 'suspended' ? 'Inactive' : status || '—');
+  const activePct = userMetrics.total ? Math.round((userMetrics.active / userMetrics.total) * 100) : 0;
+  const drawerUser = users.find((item) => item.id === drawerUserId);
+  const directReports = drawerUser ? users.filter((item) => item.reports_to_user_id === drawerUser.id) : [];
+
+  return <div className="ui-page tu-page">
+    <PageHeader
+      crumbs={['User Management', 'All Users']}
+      title="All Users"
+      subtitle="Manage workspace accounts. Access is configured in Access Policies."
+      icon={Users}
+      variant="split"
+      context={<div className="tu-pulse">
+        <div><small>Total users</small><b>{userMetrics.total}</b></div>
+        <div className="tu-meter" aria-label={`${activePct}% active`}><span><i style={{ width: `${activePct}%` }} /></span><small><b>{userMetrics.active}</b> active · <b>{userMetrics.inactive}</b> inactive</small></div>
+        <div><small>Roles in use</small><b>{userMetrics.roles}</b></div>
+      </div>}
+      actions={<>
+        <Link className="ui-btn ui-btn--secondary" to="/module/users/access-policies"><ShieldCheck size={15} /> Access Policies</Link>
+        <button className="ui-btn ui-btn--primary" type="button" onClick={openAddModal}><UserPlus size={15} /> Add User</button>
+      </>}
+    />
+
+    {roleCounts.length > 0 && <nav className="tu-roles" aria-label="Filter by role">
+      <button type="button" className={!filters.role ? 'is-on' : ''} aria-pressed={!filters.role} onClick={() => pickRole('')}><span>Everyone</span><b>{visibleUsers.length}</b></button>
+      {roleCounts.map((role) => <button key={role.id} type="button" className={filters.role === role.id ? 'is-on' : ''} aria-pressed={filters.role === role.id} onClick={() => pickRole(role.id)}>
+        <em>L{role.hierarchy_level || '–'}</em><span>{role.name}</span><b>{role.count}</b>
+      </button>)}
+    </nav>}
+
+    <section className="ui-card tu-filters" aria-label="Filter users">
+      <label className="ui-search tu-search"><Search size={15} /><input name="search" value={filterDraft.search} onChange={updateFilterDraft} onKeyDown={(event) => { if (event.key === 'Enter') setFilters({ ...filterDraft }); }} placeholder="Search name, email, or mobile" aria-label="Search users" /></label>
+      <select className="ui-select" name="role" value={filterDraft.role} onChange={updateFilterDraft} aria-label="Filter by role"><option value="">All Roles</option>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select>
+      <select className="ui-select" name="status" value={filterDraft.status} onChange={updateFilterDraft} aria-label="Filter by status"><option value="">All Status</option><option value="active">Active</option><option value="suspended">Inactive</option></select>
+      <button className="ui-btn ui-btn--primary" type="button" onClick={() => setFilters({ ...filterDraft })}><Filter size={15} /> Filter</button>
+      <button className="ui-btn ui-btn--ghost" type="button" onClick={resetFilters}><RotateCcw size={15} /> Reset</button>
     </section>
-    <section className="tenant-user-metrics" aria-label="User summary">
-      <article className="tenant-user-metric-card"><span className="tenant-user-metric-icon blue"><Users size={19} /></span><div><strong>{userMetrics.total}</strong><span>Total Users</span></div></article>
-      <article className="tenant-user-metric-card"><span className="tenant-user-metric-icon green"><UserCheck size={19} /></span><div><strong>{userMetrics.active}</strong><span>Active Users</span></div></article>
-      <article className="tenant-user-metric-card"><span className="tenant-user-metric-icon amber"><UserX size={19} /></span><div><strong>{userMetrics.inactive}</strong><span>Inactive Users</span></div></article>
-      <article className="tenant-user-metric-card"><span className="tenant-user-metric-icon violet"><ShieldCheck size={19} /></span><div><strong>{userMetrics.roles}</strong><span>Roles</span></div></article>
+
+    <section className="ui-card ui-card--flush tu-list">
+      {loadingUsers ? <div className="tu-empty">Loading users...</div> : pageUsers.length === 0 ? <div className="tu-empty"><Users size={26} /><strong>{visibleUsers.length ? 'No users match these filters.' : 'No data available.'}</strong></div> : (
+        <div className="ui-table-wrap"><table className="ui-table tu-table">
+          <thead><tr><th>Name</th><th>Role</th><th>Reports to</th><th>Status</th><th aria-label="Actions" /></tr></thead>
+          <tbody>{pageUsers.map((user) => <tr key={user.id} className={drawerUserId === user.id ? 'is-open' : ''}>
+            <td><button type="button" className="tu-person" onClick={() => setDrawerUserId(user.id)} title="View user details">
+              <Avatar name={user.name} /><div><b>{user.name}</b><small>{user.email}</small></div>
+            </button></td>
+            <td><div className="tu-role"><em>L{user.hierarchy_level ?? '–'}</em><b>{user.role_name || '—'}</b></div></td>
+            <td>{user.reports_to_name ? <div className="tu-boss"><Avatar name={user.reports_to_name} /><b>{user.reports_to_name}</b></div> : <b className="tu-dim">—</b>}</td>
+            <td><button type="button" className={`tu-status ${user.status === 'active' ? 'is-on' : ''}`} onClick={() => toggleStatus(user)} aria-label={`Change ${user.name} status`} title="Click to change status"><i />{statusLabel(user.status)}</button></td>
+            <td><div className="tu-actions">
+              <button className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" type="button" title="Edit user" aria-label={`Edit ${user.name}`} onClick={() => startEdit(user)}><Pencil size={15} /></button>
+              <button className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm tu-danger" type="button" title="Delete user" aria-label={`Delete ${user.name}`} onClick={() => deleteUser(user)}><Trash2 size={15} /></button>
+            </div></td>
+          </tr>)}</tbody>
+        </table></div>
+      )}
+      {!loadingUsers && <div className="tu-pages">
+        <span>Page {page} of {pageCount} · {filteredUsers.length} user{filteredUsers.length === 1 ? '' : 's'}</span>
+        <div>
+          <button className="ui-btn ui-btn--ghost ui-btn--sm" type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</button>
+          {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => <button key={number} type="button" className={`ui-btn ui-btn--sm ${page === number ? 'ui-btn--secondary' : 'ui-btn--ghost'}`} aria-current={page === number ? 'page' : undefined} onClick={() => setPage(number)}>{number}</button>)}
+          <button className="ui-btn ui-btn--ghost ui-btn--sm" type="button" disabled={page >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Next</button>
+        </div>
+      </div>}
     </section>
-    <section className="tenant-user-filters" aria-label="Filter users">
-      <label className="tenant-user-search"><Search size={17} /><input name="search" value={filterDraft.search} onChange={updateFilterDraft} placeholder="Search name, email, or mobile" aria-label="Search users" /></label>
-      <select name="role" value={filterDraft.role} onChange={updateFilterDraft} aria-label="Filter by role"><option value="">All Roles</option>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select>
-      <select name="status" value={filterDraft.status} onChange={updateFilterDraft} aria-label="Filter by status"><option value="">All Status</option><option value="active">Active</option><option value="suspended">Inactive</option></select>
-      <button className="tenant-user-filter-apply" type="button" onClick={() => setFilters({ ...filterDraft })}><Filter size={15} /> Filter</button>
-      <button className="tenant-user-filter-reset" type="button" onClick={resetFilters}><RotateCcw size={15} /> Reset</button>
-    </section>
-    <div className="card table-card"><div style={{ overflowX: 'auto' }}><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Reports to</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-      {loadingUsers ? <tr><td colSpan="6" className="empty">Loading users...</td></tr> : pageUsers.length === 0 ? <tr><td colSpan="6" className="empty">{visibleUsers.length ? 'No users match these filters.' : 'No data available.'}</td></tr> : pageUsers.map((user) => <tr key={user.id}><td><b>{user.name}</b></td><td>{user.email}</td><td>{user.role_name} · Level {user.hierarchy_level}</td><td>{user.reports_to_name || '—'}</td><td><button className="ghost" type="button" onClick={() => toggleStatus(user)} aria-label={`Change ${user.name} status`} title="Click to change status">{user.status === 'active' ? 'Active' : user.status === 'suspended' ? 'Inactive' : user.status}</button></td><td style={{ whiteSpace: 'nowrap' }}><button className="ghost" type="button" title="Edit user" aria-label={`Edit ${user.name}`} onClick={() => startEdit(user)}><Pencil size={17} /></button><button className="ghost" type="button" title="Delete user" aria-label={`Delete ${user.name}`} onClick={() => deleteUser(user)} style={{ marginLeft: 6, color: '#dc2626' }}><Trash2 size={17} /></button></td></tr>)}
-    </tbody></table></div>
-    {!loadingUsers && <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6, padding: '12px 16px', borderTop: '1px solid var(--line)' }}>
-      <span className="muted" style={{ marginRight: 8 }}>Page {page} of {pageCount}</span>
-      <button type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</button>
-      {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => <button key={number} type="button" aria-current={page === number ? 'page' : undefined} onClick={() => setPage(number)} style={page === number ? { fontWeight: 700, color: '#2563eb' } : undefined}>{number}</button>)}
-      <button type="button" disabled={page >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Next</button>
-    </div>}</div>
-    {modalOpen && <div className="tenant-user-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal(); }}>
-    <form className="card tenant-user-modal" role="dialog" aria-modal="true" aria-labelledby="tenant-user-modal-title" onSubmit={submit}>
-      <header className="tenant-user-modal-header">
-        <div><span className="eyebrow">USER MANAGEMENT</span><h2 id="tenant-user-modal-title">{editingUserId ? 'Edit User' : 'Add User'}</h2><p>Set account details and role. Access follows the selected role.</p></div>
-        <button className="tenant-user-close" type="button" onClick={closeModal} aria-label="Close"><X size={19} /></button>
-      </header>
-      <div className="tenant-user-modal-content">
-        <section className="tenant-user-details">
-          <div className="tenant-user-section-heading"><h3>Account details</h3><span>Required fields are marked *</span></div>
-          <div className="tenant-user-details-grid">
-            <label className="tenant-user-field">Full name <span className="required-mark">*</span><input name="name" autoComplete="name" value={form.name} onChange={update} minLength={2} placeholder="Enter full name" required /></label>
-            <label className="tenant-user-field">Work email <span className="required-mark">*</span><input name="email" type="email" autoComplete="email" value={form.email} onChange={update} placeholder="name@company.com" required /></label>
-            <label className="tenant-user-field">Mobile number<input name="mobile" type="tel" autoComplete="tel" value={form.mobile} onChange={update} placeholder="Enter mobile number" /></label>
-            <label className="tenant-user-field">Role <span className="required-mark">*</span><select name="roleId" value={form.roleId} onChange={update} required><option value="">Select a role</option>{roles.map((role) => <option key={role.id} value={role.id}>Level {role.hierarchy_level} · {role.name}</option>)}</select></label>
-            <label className="tenant-user-field">Reports to<select name="reportsToUserId" value={form.reportsToUserId} onChange={update} disabled={!selectedRoleLevel}><option value="">Reports to me</option>{eligibleReportingUsers.map((user) => <option key={user.id} value={user.id}>{user.name} · {user.role_name}</option>)}</select><small>{selectedRoleLevel ? 'Only users with a higher role level are shown.' : 'Select a role first to see eligible reporting managers.'}</small></label>
-            <label className="tenant-user-field">Password<input name="password" type="password" autoComplete="new-password" minLength={8} value={form.password} onChange={update} placeholder={editingUserId ? 'Leave blank to keep current password' : 'Leave blank to send an invitation'} /><small>{editingUserId ? 'Leave blank to keep the current password.' : 'Leave blank to create an invitation.'}</small></label>
-          </div>
-        </section>
-        <div className="tenant-user-inherited-access"><ShieldCheck size={17} /><span>Access is inherited from the selected role. Manage role access or user-specific exceptions in <Link to="/module/users/access-policies">Access Policies</Link>.</span></div>
-      </div>
-      <footer className="tenant-user-modal-footer"><button className="tenant-user-cancel" type="button" onClick={closeModal}>Cancel</button><button className="primary tenant-user-save" type="submit" disabled={saving}>{saving ? 'Saving...' : editingUserId ? 'Save Changes' : 'Add User'}</button></footer>
-    </form></div>}
-  </>;
+
+    <Modal open={Boolean(drawerUser)} drawer onClose={() => setDrawerUserId(null)} title={drawerUser?.name || ''} subtitle={drawerUser?.email}
+      footer={drawerUser && <>
+        <button type="button" className="ui-btn ui-btn--ghost tu-danger" onClick={() => { const u = drawerUser; setDrawerUserId(null); deleteUser(u); }}><Trash2 size={15} /> Delete</button>
+        <button type="button" className="ui-btn ui-btn--primary" onClick={() => { const u = drawerUser; setDrawerUserId(null); startEdit(u); }}><Pencil size={15} /> Edit user</button>
+      </>}>
+      {drawerUser && <div className="tu-drawer">
+        <div className="tu-drawer-hero"><Avatar name={drawerUser.name} size="lg" accent /><div><b>{drawerUser.role_name}</b><small>Level {drawerUser.hierarchy_level ?? '—'}</small></div><StatusChip tone={drawerUser.status === 'active' ? 'ok' : 'muted'} label={statusLabel(drawerUser.status)} dot /></div>
+        <dl className="tu-facts">
+          <div><dt><Mail size={13} /> Email</dt><dd>{drawerUser.email}</dd></div>
+          <div><dt><Phone size={13} /> Mobile</dt><dd>{drawerUser.mobile || '—'}</dd></div>
+          <div><dt><GitBranch size={13} /> Reports to</dt><dd>{drawerUser.reports_to_name || '—'}</dd></div>
+          <div><dt><Users size={13} /> Direct reports</dt><dd>{directReports.length}</dd></div>
+        </dl>
+        {directReports.length > 0 && <ul className="tu-team">{directReports.map((item) => <li key={item.id}><Avatar name={item.name} /><span><b>{item.name}</b><small>{item.role_name}</small></span></li>)}</ul>}
+        <button type="button" className={`ui-btn ui-btn--secondary tu-toggle`} onClick={() => toggleStatus(drawerUser)}>{drawerUser.status === 'active' ? <><UserX size={15} /> Mark inactive</> : <><UserCheck size={15} /> Mark active</>}</button>
+        <p className="tu-note"><ShieldCheck size={15} /> Access is inherited from the role. Exceptions live in <Link to="/module/users/access-policies">Access Policies</Link>.</p>
+      </div>}
+    </Modal>
+
+    <Modal open={modalOpen} onClose={closeModal} size="lg" title={editingUserId ? 'Edit User' : 'Add User'} subtitle="Set account details and role. Access follows the selected role."
+      footer={<><button className="ui-btn ui-btn--ghost" type="button" onClick={closeModal}>Cancel</button><button className="ui-btn ui-btn--primary" type="submit" form="tu-form" disabled={saving}>{saving ? 'Saving...' : editingUserId ? 'Save Changes' : 'Add User'}</button></>}>
+      <form id="tu-form" className="tu-form" onSubmit={submit}>
+        <label className="ui-field"><span>Full name <i className="tu-req">*</i></span><input className="ui-input" name="name" autoComplete="name" value={form.name} onChange={update} minLength={2} placeholder="Enter full name" required /></label>
+        <label className="ui-field"><span>Work email <i className="tu-req">*</i></span><input className="ui-input" name="email" type="email" autoComplete="email" value={form.email} onChange={update} placeholder="name@company.com" required /></label>
+        <label className="ui-field"><span>Mobile number</span><input className="ui-input" name="mobile" type="tel" autoComplete="tel" value={form.mobile} onChange={update} placeholder="Enter mobile number" /></label>
+        <label className="ui-field"><span>Role <i className="tu-req">*</i></span><select className="ui-select" name="roleId" value={form.roleId} onChange={update} required><option value="">Select a role</option>{roles.map((role) => <option key={role.id} value={role.id}>Level {role.hierarchy_level ?? '–'} · {role.name}</option>)}</select></label>
+        <label className="ui-field"><span>Reports to</span><select className="ui-select" name="reportsToUserId" value={form.reportsToUserId} onChange={update} disabled={!selectedRoleLevel}><option value="">Reports to me</option>{eligibleReportingUsers.map((user) => <option key={user.id} value={user.id}>{user.name} · {user.role_name}</option>)}</select><small>{selectedRoleLevel ? 'Only users with a higher role level are shown.' : 'Select a role first to see eligible reporting managers.'}</small></label>
+        <label className="ui-field"><span>Password</span><input className="ui-input" name="password" type="password" autoComplete="new-password" minLength={8} value={form.password} onChange={update} placeholder={editingUserId ? 'Leave blank to keep current password' : 'Leave blank to send an invitation'} /><small>{editingUserId ? 'Leave blank to keep the current password.' : 'Leave blank to create an invitation.'}</small></label>
+        <p className="tu-note tu-span"><ShieldCheck size={15} /> Access is inherited from the selected role. Manage role access or user-specific exceptions in <Link to="/module/users/access-policies">Access Policies</Link>.</p>
+      </form>
+    </Modal>
+  </div>;
 }

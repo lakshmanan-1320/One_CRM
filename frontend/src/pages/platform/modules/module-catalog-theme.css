@@ -1,0 +1,144 @@
+/*
+ * Super Admin only: re-themes the shared catalogue editor (catalog.css) and
+ * the legacy module dialogs when they render inside Module management.
+ * Scoped to html[data-area='platform'] so tenant catalogue pages are untouched.
+ */
+
+html[data-area='platform'] .module-mgmt-container .catalog-toolbar-card,
+html[data-area='platform'] .module-mgmt-container .catalog-table-card,
+html[data-area='platform'] .module-mgmt-container .catalog-defaults-list,
+html[data-area='platform'] .module-mgmt-container .catalog-type-card {
+    background: var(--surface-1);
+    border-color: var(--line-1);
+    box-shadow: var(--shadow-card);
+}
+
+html[data-area='platform'] .module-mgmt-container .catalog-toolbar-card,
+html[data-area='platform'] .module-mgmt-container .catalog-table-card,
+html[data-area='platform'] .module-mgmt-container .catalog-defaults-list { border-radius: 22px; }
+
+html[data-area='platform'] .module-mgmt-container .catalog-type-card { border-radius: 16px; box-shadow: none; background: var(--fill-1); }
+
+html[data-area='platform'] .module-mgmt-container .catalog-card-head,
+html[data-area='platform'] .module-mgmt-container .catalog-type-card-body,
+html[data-area='platform'] .module-mgmt-container .catalog-option-add { border-color: var(--line-1); }
+
+html[data-area='platform'] .module-mgmt-container .catalog-section-title,
+html[data-area='platform'] .module-mgmt-container .catalog-strong,
+html[data-area='platform'] .module-mgmt-container .catalog-defaults-list-head,
+html[data-area='platform'] .module-mgmt-container .catalog-defaults-editor-head h2,
+html[data-area='platform'] .module-mgmt-container .catalog-defaults-item strong,
+html[data-area='platform'] .module-mgmt-container .catalog-type-card-toggle,
+html[data-area='platform'] .module-mgmt-container .catalog-table td { color: var(--text-1); }
+
+html[data-area='platform'] .module-mgmt-container .catalog-section-title svg,
+html[data-area='platform'] .module-mgmt-container .catalog-defaults-item.active svg { color: var(--accent-fg); }
+
+html[data-area='platform'] .module-mgmt-container .catalog-muted,
+html[data-area='platform'] .module-mgmt-container .catalog-defaults-item small,
+html[data-area='platform'] .module-mgmt-container .catalog-empty-cell { color: var(--text-4); }
+
+html[data-area='platform'] .module-mgmt-container .catalog-form-group label,
+html[data-area='platform'] .module-mgmt-container .catalog-option-value,
+html[data-area='platform'] .module-mgmt-container .catalog-option-toggle,
+html[data-area='platform'] .module-mgmt-container .catalog-defaults-item,
+html[data-area='platform'] .module-mgmt-container .catalog-empty-cell strong { color: var(--text-2); }
+
+html[data-area='platform'] .module-mgmt-container .catalog-defaults-item svg,
+html[data-area='platform'] .module-mgmt-container .catalog-empty-cell svg { color: var(--text-4); }
+
+html[data-area='platform'] .module-mgmt-container .catalog-defaults-item:hover { background: var(--fill-1); }
+
+html[data-area='platform'] .module-mgmt-container .catalog-defaults-item.active {
+    background: var(--orange-tint);
+    border-color: var(--orange-tint-line);
+}
+
+html[data-area='platform'] .module-mgmt-container .catalog-form-input,
+html[data-area='platform'] .module-mgmt-container .catalog-form-select,
+html[data-area='platform'] .module-mgmt-container .catalog-form-textarea {
+    background: var(--surface-input);
+    border-color: var(--line-2);
+    color: var(--text-1);
+}
+
+html[data-area='platform'] .module-mgmt-container .catalog-form-input:focus,
+html[data-area='platform'] .module-mgmt-container .catalog-form-select:focus,
+html[data-area='platform'] .module-mgmt-container .catalog-form-textarea:focus { border-color: var(--orange); }
+
+html[data-area='platform'] .module-mgmt-container .catalog-option-row.is-off .catalog-form-input,
+html[data-area='platform'] .module-mgmt-container .catalog-option-pill.is-off { color: var(--text-4); }
+
+html[data-area='platform'] .module-mgmt-container .catalog-code,
+html[data-area='platform'] .module-mgmt-container .catalog-cat-badge,
+html[data-area='platform'] .module-mgmt-container .catalog-option-pill {
+    background: var(--fill-2);
+    border-color: var(--line-2);
+    color: var(--text-2);
+}
+
+html[data-area='platform'] .module-mgmt-container .catalog-table thead th {
+    background: var(--fill-1);
+    border-color: var(--line-1);
+    color: var(--text-3);
+}
+
+html[data-area='platform'] .module-mgmt-container .catalog-table tbody tr { border-color: var(--line-1); }
+html[data-area='platform'] .module-mgmt-container .catalog-table tbody tr:hover { background: var(--fill-1); }
+
+html[data-area='platform'] .module-mgmt-container .catalog-check-list label { border-color: var(--line-2); color: var(--text-2); }
+
+html[data-area='platform'] .module-mgmt-container .catalog-check-list label.is-on {
+    border-color: var(--orange-tint-line);
+    background: var(--orange-tint);
+    color: var(--accent-fg);
+}
+
+html[data-area='platform'] .module-mgmt-container .catalog-alert.error { background: var(--bad-bg); border-color: var(--bad-line); color: var(--bad); }
+html[data-area='platform'] .module-mgmt-container .catalog-alert.success { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok); }
+html[data-area='platform'] .module-mgmt-container .catalog-alert.info { background: var(--info-bg); border-color: var(--info-line); color: var(--info); }
+
+html[data-area='platform'] .module-mgmt-container .btn-catalog-primary {
+    background: var(--orange-gradient);
+    border-color: transparent;
+    color: #fff;
+}
+
+html[data-area='platform'] .module-mgmt-container .btn-catalog-secondary {
+    background: var(--fill-1);
+    border-color: var(--line-2);
+    color: var(--text-1);
+}
+
+html[data-area='platform'] .module-mgmt-container .btn-catalog-secondary:hover {
+    background: var(--fill-2);
+    border-color: var(--line-3);
+    color: var(--text-1);
+}
+
+/* Catalogue item / field modals render inside the tab */
+html[data-area='platform'] .catalog-modal-overlay { background: var(--scrim); }
+
+html[data-area='platform'] .module-mgmt-container .catalog-modal {
+    background: var(--surface-1-solid, var(--surface-2));
+    border: 1px solid var(--line-2);
+    box-shadow: var(--shadow-pop);
+}
+
+html[data-area='platform'] .module-mgmt-container .catalog-modal-header { border-color: var(--line-1); }
+html[data-area='platform'] .module-mgmt-container .catalog-modal-header h2 { color: var(--text-1); }
+
+html[data-area='platform'] .module-mgmt-container .catalog-modal-footer {
+    background: var(--fill-1);
+    border-color: var(--line-1);
+}
+
+/* Legacy module dialogs (ModuleDetailsModal): solid, not see-through */
+html[data-area='platform'] .module-mgmt-container .modal-overlay { background: var(--scrim); }
+
+html[data-area='platform'] .module-mgmt-container .modal-dialog {
+    background: var(--surface-1-solid, var(--surface-2));
+    border: 1px solid var(--line-2);
+    border-radius: 24px;
+    box-shadow: var(--shadow-pop);
+}

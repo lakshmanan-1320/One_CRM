@@ -76,7 +76,7 @@ export default function FloatingChatWidget({ isTenant = true, onExpandFull = nul
           cursor: 'pointer',
           fontWeight: '700',
           fontSize: '13.5px',
-          border: '2px solid #ffffff',
+          border: '2px solid var(--pa-line-1, #ffffff)',
           transition: 'transform 0.2s ease, box-shadow 0.2s ease',
         }}
         onMouseEnter={(e) => {
@@ -107,7 +107,7 @@ export default function FloatingChatWidget({ isTenant = true, onExpandFull = nul
           <span
             id="floating-chat-unread-badge"
             style={{
-              backgroundColor: '#0f172a',
+              backgroundColor: 'var(--pa-ink-solid, #0f172a)',
               color: '#ffffff',
               fontSize: '11px',
               fontWeight: '800',
@@ -115,7 +115,7 @@ export default function FloatingChatWidget({ isTenant = true, onExpandFull = nul
               borderRadius: '12px',
               minWidth: '18px',
               textAlign: 'center',
-              border: '1.5px solid #ffffff',
+              border: '1.5px solid var(--pa-line-1, #ffffff)',
             }}
           >
             {unreadCount}
@@ -146,10 +146,10 @@ export default function FloatingChatWidget({ isTenant = true, onExpandFull = nul
         height: isMaximized ? '680px' : '540px',
         maxWidth: 'calc(100vw - 32px)',
         maxHeight: 'calc(100vh - 48px)',
-        backgroundColor: '#ffffff',
+        backgroundColor: 'var(--pa-surface-1-solid, #ffffff)',
         borderRadius: '16px',
         boxShadow: '0 16px 44px rgba(15,23,42,0.22), 0 0 0 1px rgba(15,23,42,0.06)',
-        border: '1px solid #e2e8f0',
+        border: '1px solid var(--pa-line-2, #e2e8f0)',
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
@@ -163,9 +163,9 @@ export default function FloatingChatWidget({ isTenant = true, onExpandFull = nul
         id="floating-chat-header"
         style={{
           padding: '12px 16px',
-          backgroundColor: '#0f172a',
-          borderTop: '3px solid #ea580c',
-          borderBottom: '1px solid #1e293b',
+          backgroundColor: 'var(--pa-ink-solid, #0f172a)',
+          borderTop: '3px solid var(--pa-accent, #ea580c)',
+          borderBottom: '1px solid var(--pa-line-3, #1e293b)',
           color: '#ffffff',
           display: 'flex',
           alignItems: 'center',
@@ -210,7 +210,7 @@ export default function FloatingChatWidget({ isTenant = true, onExpandFull = nul
             <div
               style={{
                 fontSize: '11px',
-                color: '#cbd5e1',
+                color: 'var(--pa-text-4, #cbd5e1)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
@@ -221,7 +221,7 @@ export default function FloatingChatWidget({ isTenant = true, onExpandFull = nul
                 <span
                   style={{
                     backgroundColor: 'rgba(234, 88, 12, 0.2)',
-                    color: '#fb923c',
+                    color: 'var(--pa-accent-fg, #fb923c)',
                     border: '1px solid rgba(234, 88, 12, 0.4)',
                     padding: '1px 6px',
                     borderRadius: '4px',
@@ -246,7 +246,7 @@ export default function FloatingChatWidget({ isTenant = true, onExpandFull = nul
             onClick={() => setIsMaximized((prev) => !prev)}
             style={{
               padding: '6px',
-              color: '#cbd5e1',
+              color: 'var(--pa-text-4, #cbd5e1)',
               cursor: 'pointer',
               borderRadius: '6px',
               display: 'flex',
@@ -272,7 +272,7 @@ export default function FloatingChatWidget({ isTenant = true, onExpandFull = nul
             onClick={minimizeWidget}
             style={{
               padding: '6px',
-              color: '#cbd5e1',
+              color: 'var(--pa-text-4, #cbd5e1)',
               cursor: 'pointer',
               borderRadius: '6px',
               display: 'flex',
@@ -298,7 +298,7 @@ export default function FloatingChatWidget({ isTenant = true, onExpandFull = nul
             onClick={closeWidget}
             style={{
               padding: '6px',
-              color: '#cbd5e1',
+              color: 'var(--pa-text-4, #cbd5e1)',
               cursor: 'pointer',
               borderRadius: '6px',
               display: 'flex',
@@ -324,9 +324,9 @@ export default function FloatingChatWidget({ isTenant = true, onExpandFull = nul
         <div
           style={{
             padding: '8px 12px',
-            backgroundColor: '#fef2f2',
-            borderBottom: '1px solid #fecaca',
-            color: '#dc2626',
+            backgroundColor: 'var(--pa-bad-bg, #fef2f2)',
+            borderBottom: '1px solid var(--pa-bad-line, #fecaca)',
+            color: 'var(--pa-bad, #dc2626)',
             fontSize: '12px',
             display: 'flex',
             alignItems: 'center',
@@ -337,7 +337,7 @@ export default function FloatingChatWidget({ isTenant = true, onExpandFull = nul
             <ShieldAlert size={14} />
             <span>{error}</span>
           </div>
-          <button type="button" onClick={clearError} style={{ color: '#dc2626' }}>
+          <button type="button" onClick={clearError} style={{ color: 'var(--pa-bad, #dc2626)' }}>
             <X size={12} />
           </button>
         </div>

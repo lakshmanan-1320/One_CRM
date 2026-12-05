@@ -10,6 +10,7 @@ import axiosClient from '../../../api/axiosClient';
 import { ENDPOINTS } from '../../../api/endpoints';
 import useAuthStore from '../../../store/useAuthStore';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
+import Modal from '../../../components/ui/Modal';
 
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const label = (d) => d.charAt(0).toUpperCase() + d.slice(1);
@@ -28,11 +29,67 @@ const emptyForm = () => ({
   is_active: true,
 });
 
-const input = { padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, background: '#fff' };
-const btn = (primary) => ({
-  display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: 'pointer',
-  border: primary ? 'none' : '1px solid #cbd5e1', background: primary ? 'var(--accent, #f26b38)' : '#fff', color: primary ? '#fff' : '#334155',
-});
+const toMinutes = (hhmm) => {
+  const [h, m] = String(hhmm || '0:0').split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+};
+
+/** Open-hour bands per day as [startMin, endMin] pairs; ranges past midnight spill into the next day. */
+function bandsByDay(schedule = [], is24x7 = false) {
+  const bands = Object.fromEntries(DAYS.map((d) => [d, []]));
+  if (is24x7) {
+    DAYS.forEach((d) => bands[d].push([0, 1440]));
+    return bands;
+  }
+  schedule.forEach(({ day, start, end }) => {
+    const index = DAYS.indexOf(day);
+    if (index < 0) return;
+    const s = toMinutes(start);
+    const e = toMinutes(end);
+    if (e > s) {
+      bands[day].push([s, e]);
+    } else {
+      bands[day].push([s, 1440]);
+      if (e > 0) bands[DAYS[(index + 1) % 7]].push([0, e]);
+    }
+  });
+  return bands;
+}
+
+const weeklyHours = (bands) => Math.round(
+  Object.values(bands).flat().reduce((sum, [s, e]) => sum + (e - s), 0) / 60,
+);
+
+/** 7 × 24h band chart (Figma attendance-style time pills). */
+export function WeekBands({ schedule, is24x7, compact = false }) {
+  const bands = bandsByDay(schedule, is24x7);
+  return (
+    <div className={`sh-week ${compact ? 'sh-week--compact' : ''}`}>
+      <div className="sh-week-scale" aria-hidden="true">
+        <span />
+        <div>
+          {[0, 6, 12, 18, 24].map((h) => <i key={h} style={{ left: `${(h / 24) * 100}%` }}>{String(h).padStart(2, '0')}</i>)}
+        </div>
+      </div>
+      {DAYS.map((day) => (
+        <div key={day} className="sh-week-row">
+          <span className="sh-week-day">{label(day).slice(0, 3)}</span>
+          <div className="sh-week-track">
+            {bands[day].length === 0 && <em>Closed</em>}
+            {bands[day].map(([s, e], i) => (
+              <span
+                key={`${s}-${i}`}
+                className="sh-week-band"
+                style={{ left: `${(s / 1440) * 100}%`, width: `${((e - s) / 1440) * 100}%` }}
+                title={`${label(day)} ${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}–${String(Math.floor(e / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function CalendarEditor({ open, initial, saving, onCancel, onSave }) {
   const [form, setForm] = useState(emptyForm());
@@ -55,92 +112,112 @@ function CalendarEditor({ open, initial, saving, onCancel, onSave }) {
   const addRange = (day) => setForm((f) => ({ ...f, schedule: [...f.schedule, { day, start: '09:00', end: '18:00' }] }));
 
   return (
-    <div role="presentation" onMouseDown={(e) => e.target === e.currentTarget && !saving && onCancel()}
-      style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <form onSubmit={(e) => { e.preventDefault(); onSave(form); }}
-        style={{ background: '#fff', borderRadius: 14, width: 'min(100%, 720px)', maxHeight: '90vh', overflowY: 'auto', padding: 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>{initial ? `Edit ${initial.name}` : 'New hours plan'}</h3>
-          <button type="button" aria-label="Close" onClick={onCancel} disabled={saving} style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#94a3b8' }}><X size={18} /></button>
+    <Modal
+      open={open}
+      size="lg"
+      onClose={saving ? undefined : onCancel}
+      closeOnBackdrop={!saving}
+      title={initial ? `Edit ${initial.name}` : 'New hours plan'}
+      subtitle="Changes apply to new tickets. Tickets already open keep the hours they started with."
+    >
+      <form
+        id="sh-plan-form"
+        className="sh-editor"
+        onSubmit={(e) => { e.preventDefault(); onSave(form); }}
+      >
+        <div className="sh-editor-grid">
+          <label className="ui-field">
+            <span>Name</span>
+            <input className="ui-input" required minLength={2} maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Technical 24×7" />
+          </label>
+          <label className="ui-field">
+            <span>Timezone</span>
+            <input className="ui-input" required value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} placeholder="Asia/Kolkata" />
+          </label>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
-          <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600 }}>
-            Name
-            <input required minLength={2} maxLength={120} style={input} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Technical 24×7" />
-          </label>
-          <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600 }}>
-            Timezone
-            <input required style={input} value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} placeholder="Asia/Kolkata" />
-          </label>
-        </div>
-
-        <label style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 16, padding: 12, border: '1px solid #e2e8f0', borderRadius: 10, cursor: 'pointer' }}>
-          <input type="checkbox" checked={form.is_24x7} onChange={(e) => setForm({ ...form, is_24x7: e.target.checked })} style={{ width: 16, height: 16 }} />
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 700 }}>Open all day, every day (24×7)</div>
-            <div style={{ fontSize: 12, color: '#64748b' }}>The ticket timer never stops. You need staff on shift around the clock.</div>
-          </div>
+        <label className={`sh-toggle ${form.is_24x7 ? 'is-on' : ''}`}>
+          <input type="checkbox" checked={form.is_24x7} onChange={(e) => setForm({ ...form, is_24x7: e.target.checked })} />
+          <span>
+            <b>Open all day, every day (24×7)</b>
+            <small>The ticket timer never stops. You need staff on shift around the clock.</small>
+          </span>
         </label>
+
+        <div className="sh-preview">
+          <WeekBands schedule={form.schedule} is24x7={form.is_24x7} compact />
+        </div>
 
         {!form.is_24x7 && (
           <>
-            <h4 style={{ margin: '18px 0 8px', fontSize: 14 }}>Open hours each day</h4>
-            <p style={{ margin: '0 0 10px', fontSize: 12, color: '#64748b' }}>The ticket timer runs only during these hours. An end time before the start runs past midnight (e.g. 22:00–06:00).</p>
-            <div style={{ display: 'grid', gap: 8 }}>
+            <div className="sh-editor-section">
+              <h4>Open hours each day</h4>
+              <p>The ticket timer runs only during these hours. An end time before the start runs past midnight (e.g. 22:00–06:00).</p>
+            </div>
+            <div className="sh-days">
               {DAYS.map((day) => {
                 const ranges = rangesFor(day);
                 return (
-                  <div key={day} style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: 10, alignItems: 'start', padding: '8px 0', borderBottom: '1px solid #f1f5f9' }}>
-                    <span style={{ fontSize: 13, fontWeight: 600, paddingTop: 8 }}>{label(day)}</span>
-                    <div style={{ display: 'grid', gap: 6 }}>
-                      {ranges.length === 0 && <span style={{ fontSize: 12, color: '#94a3b8', paddingTop: 8 }}>Closed</span>}
+                  <div key={day} className="sh-day">
+                    <span className="sh-day-name">{label(day)}</span>
+                    <div className="sh-day-ranges">
+                      {ranges.length === 0 && <span className="sh-closed">Closed</span>}
                       {ranges.map((r) => (
-                        <div key={r.i} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                          <input type="time" required style={input} value={r.start} onChange={(e) => setRange(r.i, { start: e.target.value })} aria-label={`${label(day)} start`} />
-                          <span style={{ color: '#64748b' }}>to</span>
-                          <input type="time" required style={input} value={r.end} onChange={(e) => setRange(r.i, { end: e.target.value })} aria-label={`${label(day)} end`} />
-                          <button type="button" onClick={() => removeRange(r.i)} style={{ ...btn(false), padding: '6px 8px' }} aria-label="Remove range"><X size={14} /></button>
+                        <div key={r.i} className="sh-range">
+                          <input type="time" className="ui-input" required value={r.start} onChange={(e) => setRange(r.i, { start: e.target.value })} aria-label={`${label(day)} start`} />
+                          <span>to</span>
+                          <input type="time" className="ui-input" required value={r.end} onChange={(e) => setRange(r.i, { end: e.target.value })} aria-label={`${label(day)} end`} />
+                          <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" onClick={() => removeRange(r.i)} aria-label="Remove range"><X size={14} /></button>
                         </div>
                       ))}
-                      <button type="button" onClick={() => addRange(day)} style={{ ...btn(false), padding: '4px 10px', justifySelf: 'start', fontSize: 12 }}><Plus size={12} /> Add hours</button>
                     </div>
+                    <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => addRange(day)}><Plus size={13} /> Add hours</button>
                   </div>
                 );
               })}
             </div>
 
-            <h4 style={{ margin: '18px 0 8px', fontSize: 14 }}>Holidays (timer stops all day)</h4>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <input type="date" style={input} value={newHoliday} onChange={(e) => setNewHoliday(e.target.value)} aria-label="Holiday date" />
-              <button type="button" style={btn(false)} disabled={!newHoliday}
-                onClick={() => { if (!form.holidays.includes(newHoliday)) setForm({ ...form, holidays: [...form.holidays, newHoliday].sort() }); setNewHoliday(''); }}>
+            <div className="sh-editor-section">
+              <h4>Holidays</h4>
+              <p>The timer stops all day on these dates.</p>
+            </div>
+            <div className="sh-holiday-add">
+              <input type="date" className="ui-input" value={newHoliday} onChange={(e) => setNewHoliday(e.target.value)} aria-label="Holiday date" />
+              <button
+                type="button"
+                className="ui-btn ui-btn--secondary"
+                disabled={!newHoliday}
+                onClick={() => { if (!form.holidays.includes(newHoliday)) setForm({ ...form, holidays: [...form.holidays, newHoliday].sort() }); setNewHoliday(''); }}
+              >
                 <Plus size={14} /> Add holiday
               </button>
             </div>
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+            <div className="sh-holidays">
               {form.holidays.map((h) => (
-                <span key={h} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999, background: '#f1f5f9', fontSize: 12 }}>
+                <span key={h} className="ui-chip">
                   {h}
-                  <button type="button" aria-label={`Remove ${h}`} onClick={() => setForm({ ...form, holidays: form.holidays.filter((x) => x !== h) })} style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 0, color: '#64748b' }}><X size={12} /></button>
+                  <button type="button" aria-label={`Remove ${h}`} onClick={() => setForm({ ...form, holidays: form.holidays.filter((x) => x !== h) })}><X size={12} /></button>
                 </span>
               ))}
-              {form.holidays.length === 0 && <span style={{ fontSize: 12, color: '#94a3b8' }}>No holidays</span>}
+              {form.holidays.length === 0 && <span className="sh-closed">No holidays</span>}
             </div>
           </>
         )}
 
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 16, fontSize: 13 }}>
-          <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Active
-        </label>
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20 }}>
-          <button type="button" style={btn(false)} onClick={onCancel} disabled={saving}>Cancel</button>
-          <button type="submit" style={btn(true)} disabled={saving}>{saving && <Loader2 size={14} />}{initial ? 'Save changes' : 'Create'}</button>
+        <div className="sh-editor-foot">
+          <label className="sh-active">
+            <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Active
+          </label>
+          <div>
+            <button type="button" className="ui-btn ui-btn--secondary" onClick={onCancel} disabled={saving}>Cancel</button>
+            <button type="submit" className="ui-btn ui-btn--primary" disabled={saving}>
+              {saving && <Loader2 size={14} className="animate-spin" />}
+              {initial ? 'Save changes' : 'Create'}
+            </button>
+          </div>
         </div>
-        <p style={{ margin: '12px 0 0', fontSize: 12, color: '#64748b' }}>Changes apply to new tickets. Tickets already open keep the hours they started with.</p>
       </form>
-    </div>
+    </Modal>
   );
 }
 
@@ -201,57 +278,81 @@ export default function BusinessHoursPanel({ onChanged }) {
   };
 
   return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}>
-        <div style={{ maxWidth: 760 }}>
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>1. Hours plans</h2>
-          <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
+    <section className="sh-section">
+      <header className="sh-section-head">
+        <span className="sh-step">1</span>
+        <div>
+          <h2>Hours plans</h2>
+          <p>
             A plan is a set of open hours, like <em>“every day, all day”</em> or <em>“Mon–Sat, 9 AM–7 PM”</em>. The ticket
             timer only counts time inside a department&apos;s plan. Departments you don&apos;t set use the plan marked <strong>Default</strong>.
           </p>
         </div>
         {canManage && (
-          <button type="button" style={btn(true)} onClick={() => setEditor({ open: true, row: null })}><Plus size={16} /> New hours plan</button>
+          <button type="button" className="ui-btn ui-btn--primary" onClick={() => setEditor({ open: true, row: null })}>
+            <Plus size={16} /> New hours plan
+          </button>
         )}
-      </div>
+      </header>
 
       {loading ? (
-        <div style={{ padding: 32, textAlign: 'center', color: '#64748b' }}><Loader2 size={20} /> Loading…</div>
+        <div className="ui-card ui-empty"><Loader2 size={20} className="animate-spin" color="var(--orange-soft)" /><span>Loading…</span></div>
+      ) : rows.length === 0 ? (
+        <div className="ui-card ui-empty">
+          <span className="ui-empty-icon"><CalendarClock size={22} /></span>
+          <b>No hours plans yet</b>
+          <span>Create a plan to decide when the ticket timer runs.</span>
+        </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 14 }}>
-          {rows.map((row) => (
-            <div key={row.business_hours_id} style={{ background: '#fff', border: `1px solid ${row.is_default ? '#fdba74' : '#e2e8f0'}`, borderRadius: 12, padding: 16, opacity: row.is_active ? 1 : 0.6 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
-                  <CalendarClock size={16} color="#f26b38" /> {row.name}
+        <div className="sh-plans">
+          {rows.map((row) => {
+            const hours = weeklyHours(bandsByDay(row.schedule, row.is_24x7));
+            return (
+              <article key={row.business_hours_id} className={`ui-card sh-plan ${row.is_default ? 'is-default' : ''} ${row.is_active ? '' : 'is-off'}`}>
+                <div className="sh-plan-head">
+                  <span className="ui-tile ui-tile--sm ui-tile--accent"><CalendarClock size={16} /></span>
+                  <div className="sh-plan-title">
+                    <b>{row.name}</b>
+                    <small>{row.timezone || '—'}</small>
+                  </div>
+                  <div className="sh-plan-chips">
+                    {row.is_default && <span className="ui-chip ui-chip--accent"><Star size={12} />Default</span>}
+                    {row.is_24x7 && <span className="ui-chip ui-chip--ok">Round the clock</span>}
+                    {!row.is_active && <span className="ui-chip ui-chip--muted">Inactive</span>}
+                  </div>
                 </div>
-                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  {row.is_default && <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: '#fff7ed', color: '#c2410c' }}>Default</span>}
-                  {row.is_24x7 && <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: '#ecfdf5', color: '#047857' }}>Round the clock</span>}
-                  {!row.is_active && <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: '#f1f5f9', color: '#64748b' }}>Inactive</span>}
+
+                <WeekBands schedule={row.schedule} is24x7={row.is_24x7} />
+
+                <div className="sh-plan-meta">
+                  <span><b>{hours}h</b> open / week</span>
+                  <span><b>{row.department_count ?? 0}</b> department{row.department_count === 1 ? '' : 's'}</span>
+                  <span><b>{row.holidays?.length || 0}</b> holiday{row.holidays?.length === 1 ? '' : 's'}</span>
                 </div>
-              </div>
-              <p style={{ margin: '10px 0 6px', fontSize: 13, color: '#334155' }}>{row.is_24x7 ? 'Every day, all day — the timer never stops' : row.description}</p>
-              <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>
-                Used by {row.department_count} department{row.department_count === 1 ? '' : 's'}
-                {row.holidays?.length ? ` · ${row.holidays.length} holiday${row.holidays.length === 1 ? '' : 's'}` : ''}
-              </p>
-              {canManage && (
-                <div style={{ display: 'flex', gap: 6, marginTop: 12, flexWrap: 'wrap' }}>
-                  <button type="button" style={{ ...btn(false), padding: '6px 10px' }} onClick={() => setEditor({ open: true, row })}><Pencil size={13} /> Edit</button>
-                  {!row.is_default && row.is_active && (
-                    <button type="button" style={{ ...btn(false), padding: '6px 10px' }} onClick={() => setConfirm({ kind: 'default', row })}><Star size={13} /> Make default</button>
-                  )}
-                  {!row.is_default && (
-                    <button type="button" style={{ ...btn(false), padding: '6px 10px', color: '#b91c1c' }} disabled={row.department_count > 0}
-                      title={row.department_count > 0 ? 'Move departments to another calendar first' : 'Delete'} onClick={() => setConfirm({ kind: 'delete', row })}>
-                      <Trash2 size={13} /> Delete
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
+                {!row.is_24x7 && row.description && <p className="sh-plan-desc">{row.description}</p>}
+
+                {canManage && (
+                  <div className="sh-plan-actions">
+                    <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => setEditor({ open: true, row })}><Pencil size={13} /> Edit</button>
+                    {!row.is_default && row.is_active && (
+                      <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => setConfirm({ kind: 'default', row })}><Star size={13} /> Make default</button>
+                    )}
+                    {!row.is_default && (
+                      <button
+                        type="button"
+                        className="ui-btn ui-btn--ghost ui-btn--sm sh-danger"
+                        disabled={row.department_count > 0}
+                        title={row.department_count > 0 ? 'Move departments to another calendar first' : 'Delete'}
+                        onClick={() => setConfirm({ kind: 'delete', row })}
+                      >
+                        <Trash2 size={13} /> Delete
+                      </button>
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })}
         </div>
       )}
 
@@ -274,6 +375,6 @@ export default function BusinessHoursPanel({ onChanged }) {
           </p>
         )}
       </ConfirmDialog>
-    </div>
+    </section>
   );
 }

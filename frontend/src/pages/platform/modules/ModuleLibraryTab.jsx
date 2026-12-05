@@ -26,9 +26,46 @@ import {
   Activity,
   FolderTree,
   AlertTriangle,
+  Lock,
+  LayoutDashboard,
+  Contact,
+  UserCog,
+  Target,
+  Handshake,
+  ListChecks,
+  MessagesSquare,
+  BarChart3,
+  Package,
+  CalendarDays,
+  GraduationCap,
+  Stethoscope,
+  MapPinned,
+  TrendingUp,
+  Landmark,
 } from 'lucide-react';
 import { getModules, activateModule, deactivateModule } from '../../../services/moduleService';
 import ModuleDetailsModal from './ModuleDetailsModal';
+import SegmentedTabs from '../../../components/ui/SegmentedTabs';
+import UiEmpty from '../../../components/ui/UiEmpty';
+import Modal from '../../../components/ui/Modal';
+
+const MODULE_ICONS = {
+  dashboard: LayoutDashboard,
+  contacts: Contact,
+  users_roles: UserCog,
+  lead_management: Target,
+  deals: Handshake,
+  tasks: ListChecks,
+  communication: MessagesSquare,
+  reports: BarChart3,
+  catalog: Package,
+  meetings: CalendarDays,
+  education: GraduationCap,
+  healthcare: Stethoscope,
+  field_sales: MapPinned,
+  sales_operations: TrendingUp,
+  banking: Landmark,
+};
 
 export default function ModuleLibraryTab() {
   const [data, setData] = useState({
@@ -155,124 +192,79 @@ export default function ModuleLibraryTab() {
       m.code !== 'bfsi'
   );
 
+  const allVisible = [...baseGroup, ...commonGroup, ...industryGroup];
+  const activeCount = allVisible.filter((m) => m.active).length;
+  const totalCount = allVisible.length;
+  const groups = [
+    { key: 'BASE', title: 'Base', tag: 'Mandatory core CRM', items: baseGroup, tone: 'violet', icon: Shield },
+    { key: 'COMMON', title: 'Common', tag: 'Cross-industry reusable', items: commonGroup, tone: 'orange', icon: Layers },
+    { key: 'INDUSTRY', title: 'Industry', tag: 'Industry-specific capabilities', items: industryGroup, tone: 'ok', icon: Building2 },
+  ];
+  const categoryCounts = {
+    ALL: (metrics.baseModules || 0) + (metrics.commonModules || 0) + (metrics.industryModules || 0),
+    BASE: metrics.baseModules || 0,
+    COMMON: metrics.commonModules || 0,
+    INDUSTRY: metrics.industryModules || 0,
+  };
+
   return (
-    <div>
-      {/* Top Description */}
-      <div style={{ marginBottom: '20px' }}>
-        <p style={{ margin: 0, color: '#475569', fontSize: '14.5px' }}>
-          Manage the platform's available CRM modules and features. The catalogue defines all capabilities
-          available in ONE CRM across Base, Common, and Industry offerings.
-        </p>
-      </div>
-
-      {/* Summary Cards */}
-      <div className="summary-cards-grid">
-        <div className="summary-card">
-          <div className="summary-card-icon blue">
-            <Boxes size={22} />
+    <div className="ml-lib">
+      {/* Catalogue overview */}
+      <section className="ml-overview">
+        <div className="ml-overview-main">
+          <span className="ml-eyebrow">Catalogue</span>
+          <div className="ml-overview-figure">
+            <strong>{totalCount}</strong>
+            <span>modules in view · <b>{activeCount}</b> active · <b>{totalCount - activeCount}</b> inactive</span>
           </div>
-          <div className="summary-card-content">
-            {/* Original: <span className="summary-card-value">{metrics.totalModules || 0}</span> */}
-            <span className="summary-card-value">{baseGroup.length + commonGroup.length + industryGroup.length}</span>
-            <span className="summary-card-label">Total Modules</span>
+          <div className="ml-mix" aria-hidden="true">
+            {groups.map((g) => (
+              <i key={g.key} className={`ml-tone--${g.tone}`} style={{ flexGrow: g.items.length || 0.0001 }} />
+            ))}
           </div>
+          <ul className="ml-mix-legend">
+            {groups.map((g) => (
+              <li key={g.key}>
+                <i className={`ml-tone--${g.tone}`} />
+                {g.title}
+                <b>{g.items.length}</b>
+              </li>
+            ))}
+          </ul>
         </div>
-
-        <div className="summary-card">
-          <div className="summary-card-icon purple">
-            <Shield size={22} />
-          </div>
-          <div className="summary-card-content">
-            <span className="summary-card-value">{metrics.baseModules || 0}</span>
-            <span className="summary-card-label">Base Modules</span>
-          </div>
+        <div className="ml-overview-side">
+          <div><CheckCircle2 size={16} /><b>{activeCount}</b><span>Active</span></div>
+          <div><XCircle size={16} /><b>{totalCount - activeCount}</b><span>Inactive</span></div>
+          <div><Shield size={16} /><b>{baseGroup.length}</b><span>Locked core</span></div>
         </div>
+      </section>
 
-        <div className="summary-card">
-          <div className="summary-card-icon amber">
-            <Layers size={22} />
-          </div>
-          <div className="summary-card-content">
-            <span className="summary-card-value">{metrics.commonModules || 0}</span>
-            <span className="summary-card-label">Common Modules</span>
-          </div>
-        </div>
-
-        <div className="summary-card">
-          <div className="summary-card-icon emerald">
-            <Building2 size={22} />
-          </div>
-          <div className="summary-card-content">
-            {/* Original: <span className="summary-card-value">{metrics.industryModules || 0}</span> */}
-            <span className="summary-card-value">{industryGroup.length}</span>
-            <span className="summary-card-label">Industry Modules</span>
-          </div>
-        </div>
-
-        <div className="summary-card">
-          <div className="summary-card-icon slate">
-            <CheckCircle2 size={22} />
-          </div>
-          <div className="summary-card-content">
-            {/* Original: <span className="summary-card-value">{metrics.activeModules || 0}</span> */}
-            <span className="summary-card-value">{[...baseGroup, ...commonGroup, ...industryGroup].filter((m) => m.active).length}</span>
-            <span className="summary-card-label">Active Modules</span>
-          </div>
-        </div>
-
-        <div className="summary-card">
-          <div className="summary-card-icon rose">
-            <XCircle size={22} />
-          </div>
-          <div className="summary-card-content">
-            {/* Original: <span className="summary-card-value">{metrics.inactiveModules || 0}</span> */}
-            <span className="summary-card-value">{[...baseGroup, ...commonGroup, ...industryGroup].filter((m) => !m.active).length}</span>
-            <span className="summary-card-label">Inactive Modules</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Filter and Search Bar */}
-      <div className="filter-bar">
-        <div className="filter-row-top">
-          <div className="search-input-wrap">
-            <Search size={16} />
+      {/* Filters */}
+      <section className="ml-filters">
+        <div className="ml-filters-row">
+          <div className="ui-search ml-search">
+            <Search size={15} />
             <input
               type="text"
-              className="search-input"
               placeholder="Search modules by name, code, or description..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search modules"
             />
           </div>
-
-          <select
-            className="filter-select"
-            value={selectedStatus}
-            onChange={(e) => setSelectedStatus(e.target.value)}
-          >
+          <select className="ui-select" value={selectedStatus} onChange={(e) => setSelectedStatus(e.target.value)} aria-label="Status">
             <option value="ALL">Status: All</option>
-            <option value="active">Active Only</option>
-            <option value="inactive">Inactive Only</option>
+            <option value="active">Active only</option>
+            <option value="inactive">Inactive only</option>
           </select>
-
-          <select
-            className="filter-select"
-            value={selectedCore}
-            onChange={(e) => setSelectedCore(e.target.value)}
-          >
+          <select className="ui-select" value={selectedCore} onChange={(e) => setSelectedCore(e.target.value)} aria-label="Type">
             <option value="ALL">Type: All</option>
-            <option value="true">Core Only</option>
-            <option value="false">Non-Core</option>
+            <option value="true">Core only</option>
+            <option value="false">Non-core</option>
           </select>
-
           {(selectedCategory === 'ALL' || selectedCategory === 'INDUSTRY') && (
-            <select
-              className="filter-select"
-              value={selectedIndustry}
-              onChange={(e) => setSelectedIndustry(e.target.value)}
-            >
-              <option value="ALL">Industry: All Sectors</option>
+            <select className="ui-select" value={selectedIndustry} onChange={(e) => setSelectedIndustry(e.target.value)} aria-label="Industry">
+              <option value="ALL">Industry: All sectors</option>
               <option value="sales_operations">Sales Operations</option>
               <option value="field_sales">Field Force Management</option>
               <option value="education">Education Management</option>
@@ -287,164 +279,101 @@ export default function ModuleLibraryTab() {
             </select>
           )}
         </div>
-
-        {/* Category Navigation Pills & Tree Expand Controls */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-          <div className="category-pills">
-            {['ALL', 'BASE', 'COMMON', 'INDUSTRY'].map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                className={`category-pill ${selectedCategory === cat ? 'active' : ''}`}
-                onClick={() => setSelectedCategory(cat)}
-              >
-                {cat === 'ALL' ? 'All Categories' : cat}
-              </button>
-            ))}
-          </div>
-
-          <div style={{ display: 'flex', gap: '8px' }}>
+        <div className="ml-filters-row ml-filters-row--split">
+          <SegmentedTabs
+            size="sm"
+            label="Category"
+            value={selectedCategory}
+            onChange={setSelectedCategory}
+            options={['ALL', 'BASE', 'COMMON', 'INDUSTRY'].map((cat) => ({
+              value: cat,
+              label: cat === 'ALL' ? 'All categories' : cat.charAt(0) + cat.slice(1).toLowerCase(),
+              count: categoryCounts[cat],
+            }))}
+          />
+          <div className="ml-expand">
             <button
               type="button"
-              className="btn-secondary"
-              style={{ fontSize: '12px', padding: '4px 10px', cursor: 'pointer' }}
+              className="ui-btn ui-btn--ghost ui-btn--sm"
               onClick={() => {
                 const allExpanded = {};
                 rootModules.forEach((m) => { allExpanded[m.code] = true; });
                 setExpandedParents(allExpanded);
               }}
             >
-              Expand All
+              <ChevronDown size={14} /> Expand all
             </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              style={{ fontSize: '12px', padding: '4px 10px', cursor: 'pointer' }}
-              onClick={() => setExpandedParents({})}
-            >
-              Collapse All
+            <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => setExpandedParents({})}>
+              <ChevronRight size={14} /> Collapse all
             </button>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Error state */}
       {error && (
-        <div className="alert-box error">
+        <div className="ml-alert" role="alert">
           <AlertTriangle size={18} />
           <span>{error}</span>
         </div>
       )}
 
-      {/* Deactivate confirmation modal */}
-      {deactivateConfirmTarget && (
-        <div className="modal-overlay" onClick={() => setDeactivateConfirmTarget(null)}>
-          <div className="modal-dialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '480px' }}>
-            <div className="modal-header">
-              <h2 style={{ fontSize: '18px', color: '#b91c1c', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <AlertTriangle size={20} /> Deactivate Platform Module
-              </h2>
-            </div>
-            <div className="modal-body">
-              <p style={{ margin: 0, fontSize: '14px', lineHeight: '1.5' }}>
-                Disable <strong>{deactivateConfirmTarget.name}</strong> globally across ONE CRM?
-              </p>
-              <p style={{ margin: '8px 0 0 0', fontSize: '13px', color: '#64748b' }}>
-                This may make related child features or tenant assignments unavailable until re-activated.
-              </p>
-            </div>
-            <div className="modal-footer">
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setDeactivateConfirmTarget(null)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn-action deactivate"
-                onClick={handleConfirmDeactivate}
-                disabled={actionLoadingId === deactivateConfirmTarget.id}
-              >
-                {actionLoadingId === deactivateConfirmTarget.id ? 'Deactivating...' : 'Confirm Deactivate'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Loading state */}
       {loading ? (
-        <div className="state-container">
-          <div className="spinner" />
-          <p>Loading master module catalogue...</p>
+        <div className="ml-skeleton" aria-busy="true">
+          {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} />)}
         </div>
-      ) : (baseGroup.length === 0 && commonGroup.length === 0 && industryGroup.length === 0) ? (
-        <div className="state-container">
-          <Boxes size={40} style={{ opacity: 0.4, marginBottom: '12px' }} />
-          <h3>No Modules Found</h3>
-          <p>No platform modules matched the search or filter criteria.</p>
+      ) : totalCount === 0 ? (
+        <div className="ui-card">
+          <UiEmpty icon={Boxes} title="No modules found" text="No platform modules matched the search or filter criteria." />
         </div>
       ) : (
-        /* Hierarchical Categorized Sections */
-        <div>
-          {/* BASE CATEGORY */}
-          {(selectedCategory === 'ALL' || selectedCategory === 'BASE') && baseGroup.length > 0 && (
-            <section className="category-group">
-              <div className="category-group-header">
-                <div className="category-group-title">
-                  <h2>BASE</h2>
-                  <span className="category-badge base">Mandatory Core CRM</span>
-                </div>
-                <span style={{ fontSize: '13px', color: '#64748b' }}>
-                  {baseGroup.length} module{baseGroup.length > 1 ? 's' : ''}
-                </span>
-              </div>
-              <div className="modules-table-card">
-                {baseGroup.map((mod) => renderModuleCard(mod))}
+        groups
+          .filter((g) => (selectedCategory === 'ALL' || selectedCategory === g.key) && g.items.length > 0)
+          .map((g) => (
+            <section key={g.key} className={`ml-group ml-tone--${g.tone}`}>
+              <header className="ml-group-head">
+                <span className="ml-group-icon"><g.icon size={16} /></span>
+                <h2>{g.title}</h2>
+                <span className="ml-group-tag">{g.tag}</span>
+                <small>{g.items.length} module{g.items.length === 1 ? '' : 's'}</small>
+              </header>
+              <div className="ml-tiles">
+                {/* Note: BFSI and Software / IT Business are filtered out of industryGroup */}
+                {g.items.map((mod) => renderModuleTile(mod))}
               </div>
             </section>
-          )}
-
-          {/* COMMON CATEGORY */}
-          {(selectedCategory === 'ALL' || selectedCategory === 'COMMON') && commonGroup.length > 0 && (
-            <section className="category-group">
-              <div className="category-group-header">
-                <div className="category-group-title">
-                  <h2>COMMON</h2>
-                  <span className="category-badge common">Cross-Industry Reusable</span>
-                </div>
-                <span style={{ fontSize: '13px', color: '#64748b' }}>
-                  {commonGroup.length} modules
-                </span>
-              </div>
-              <div className="modules-table-card">
-                {commonGroup.map((mod) => renderModuleCard(mod))}
-              </div>
-            </section>
-          )}
-
-          {/* INDUSTRY CATEGORY */}
-          {(selectedCategory === 'ALL' || selectedCategory === 'INDUSTRY') && industryGroup.length > 0 && (
-            <section className="category-group">
-              <div className="category-group-header">
-                <div className="category-group-title">
-                  <h2>INDUSTRY</h2>
-                  <span className="category-badge industry">Industry-Specific Capabilities</span>
-                </div>
-                <span style={{ fontSize: '13px', color: '#64748b' }}>
-                  {industryGroup.length} modules
-                </span>
-              </div>
-              <div className="modules-table-card">
-                {/* Note: BFSI and Software / IT Business are commented out from UI in industryGroup definition */}
-                {industryGroup.map((mod) => renderModuleCard(mod))}
-              </div>
-            </section>
-          )}
-        </div>
+          ))
       )}
+
+      {/* Deactivate confirmation */}
+      <Modal
+        open={Boolean(deactivateConfirmTarget)}
+        onClose={() => setDeactivateConfirmTarget(null)}
+        title="Deactivate platform module"
+        footer={(
+          <>
+            <button type="button" className="ui-btn ui-btn--secondary" onClick={() => setDeactivateConfirmTarget(null)}>Cancel</button>
+            <button
+              type="button"
+              className="ui-btn ui-btn--danger"
+              onClick={handleConfirmDeactivate}
+              disabled={actionLoadingId === deactivateConfirmTarget?.id}
+            >
+              <Power size={14} />
+              {actionLoadingId === deactivateConfirmTarget?.id ? 'Deactivating...' : 'Confirm deactivate'}
+            </button>
+          </>
+        )}
+      >
+        {deactivateConfirmTarget && (
+          <div className="ml-confirm">
+            <span className="ml-confirm-icon"><AlertTriangle size={20} /></span>
+            <div>
+              <p>Disable <strong>{deactivateConfirmTarget.name}</strong> globally across ONE CRM?</p>
+              <small>This may make related child features or tenant assignments unavailable until re-activated.</small>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Module Details Modal Drawer */}
       {selectedModule && (
@@ -460,113 +389,94 @@ export default function ModuleLibraryTab() {
     </div>
   );
 
-  function renderModuleCard(mod) {
+  function renderStatusControl(mod, compact = false) {
+    const isCore = Boolean(mod.is_core) || mod.category_code === 'BASE';
+    if (isCore) {
+      return (
+        <span className="ml-locked" title="Required module — cannot be disabled">
+          <Lock size={12} /> {compact ? '' : 'Locked'}
+        </span>
+      );
+    }
+    return (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={Boolean(mod.active)}
+        aria-label={`${mod.active ? 'Deactivate' : 'Activate'} ${mod.name}`}
+        className={`ml-switch ${mod.active ? 'is-on' : ''}`}
+        onClick={() => handleToggleStatus(mod)}
+        disabled={actionLoadingId === mod.id}
+      >
+        <i />
+      </button>
+    );
+  }
+
+  function renderChildList(children, nested = false) {
+    return (
+      <ul className={`ml-children ${nested ? 'is-nested' : ''}`}>
+        {children.map((child) => (
+          <li key={child.id} className={child.active ? '' : 'is-off'}>
+            <div className="ml-child-row">
+              <div>
+                <b>{child.name}</b>
+                <small>{child.code} · {child.tenant_count || 0} tenants</small>
+              </div>
+              <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" onClick={() => setSelectedModule(child)} aria-label={`Details for ${child.name}`}>
+                <Info size={14} />
+              </button>
+              {renderStatusControl(child, true)}
+            </div>
+            {child.children && child.children.length > 0 && renderChildList(child.children, true)}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  function renderModuleTile(mod) {
     const isCore = Boolean(mod.is_core) || mod.category_code === 'BASE';
     const hasChildren = mod.children && mod.children.length > 0;
     const isExpanded = expandedParents[mod.code] ?? false;
     const industries = mod.configuration?.industries || [];
+    const Icon = MODULE_ICONS[mod.code] || Boxes;
 
     return (
-      <React.Fragment key={mod.id}>
-        <div className="module-row">
-          <div className="module-row-main">
-            {hasChildren ? (
-              <button
-                type="button"
-                className="module-chevron-btn"
-                onClick={() => toggleExpand(mod.code)}
-                aria-label="Expand child features"
-              >
-                {isExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-              </button>
-            ) : (
-              <div style={{ width: '26px' }} />
-            )}
-
-            <div className="module-info">
-              <div className="module-name-wrap">
-                <h3 className="module-name">{mod.name}</h3>
-                <code className="module-code">{mod.code}</code>
-                {isCore && (
-                  <span className="badge-core">
-                    <Shield size={11} /> Required Core
-                  </span>
-                )}
-                {industries.length > 0 && (
-                  <span className="badge-industry">
-                    {industries.join(', ')}
-                  </span>
-                )}
-              </div>
-              <p className="module-desc">{mod.description || 'No description provided.'}</p>
-              <div className="module-meta-chips">
-                <span>
-                  <Users size={12} style={{ verticalAlign: '-1px', marginRight: '4px' }} />
-                  {mod.tenant_count || 0} active tenant{mod.tenant_count === 1 ? '' : 's'}
-                </span>
-                {hasChildren && (
-                  <span>
-                    <FolderTree size={12} style={{ verticalAlign: '-1px', marginRight: '4px' }} />
-                    {mod.children.length} child feature{mod.children.length === 1 ? '' : 's'}
-                  </span>
-                )}
-              </div>
-            </div>
+      <article key={mod.id} className={`ml-tile ${mod.active ? '' : 'is-off'}`}>
+        <header className="ml-tile-head">
+          <span className="ml-tile-icon"><Icon size={20} /></span>
+          <div className="ml-tile-status">
+            <span className={`ml-dot ${mod.active ? 'is-on' : ''}`}>{actionLoadingId === mod.id ? 'Saving…' : mod.active ? 'Active' : 'Inactive'}</span>
+            {renderStatusControl(mod)}
           </div>
+        </header>
 
-          <div className="module-row-actions">
-            {mod.active ? (
-              <span className="status-badge active">
-                <CheckCircle2 size={12} /> Active
-              </span>
-            ) : (
-              <span className="status-badge inactive">
-                <XCircle size={12} /> Inactive
-              </span>
-            )}
-
-            <button
-              type="button"
-              className="btn-action"
-              onClick={() => setSelectedModule(mod)}
-            >
-              <Info size={14} /> Details
-            </button>
-
-            {isCore ? (
-              <button
-                type="button"
-                className="btn-action"
-                disabled
-                title="Required module — cannot be disabled"
-              >
-                <Shield size={13} /> Locked
-              </button>
-            ) : (
-              <button
-                type="button"
-                className={`btn-action ${mod.active ? 'deactivate' : 'activate'}`}
-                onClick={() => handleToggleStatus(mod)}
-                disabled={actionLoadingId === mod.id}
-              >
-                <Power size={13} />
-                {actionLoadingId === mod.id
-                  ? 'Saving...'
-                  : mod.active
-                  ? 'Deactivate'
-                  : 'Activate'}
-              </button>
-            )}
+        <div className="ml-tile-body">
+          <h3>{mod.name}</h3>
+          <code>{mod.code}</code>
+          <p>{mod.description || 'No description provided.'}</p>
+          <div className="ml-tile-tags">
+            {isCore && <span className="ml-tag ml-tag--core"><Shield size={11} /> Required core</span>}
+            {industries.map((ind) => <span key={ind} className="ml-tag">{ind.replace(/_/g, ' ')}</span>)}
           </div>
         </div>
 
-        {/* Collapsible Child Features */}
-        {hasChildren && isExpanded && (
-          <div className="module-children-container">
-            {mod.children.map((child) => renderModuleCard(child))}
-          </div>
-        )}
-      </React.Fragment>
+        <footer className="ml-tile-foot">
+          <span><Users size={13} /> {mod.tenant_count || 0} tenant{mod.tenant_count === 1 ? '' : 's'}</span>
+          {hasChildren && (
+            <button type="button" className="ml-children-btn" onClick={() => toggleExpand(mod.code)} aria-expanded={isExpanded}>
+              <FolderTree size={13} /> {mod.children.length} feature{mod.children.length === 1 ? '' : 's'}
+              {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+            </button>
+          )}
+          <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm ml-details" onClick={() => setSelectedModule(mod)}>
+            <Info size={14} /> Details
+          </button>
+        </footer>
+
+        {hasChildren && isExpanded && renderChildList(mod.children)}
+      </article>
     );
   }
 }

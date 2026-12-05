@@ -17,10 +17,10 @@ import { toast } from 'react-toastify';
 import { useTicketCategoryStore } from '../../../features/ticket-categories/store/useTicketCategoryStore';
 
 const PRIORITIES = [
-  { value: 'low', label: 'Low', color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
-  { value: 'medium', label: 'Medium', color: '#d97706', bg: '#fef3c7', border: '#fde68a' },
-  { value: 'high', label: 'High', color: '#ea580c', bg: '#fff7ed', border: '#fed7aa' },
-  { value: 'urgent', label: 'Urgent', color: '#dc2626', bg: '#fef2f2', border: '#fecaca' },
+  { value: 'low', label: 'Low', color: 'var(--pa-accent-fg, #2563eb)', bg: 'var(--pa-accent-tint, #eff6ff)', border: 'var(--pa-accent-line, #bfdbfe)' },
+  { value: 'medium', label: 'Medium', color: 'var(--pa-warn, #d97706)', bg: 'var(--pa-warn-bg, #fef3c7)', border: 'var(--pa-warn-line, #fde68a)' },
+  { value: 'high', label: 'High', color: 'var(--pa-accent-fg, #ea580c)', bg: 'var(--pa-accent-tint, #fff7ed)', border: 'var(--pa-accent-line, #fed7aa)' },
+  { value: 'urgent', label: 'Urgent', color: 'var(--pa-bad, #dc2626)', bg: 'var(--pa-bad-bg, #fef2f2)', border: 'var(--pa-bad-line, #fecaca)' },
 ];
 
 export default function CategoryModal({
@@ -259,7 +259,7 @@ export default function CategoryModal({
     >
       <div
         style={{
-          background: '#ffffff',
+          background: 'var(--pa-surface-1, #ffffff)',
           borderRadius: '16px',
           width: '100%',
           maxWidth: '620px',
@@ -274,11 +274,11 @@ export default function CategoryModal({
         <div
           style={{
             padding: '20px 24px',
-            borderBottom: '1px solid #e2e8f0',
+            borderBottom: '1px solid var(--pa-line-2, #e2e8f0)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            background: '#ffffff',
+            background: 'var(--pa-surface-1, #ffffff)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -287,8 +287,8 @@ export default function CategoryModal({
                 width: '40px',
                 height: '40px',
                 borderRadius: '10px',
-                background: categoryType === 'sub' ? '#f0fdf4' : '#eff6ff',
-                color: categoryType === 'sub' ? '#16a34a' : '#2563eb',
+                background: categoryType === 'sub' ? 'var(--pa-ok-bg, #f0fdf4)' : 'var(--pa-accent-tint, #eff6ff)',
+                color: categoryType === 'sub' ? 'var(--pa-ok, #16a34a)' : 'var(--pa-accent-fg, #2563eb)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -302,14 +302,14 @@ export default function CategoryModal({
                   margin: 0,
                   fontSize: '18px',
                   fontWeight: '700',
-                  color: '#0f172a',
+                  color: 'var(--pa-text-1, #0f172a)',
                 }}
               >
                 {isEditing
                   ? `Edit ${categoryType === 'sub' ? 'Sub-Category' : 'Category'}`
                   : `New ${categoryType === 'sub' ? 'Sub-Category' : 'Ticket Category'}`}
               </h2>
-              <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>
+              <p style={{ margin: 0, fontSize: '13px', color: 'var(--pa-text-3, #64748b)' }}>
                 {categoryType === 'sub'
                   ? 'Configure a secondary issue classification under a parent category'
                   : 'Configure a primary ticket category for a department'}
@@ -325,8 +325,8 @@ export default function CategoryModal({
               padding: '6px',
               borderRadius: '8px',
               border: 'none',
-              background: '#f1f5f9',
-              color: '#64748b',
+              background: 'var(--pa-fill-2, #f1f5f9)',
+              color: 'var(--pa-text-3, #64748b)',
               cursor: 'pointer',
             }}
           >
@@ -348,7 +348,7 @@ export default function CategoryModal({
           {/* Category Type Switcher (only when creating) */}
           {!isEditing && (
             <div>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '8px' }}>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--pa-text-2, #334155)', marginBottom: '8px' }}>
                 Classification Level
               </label>
               <div
@@ -367,9 +367,9 @@ export default function CategoryModal({
                   style={{
                     padding: '12px 14px',
                     borderRadius: '10px',
-                    border: categoryType === 'parent' ? '2px solid #2563eb' : '1px solid #e2e8f0',
-                    background: categoryType === 'parent' ? '#eff6ff' : '#ffffff',
-                    color: categoryType === 'parent' ? '#1e40af' : '#475569',
+                    border: categoryType === 'parent' ? '2px solid var(--pa-accent, #2563eb)' : '1px solid var(--pa-line-2, #e2e8f0)',
+                    background: categoryType === 'parent' ? 'var(--pa-accent-tint, #eff6ff)' : 'var(--pa-surface-1, #ffffff)',
+                    color: categoryType === 'parent' ? 'var(--pa-accent-fg, #1e40af)' : 'var(--pa-text-2, #475569)',
                     fontWeight: '700',
                     fontSize: '13.5px',
                     display: 'flex',
@@ -382,7 +382,7 @@ export default function CategoryModal({
                   <FolderTree size={18} color={categoryType === 'parent' ? '#2563eb' : '#94a3b8'} />
                   <div style={{ textAlign: 'left' }}>
                     <div>Category (Top Level)</div>
-                    <div style={{ fontSize: '11.5px', fontWeight: '400', color: '#64748b' }}>
+                    <div style={{ fontSize: '11.5px', fontWeight: '400', color: 'var(--pa-text-3, #64748b)' }}>
                       Primary classification
                     </div>
                   </div>
@@ -396,9 +396,9 @@ export default function CategoryModal({
                   style={{
                     padding: '12px 14px',
                     borderRadius: '10px',
-                    border: categoryType === 'sub' ? '2px solid #16a34a' : '1px solid #e2e8f0',
-                    background: categoryType === 'sub' ? '#f0fdf4' : '#ffffff',
-                    color: categoryType === 'sub' ? '#166534' : '#475569',
+                    border: categoryType === 'sub' ? '2px solid var(--pa-ok-line, #16a34a)' : '1px solid var(--pa-line-2, #e2e8f0)',
+                    background: categoryType === 'sub' ? 'var(--pa-ok-bg, #f0fdf4)' : 'var(--pa-surface-1, #ffffff)',
+                    color: categoryType === 'sub' ? 'var(--pa-ok, #166534)' : 'var(--pa-text-2, #475569)',
                     fontWeight: '700',
                     fontSize: '13.5px',
                     display: 'flex',
@@ -411,7 +411,7 @@ export default function CategoryModal({
                   <CornerDownRight size={18} color={categoryType === 'sub' ? '#16a34a' : '#94a3b8'} />
                   <div style={{ textAlign: 'left' }}>
                     <div>Sub-Category</div>
-                    <div style={{ fontSize: '11.5px', fontWeight: '400', color: '#64748b' }}>
+                    <div style={{ fontSize: '11.5px', fontWeight: '400', color: 'var(--pa-text-3, #64748b)' }}>
                       Nested under a parent
                     </div>
                   </div>
@@ -422,8 +422,8 @@ export default function CategoryModal({
 
           {/* Department Selection */}
           <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
-              Department <span style={{ color: '#dc2626' }}>*</span>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--pa-text-2, #334155)', marginBottom: '6px' }}>
+              Department <span style={{ color: 'var(--pa-bad, #dc2626)' }}>*</span>
             </label>
             <select
               value={formData.department_id}
@@ -433,11 +433,11 @@ export default function CategoryModal({
                 width: '100%',
                 height: '42px',
                 borderRadius: '9px',
-                border: localErrors.department_id || fieldErrors.department_id ? '1px solid #ef4444' : '1px solid #cbd5e1',
+                border: localErrors.department_id || fieldErrors.department_id ? '1px solid var(--pa-bad-line, #ef4444)' : '1px solid var(--pa-line-3, #cbd5e1)',
                 padding: '0 12px',
                 fontSize: '14px',
-                color: '#0f172a',
-                background: isEditing && editingCategory?.sub_category_count > 0 ? '#f1f5f9' : '#ffffff',
+                color: 'var(--pa-text-1, #0f172a)',
+                background: isEditing && editingCategory?.sub_category_count > 0 ? 'var(--pa-fill-2, #f1f5f9)' : 'var(--pa-surface-1, #ffffff)',
                 cursor: isEditing && editingCategory?.sub_category_count > 0 ? 'not-allowed' : 'pointer',
               }}
             >
@@ -449,12 +449,12 @@ export default function CategoryModal({
               ))}
             </select>
             {(localErrors.department_id || fieldErrors.department_id) && (
-              <span style={{ fontSize: '12px', color: '#ef4444', marginTop: '4px', display: 'block' }}>
+              <span style={{ fontSize: '12px', color: 'var(--pa-bad, #ef4444)', marginTop: '4px', display: 'block' }}>
                 {localErrors.department_id || fieldErrors.department_id}
               </span>
             )}
             {isEditing && editingCategory?.sub_category_count > 0 && (
-              <span style={{ fontSize: '11.5px', color: '#64748b', marginTop: '3px', display: 'block' }}>
+              <span style={{ fontSize: '11.5px', color: 'var(--pa-text-3, #64748b)', marginTop: '3px', display: 'block' }}>
                 Department locked because this category contains sub-categories.
               </span>
             )}
@@ -463,11 +463,11 @@ export default function CategoryModal({
           {/* Parent Category (if sub-category) */}
           {categoryType === 'sub' && (
             <div>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
-                Parent Category <span style={{ color: '#dc2626' }}>*</span>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--pa-text-2, #334155)', marginBottom: '6px' }}>
+                Parent Category <span style={{ color: 'var(--pa-bad, #dc2626)' }}>*</span>
               </label>
               {isLoadingParents ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px', fontSize: '13px', color: '#64748b' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px', fontSize: '13px', color: 'var(--pa-text-3, #64748b)' }}>
                   <Loader2 size={16} className="animate-spin" />
                   Loading parent categories...
                 </div>
@@ -476,10 +476,10 @@ export default function CategoryModal({
                   style={{
                     padding: '12px 14px',
                     borderRadius: '8px',
-                    background: '#fef2f2',
-                    border: '1px solid #fecaca',
+                    background: 'var(--pa-bad-bg, #fef2f2)',
+                    border: '1px solid var(--pa-bad-line, #fecaca)',
                     fontSize: '13px',
-                    color: '#991b1b',
+                    color: 'var(--pa-bad, #991b1b)',
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',
@@ -502,11 +502,11 @@ export default function CategoryModal({
                     width: '100%',
                     height: '42px',
                     borderRadius: '9px',
-                    border: localErrors.parent_category_id || fieldErrors.parent_category_id ? '1px solid #ef4444' : '1px solid #cbd5e1',
+                    border: localErrors.parent_category_id || fieldErrors.parent_category_id ? '1px solid var(--pa-bad-line, #ef4444)' : '1px solid var(--pa-line-3, #cbd5e1)',
                     padding: '0 12px',
                     fontSize: '14px',
-                    color: '#0f172a',
-                    background: '#ffffff',
+                    color: 'var(--pa-text-1, #0f172a)',
+                    background: 'var(--pa-surface-1, #ffffff)',
                   }}
                 >
                   <option value="" disabled>Select Parent Category</option>
@@ -518,7 +518,7 @@ export default function CategoryModal({
                 </select>
               )}
               {(localErrors.parent_category_id || fieldErrors.parent_category_id) && (
-                <span style={{ fontSize: '12px', color: '#ef4444', marginTop: '4px', display: 'block' }}>
+                <span style={{ fontSize: '12px', color: 'var(--pa-bad, #ef4444)', marginTop: '4px', display: 'block' }}>
                   {localErrors.parent_category_id || fieldErrors.parent_category_id}
                 </span>
               )}
@@ -528,8 +528,8 @@ export default function CategoryModal({
           {/* Name & Code Row */}
           <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '14px' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
-                Category Name <span style={{ color: '#dc2626' }}>*</span>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--pa-text-2, #334155)', marginBottom: '6px' }}>
+                Category Name <span style={{ color: 'var(--pa-bad, #dc2626)' }}>*</span>
               </label>
               <input
                 type="text"
@@ -540,23 +540,23 @@ export default function CategoryModal({
                   width: '100%',
                   height: '42px',
                   borderRadius: '9px',
-                  border: localErrors.category_name || fieldErrors.category_name ? '1px solid #ef4444' : '1px solid #cbd5e1',
+                  border: localErrors.category_name || fieldErrors.category_name ? '1px solid var(--pa-bad-line, #ef4444)' : '1px solid var(--pa-line-3, #cbd5e1)',
                   padding: '0 12px',
                   fontSize: '14px',
-                  color: '#0f172a',
+                  color: 'var(--pa-text-1, #0f172a)',
                   outline: 'none',
                 }}
               />
               {(localErrors.category_name || fieldErrors.category_name) && (
-                <span style={{ fontSize: '12px', color: '#ef4444', marginTop: '4px', display: 'block' }}>
+                <span style={{ fontSize: '12px', color: 'var(--pa-bad, #ef4444)', marginTop: '4px', display: 'block' }}>
                   {localErrors.category_name || fieldErrors.category_name}
                 </span>
               )}
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
-                Category Code <span style={{ color: '#dc2626' }}>*</span>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--pa-text-2, #334155)', marginBottom: '6px' }}>
+                Category Code <span style={{ color: 'var(--pa-bad, #dc2626)' }}>*</span>
               </label>
               <input
                 type="text"
@@ -567,16 +567,16 @@ export default function CategoryModal({
                   width: '100%',
                   height: '42px',
                   borderRadius: '9px',
-                  border: localErrors.category_code || fieldErrors.category_code ? '1px solid #ef4444' : '1px solid #cbd5e1',
+                  border: localErrors.category_code || fieldErrors.category_code ? '1px solid var(--pa-bad-line, #ef4444)' : '1px solid var(--pa-line-3, #cbd5e1)',
                   padding: '0 12px',
                   fontSize: '13.5px',
                   fontFamily: 'monospace',
-                  color: '#0f172a',
+                  color: 'var(--pa-text-1, #0f172a)',
                   outline: 'none',
                 }}
               />
               {(localErrors.category_code || fieldErrors.category_code) && (
-                <span style={{ fontSize: '12px', color: '#ef4444', marginTop: '4px', display: 'block' }}>
+                <span style={{ fontSize: '12px', color: 'var(--pa-bad, #ef4444)', marginTop: '4px', display: 'block' }}>
                   {localErrors.category_code || fieldErrors.category_code}
                 </span>
               )}
@@ -585,7 +585,7 @@ export default function CategoryModal({
 
           {/* Default Priority Selector */}
           <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '8px' }}>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--pa-text-2, #334155)', marginBottom: '8px' }}>
               Default Ticket Priority
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
@@ -600,8 +600,8 @@ export default function CategoryModal({
                       padding: '8px 10px',
                       borderRadius: '8px',
                       border: isSelected ? `2px solid ${p.color}` : '1px solid #e2e8f0',
-                      background: isSelected ? p.bg : '#ffffff',
-                      color: isSelected ? p.color : '#64748b',
+                      background: isSelected ? p.bg : 'var(--pa-surface-1, #ffffff)',
+                      color: isSelected ? p.color : 'var(--pa-text-3, #64748b)',
                       fontSize: '13px',
                       fontWeight: isSelected ? '700' : '500',
                       display: 'flex',
@@ -625,7 +625,7 @@ export default function CategoryModal({
                 );
               })}
             </div>
-            <span style={{ fontSize: '11.5px', color: '#64748b', marginTop: '4px', display: 'block' }}>
+            <span style={{ fontSize: '11.5px', color: 'var(--pa-text-3, #64748b)', marginTop: '4px', display: 'block' }}>
               Initial priority applied when a ticket is filed under this category.
             </span>
           </div>
@@ -634,7 +634,7 @@ export default function CategoryModal({
           {/* Sort Order & Active Status Row */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--pa-text-2, #334155)', marginBottom: '6px' }}>
                 Sort Order
               </label>
               <input
@@ -647,20 +647,20 @@ export default function CategoryModal({
                   width: '100%',
                   height: '42px',
                   borderRadius: '9px',
-                  border: '1px solid #cbd5e1',
+                  border: '1px solid var(--pa-line-3, #cbd5e1)',
                   padding: '0 12px',
                   fontSize: '14px',
-                  color: '#0f172a',
+                  color: 'var(--pa-text-1, #0f172a)',
                   outline: 'none',
                 }}
               />
-              <span style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px', display: 'block' }}>
+              <span style={{ fontSize: '11.5px', color: 'var(--pa-text-3, #64748b)', marginTop: '2px', display: 'block' }}>
                 Lower numbers display first (0, 10, 20...).
               </span>
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--pa-text-2, #334155)', marginBottom: '6px' }}>
                 Status
               </label>
               <select
@@ -672,17 +672,17 @@ export default function CategoryModal({
                   width: '100%',
                   height: '42px',
                   borderRadius: '9px',
-                  border: '1px solid #cbd5e1',
+                  border: '1px solid var(--pa-line-3, #cbd5e1)',
                   padding: '0 12px',
                   fontSize: '14px',
-                  color: '#0f172a',
-                  background: '#ffffff',
+                  color: 'var(--pa-text-1, #0f172a)',
+                  background: 'var(--pa-surface-1, #ffffff)',
                 }}
               >
                 <option value="true">Active</option>
                 <option value="false">Inactive</option>
               </select>
-              <span style={{ fontSize: '11.5px', color: '#64748b', marginTop: '2px', display: 'block' }}>
+              <span style={{ fontSize: '11.5px', color: 'var(--pa-text-3, #64748b)', marginTop: '2px', display: 'block' }}>
                 Inactive categories cannot receive new tickets.
               </span>
             </div>
@@ -690,7 +690,7 @@ export default function CategoryModal({
 
           {/* Description */}
           <div>
-            <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', color: 'var(--pa-text-2, #334155)', marginBottom: '6px' }}>
               Description
             </label>
             <textarea
@@ -701,16 +701,16 @@ export default function CategoryModal({
               style={{
                 width: '100%',
                 borderRadius: '9px',
-                border: localErrors.description || fieldErrors.description ? '1px solid #ef4444' : '1px solid #cbd5e1',
+                border: localErrors.description || fieldErrors.description ? '1px solid var(--pa-bad-line, #ef4444)' : '1px solid var(--pa-line-3, #cbd5e1)',
                 padding: '10px 12px',
                 fontSize: '13.5px',
-                color: '#0f172a',
+                color: 'var(--pa-text-1, #0f172a)',
                 outline: 'none',
                 resize: 'vertical',
               }}
             />
             {(localErrors.description || fieldErrors.description) && (
-              <span style={{ fontSize: '12px', color: '#ef4444', marginTop: '4px', display: 'block' }}>
+              <span style={{ fontSize: '12px', color: 'var(--pa-bad, #ef4444)', marginTop: '4px', display: 'block' }}>
                 {localErrors.description || fieldErrors.description}
               </span>
             )}
@@ -723,7 +723,7 @@ export default function CategoryModal({
               justifyContent: 'flex-end',
               gap: '10px',
               paddingTop: '12px',
-              borderTop: '1px solid #f1f5f9',
+              borderTop: '1px solid var(--pa-line-1, #f1f5f9)',
             }}
           >
             <button
@@ -733,9 +733,9 @@ export default function CategoryModal({
               style={{
                 padding: '9px 18px',
                 borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                background: '#ffffff',
-                color: '#475569',
+                border: '1px solid var(--pa-line-3, #cbd5e1)',
+                background: 'var(--pa-surface-1, #ffffff)',
+                color: 'var(--pa-text-2, #475569)',
                 fontSize: '13.5px',
                 fontWeight: '600',
                 cursor: 'pointer',

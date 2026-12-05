@@ -1,10 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarClock, CalendarDays, CircleCheck, CircleX, FileText, Filter, Link2, Pencil, Plus, RotateCcw, Search, ToggleLeft, ToggleRight, X } from 'lucide-react';
+import { CalendarClock, CalendarDays, CircleCheck, CircleX, FileText, Filter, Link2, Pencil, Plus, RotateCcw, Search, StickyNote } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../hooks/useAuth';
 import { currentUserOnly, getCurrentUserId } from '../utils/currentUser';
+import { PageHeader } from '../components/ui/PageHeader';
+import { SegmentedTabs } from '../components/ui/SegmentedTabs';
+import { StatusChip } from '../components/ui/StatusChip';
+import { Avatar } from '../components/ui/Avatar';
+import { Modal } from '../components/ui/Modal';
 import './NotesPage.css';
 
 const unwrap = (response) => response.data?.data ?? response.data;
@@ -52,7 +57,7 @@ function ContactLeadSearch({ people, value, onChange }) {
   }, [open]);
 
   return <div className="notes-record-picker" ref={rootRef}>
-    <input className="notes-inline-search-input" type="search" role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-label="Search contact or lead" autoComplete="off" value={open ? query : selectedLabel || query} onFocus={() => { setQuery(''); showMenu(); setOpen(true); }} onChange={(event) => { setQuery(event.target.value); setOpen(true); if (value) onChange(''); }} placeholder="Search by name, email, or phone" />
+    <input className="ui-input notes-inline-search-input" type="search" role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-label="Search contact or lead" autoComplete="off" value={open ? query : selectedLabel || query} onFocus={() => { setQuery(''); showMenu(); setOpen(true); }} onChange={(event) => { setQuery(event.target.value); setOpen(true); if (value) onChange(''); }} placeholder="Search by name, email, or phone" />
     {open && createPortal(<div ref={menuRef} style={menuStyle} className="notes-record-menu" id="notes-record-options" role="listbox">
       {filtered.map((person) => <button type="button" role="option" aria-selected={`${person.type}:${person.id}` === value} key={`${person.type}:${person.id}`} onClick={() => { onChange(`${person.type}:${person.id}`); setQuery(''); setOpen(false); }}><span>{person.name} · {person.type === 'lead' ? 'Lead' : 'Contact'}</span>{(person.email || person.phone) && <small>{[person.email, person.phone].filter(Boolean).join(' · ')}</small>}</button>)}
       {!filtered.length && <p>No matching contacts or leads.</p>}
@@ -163,46 +168,117 @@ export default function NotesPage() {
     setFilters(next);
   };
 
-  return <main className="notes-page">
-    <section className="page-head"><div><span className="eyebrow">ACTIVITIES</span><h1>Notes</h1><p>Capture and manage notes linked to your contacts and leads.</p></div><button className="primary notes-add-button" type="button" onClick={openCreate}><Plus size={17} /> Add Note</button></section>
-    <section className="notes-metrics" aria-label="Notes summary">
-      <button type="button" className={`notes-metric-card${!filters.status && !filters.date ? ' selected' : ''}`} onClick={() => applyCardFilter('all')}><span className="notes-metric-icon blue"><FileText size={19} /></span><div><strong>{noteMetrics.total}</strong><span>All Notes</span></div></button>
-      <button type="button" className={`notes-metric-card${filters.status === 'active' ? ' selected' : ''}`} onClick={() => applyCardFilter('active')}><span className="notes-metric-icon green"><CircleCheck size={19} /></span><div><strong>{noteMetrics.active}</strong><span>Active</span></div></button>
-      <button type="button" className={`notes-metric-card${filters.status === 'inactive' ? ' selected' : ''}`} onClick={() => applyCardFilter('inactive')}><span className="notes-metric-icon amber"><CircleX size={19} /></span><div><strong>{noteMetrics.inactive}</strong><span>Inactive</span></div></button>
-      <button type="button" className={`notes-metric-card${filters.date === dateKey(new Date()) ? ' selected' : ''}`} onClick={() => applyCardFilter('today')}><span className="notes-metric-icon violet"><CalendarDays size={19} /></span><div><strong>{noteMetrics.today}</strong><span>Created Today</span></div></button>
-    </section>
-    <section className="notes-filters" aria-label="Filter notes">
-      <label className="notes-search"><Search size={17} /><input name="search" value={filterDraft.search} onChange={updateFilterDraft} placeholder="Search notes, linked records, or authors" aria-label="Search notes" /></label>
-      <label className="notes-date-filter"><span>Date</span><input type="date" name="date" value={filterDraft.date} onChange={updateFilterDraft} aria-label="Filter by date" /></label>
-      <select name="linkedTo" value={filterDraft.linkedTo} onChange={updateFilterDraft} aria-label="Filter by linked lead type"><option value="">All linked types</option>{linkedTypes.map((item) => <option key={item}>{item}</option>)}</select>
-      <select name="status" value={filterDraft.status} onChange={updateFilterDraft} aria-label="Filter by status"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
-      <button type="button" className="notes-filter-apply" onClick={() => setFilters({ ...filterDraft })}><Filter size={15} /> Filter</button>
-      <button type="button" className="notes-filter-reset" onClick={resetFilters}><RotateCcw size={15} /> Reset</button>
-    </section>
-    <div className="card table-card notes-table-card"><table>
-      <thead><tr><th>Note</th><th>Contact / Lead</th><th>Linked To</th><th>Author</th><th>Created On</th><th>Action</th></tr></thead>
-      <tbody>{loading ? <tr><td colSpan="6" className="empty">Loading notes…</td></tr> : !pageNotes.length ? <tr><td colSpan="6" className="empty">{notes.length ? 'No notes match these filters.' : 'No notes yet. Add a note to get started.'}</td></tr> : pageNotes.map((note) => <tr key={note.id || note.note_id}>
-        <td className="notes-body-cell" title={note.body}>{note.body}</td><td><b>{note.linked_record_name || '—'}</b><small>{note.linked_record_type || note.entity_type}</small></td><td>{note.linked_to_name || '—'}</td><td>{note.author_name || '—'}</td><td>{dateTimeLabel(note.created_at)}</td>
-        <td><div className="notes-actions"><button type="button" title="Edit note" aria-label="Edit note" onClick={() => openEdit(note)}><Pencil size={16} /></button><button type="button" className={note.is_active ? 'notes-status-active' : 'notes-status-inactive'} title={note.is_active ? 'Mark inactive' : 'Mark active'} aria-label={note.is_active ? 'Mark inactive' : 'Mark active'} onClick={() => toggleActive(note)}>{note.is_active ? <ToggleRight size={19} /> : <ToggleLeft size={19} />}</button></div></td>
-      </tr>)}</tbody>
-    </table>
-    {!loading && <div className="notes-pagination"><span>Page {activePage} of {pageCount}</span><button type="button" disabled={activePage <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>Previous</button>{Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => <button key={number} className={activePage === number ? 'active' : ''} aria-current={activePage === number ? 'page' : undefined} type="button" onClick={() => setPage(number)}>{number}</button>)}<button type="button" disabled={activePage >= pageCount} onClick={() => setPage((current) => Math.min(pageCount, current + 1))}>Next</button></div>}
-    </div>
 
-    {modalOpen && <div className="notes-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal(); }}>
-      <section className="notes-modal" role="dialog" aria-modal="true" aria-labelledby="note-modal-title">
-        <header><div><span className="eyebrow">NOTE DETAILS</span><h2 id="note-modal-title">{editingId ? 'Edit Note' : 'Add Note'}</h2></div><button type="button" aria-label="Close" onClick={closeModal}><X size={19} /></button></header>
-        <form onSubmit={submit}>
-          <label>Note<textarea value={form.body} onChange={(event) => setForm((current) => ({ ...current, body: event.target.value }))} rows="4" maxLength={10000} required placeholder="Write the note details" /></label>
-          <label>Contact / Lead<ContactLeadSearch people={people} value={form.participant} onChange={(participantValue) => setForm((current) => ({ ...current, participant: participantValue }))} /></label>
-          <label>Linked To<div className="notes-readonly-field"><Link2 size={16} /><input readOnly value={participant?.lead_type_name || ''} placeholder="Select a lead or contact to load its linked type" /></div></label>
-          <div className="notes-form-row">
-            <label>Author<input value={editingId ? (notes.find((note) => (note.id || note.note_id) === editingId)?.author_name || user?.user_name || user?.name || 'Current user') : (authorOptions[0]?.name || authorOptions[0]?.user_name || user?.email || 'Current user')} readOnly /></label>
-            <label>Created On<div className="notes-readonly-field"><CalendarClock size={16} /><input type="datetime-local" value={form.createdAt} readOnly /></div></label>
-          </div>
-          <footer><button type="button" onClick={closeModal} disabled={saving}>Cancel</button><button type="submit" className="primary" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save Changes' : 'Save Note'}</button></footer>
-        </form>
+  const todayKey = dateKey(new Date());
+  const scope = filters.status || (filters.date === todayKey ? 'today' : 'all');
+  const typeTone = (name) => ({ hot: 'bad', warm: 'warn', cold: 'info' }[String(name || '').toLowerCase()] || 'muted');
+  const relative = (value) => {
+    if (!value) return '—';
+    const minutes = Math.round((Date.now() - new Date(value).getTime()) / 60000);
+    if (minutes < 1) return 'Just now';
+    if (minutes < 60) return `${minutes} min ago`;
+    if (minutes < 1440) return `${Math.round(minutes / 60)} h ago`;
+    if (minutes < 10080) return `${Math.round(minutes / 1440)} d ago`;
+    return new Date(value).toLocaleDateString();
+  };
+  const authorLabel = editingId
+    ? (notes.find((note) => (note.id || note.note_id) === editingId)?.author_name || user?.user_name || user?.name || 'Current user')
+    : (authorOptions[0]?.name || authorOptions[0]?.user_name || user?.email || 'Current user');
+
+  return <div className="ui-page nt-page">
+    <PageHeader
+      crumbs={['Activities', 'Notes']}
+      title="Notes"
+      subtitle="Capture and manage notes linked to your contacts and leads."
+      icon={StickyNote}
+      actions={<button className="ui-btn ui-btn--primary" type="button" onClick={openCreate}><Plus size={16} /> Add Note</button>}
+    />
+
+    <section className="nt-controls">
+      <SegmentedTabs
+        label="Note scope"
+        value={scope}
+        onChange={applyCardFilter}
+        options={[
+          { value: 'all', label: 'All Notes', icon: FileText, count: noteMetrics.total },
+          { value: 'active', label: 'Active', icon: CircleCheck, count: noteMetrics.active },
+          { value: 'inactive', label: 'Inactive', icon: CircleX, count: noteMetrics.inactive },
+          { value: 'today', label: 'Created Today', icon: CalendarDays, count: noteMetrics.today },
+        ]}
+      />
+      <div className="ui-card nt-filters" aria-label="Filter notes" role="search">
+        <label className="ui-search nt-search"><Search size={15} /><input name="search" value={filterDraft.search} onChange={updateFilterDraft} onKeyDown={(event) => { if (event.key === 'Enter') setFilters({ ...filterDraft }); }} placeholder="Search notes, linked records, or authors" aria-label="Search notes" /></label>
+        <label className="nt-date"><CalendarDays size={14} /><span>Date</span><input className="ui-input" type="date" name="date" value={filterDraft.date} onChange={updateFilterDraft} aria-label="Filter by date" /></label>
+        <select className="ui-select" name="linkedTo" value={filterDraft.linkedTo} onChange={updateFilterDraft} aria-label="Filter by linked lead type"><option value="">All linked types</option>{linkedTypes.map((item) => <option key={item}>{item}</option>)}</select>
+        <select className="ui-select" name="status" value={filterDraft.status} onChange={updateFilterDraft} aria-label="Filter by status"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
+        <button type="button" className="ui-btn ui-btn--primary" onClick={() => setFilters({ ...filterDraft })}><Filter size={15} /> Filter</button>
+        <button type="button" className="ui-btn ui-btn--ghost" onClick={resetFilters}><RotateCcw size={15} /> Reset</button>
+      </div>
+    </section>
+
+    {loading ? <div className="ui-card nt-empty">Loading notes…</div> : !pageNotes.length ? (
+      <div className="ui-card nt-empty">
+        <StickyNote size={28} />
+        <strong>{notes.length ? 'No notes match these filters.' : 'No notes yet.'}</strong>
+        <span>{notes.length ? 'Try another scope or reset the filters.' : 'Add a note to get started.'}</span>
+        {!notes.length && <button className="ui-btn ui-btn--primary ui-btn--sm" type="button" onClick={openCreate}><Plus size={14} /> Add Note</button>}
+      </div>
+    ) : (
+      <section className="nt-wall" aria-label="Notes">
+        {pageNotes.map((note) => {
+          const isLead = (note.entity_type || '').toLowerCase() === 'lead';
+          return (
+            <article key={note.id || note.note_id} className={`nt-note ${isLead ? 'is-lead' : 'is-contact'} ${note.is_active ? '' : 'is-inactive'}`}>
+              <header>
+                <span className={`nt-kind ${isLead ? 'is-lead' : ''}`}><Link2 size={12} /> {note.linked_record_type || (isLead ? 'Lead' : 'Contact')}</span>
+                {note.linked_to_name && <StatusChip tone={typeTone(note.linked_to_name)} label={note.linked_to_name} dot />}
+                {!note.is_active && <span className="nt-off">Inactive</span>}
+              </header>
+              <p className="nt-body">{note.body}</p>
+              <div className="nt-record">
+                <Avatar name={note.linked_record_name || '?'} />
+                <div><b>{note.linked_record_name || '—'}</b><small>by {note.author_name || '—'}</small></div>
+              </div>
+              <footer>
+                <time dateTime={note.created_at} title={dateTimeLabel(note.created_at)}><CalendarClock size={13} /> {relative(note.created_at)}</time>
+                <span className="nt-actions">
+                  <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" title="Edit note" aria-label="Edit note" onClick={() => openEdit(note)}><Pencil size={15} /></button>
+                  <button type="button" className={`nt-switch ${note.is_active ? 'is-on' : ''}`} role="switch" aria-checked={Boolean(note.is_active)} title={note.is_active ? 'Mark inactive' : 'Mark active'} aria-label={note.is_active ? 'Mark inactive' : 'Mark active'} onClick={() => toggleActive(note)}><i /></button>
+                </span>
+              </footer>
+            </article>
+          );
+        })}
       </section>
-    </div>}
-  </main>;
+    )}
+
+    {!loading && filteredNotes.length > 0 && <nav className="nt-pages" aria-label="Note pages">
+      <span>Page {activePage} of {pageCount} · {filteredNotes.length} note{filteredNotes.length === 1 ? '' : 's'}</span>
+      <div>
+        <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" disabled={activePage <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>Previous</button>
+        {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => <button key={number} className={`ui-btn ui-btn--sm ${activePage === number ? 'ui-btn--secondary' : 'ui-btn--ghost'}`} aria-current={activePage === number ? 'page' : undefined} type="button" onClick={() => setPage(number)}>{number}</button>)}
+        <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" disabled={activePage >= pageCount} onClick={() => setPage((current) => Math.min(pageCount, current + 1))}>Next</button>
+      </div>
+    </nav>}
+
+    <Modal
+      open={modalOpen}
+      onClose={closeModal}
+      title={editingId ? 'Edit Note' : 'Add Note'}
+      subtitle="Note details"
+      closeOnBackdrop={!saving}
+      footer={<>
+        <button type="button" className="ui-btn ui-btn--ghost" onClick={closeModal} disabled={saving}>Cancel</button>
+        <button type="submit" form="nt-form" className="ui-btn ui-btn--primary" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save Changes' : 'Save Note'}</button>
+      </>}
+    >
+      <form id="nt-form" className="nt-form" onSubmit={submit}>
+        <label className="ui-field nt-span"><span>Note</span><textarea className="ui-input nt-textarea" value={form.body} onChange={(event) => setForm((current) => ({ ...current, body: event.target.value }))} rows="5" maxLength={10000} required placeholder="Write the note details" /><small>{form.body.length.toLocaleString()} / 10,000</small></label>
+        <div className="ui-field nt-span"><span>Contact / Lead</span><ContactLeadSearch people={people} value={form.participant} onChange={(participantValue) => setForm((current) => ({ ...current, participant: participantValue }))} /></div>
+        <label className="ui-field nt-span"><span>Linked To</span><div className="nt-readonly"><Link2 size={15} /><input className="ui-input" readOnly value={participant?.lead_type_name || ''} placeholder="Select a lead or contact to load its linked type" /></div></label>
+        <label className="ui-field"><span>Author</span><input className="ui-input" value={authorLabel} readOnly /></label>
+        <label className="ui-field"><span>Created On</span><div className="nt-readonly"><CalendarClock size={15} /><input className="ui-input" type="datetime-local" value={form.createdAt} readOnly /></div></label>
+      </form>
+    </Modal>
+  </div>;
 }

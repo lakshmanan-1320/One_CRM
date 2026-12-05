@@ -159,10 +159,9 @@ export default function DepartmentMembersModal() {
       }}
     >
       <div
-        className="card"
         style={{
           width: 'min(100%, 820px)',
-          background: '#ffffff',
+          background: 'var(--pa-surface-1, #ffffff)',
           borderRadius: '16px',
           boxShadow: '0 20px 40px rgba(0, 0, 0, 0.25)',
           overflow: 'hidden',
@@ -175,11 +174,11 @@ export default function DepartmentMembersModal() {
         <div
           style={{
             padding: '20px 24px',
-            borderBottom: '1px solid #e2e8f0',
+            borderBottom: '1px solid var(--pa-line-2, #e2e8f0)',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            background: '#ffffff',
+
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
@@ -188,8 +187,8 @@ export default function DepartmentMembersModal() {
                 width: '42px',
                 height: '42px',
                 borderRadius: '10px',
-                background: '#eff6ff',
-                color: '#2563eb',
+                background: 'var(--pa-accent-tint, #eff6ff)',
+                color: 'var(--pa-accent-fg, #2563eb)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -199,7 +198,7 @@ export default function DepartmentMembersModal() {
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
+                <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)' }}>
                   {activeDepartment.department_name}
                 </h2>
                 <span
@@ -207,17 +206,17 @@ export default function DepartmentMembersModal() {
                     fontFamily: 'monospace',
                     fontSize: '12px',
                     fontWeight: '600',
-                    background: '#f1f5f9',
-                    color: '#475569',
+                    background: 'var(--pa-fill-2, #f1f5f9)',
+                    color: 'var(--pa-text-2, #475569)',
                     padding: '2px 8px',
                     borderRadius: '6px',
-                    border: '1px solid #e2e8f0',
+                    border: '1px solid var(--pa-line-2, #e2e8f0)',
                   }}
                 >
                   {activeDepartment.department_code}
                 </span>
               </div>
-              <p style={{ margin: '3px 0 0', fontSize: '13px', color: '#64748b' }}>
+              <p style={{ margin: '3px 0 0', fontSize: '13px', color: 'var(--pa-text-3, #64748b)' }}>
                 Add members and choose who receives tickets automatically.
               </p>
             </div>
@@ -233,8 +232,8 @@ export default function DepartmentMembersModal() {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#64748b',
-              background: '#f1f5f9',
+              color: 'var(--pa-text-3, #64748b)',
+              background: 'var(--pa-fill-2, #f1f5f9)',
               cursor: 'pointer',
               border: 'none',
             }}
@@ -255,36 +254,36 @@ export default function DepartmentMembersModal() {
           >
             <div
               style={{
-                background: '#f8fafc',
+                background: 'var(--pa-fill-1, #f8fafc)',
                 padding: '12px 16px',
                 borderRadius: '10px',
-                border: '1px solid #e2e8f0',
+                border: '1px solid var(--pa-line-2, #e2e8f0)',
               }}
             >
-              <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '600' }}>Total Members</div>
-              <div style={{ fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>{members.length}</div>
+              <div style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)', fontWeight: '600' }}>Total Members</div>
+              <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)' }}>{members.length}</div>
             </div>
             <div
               style={{
-                background: '#f0fdf4',
+                background: 'var(--pa-ok-bg, #f0fdf4)',
                 padding: '12px 16px',
                 borderRadius: '10px',
-                border: '1px solid #bbf7d0',
+                border: '1px solid var(--pa-ok-line, #bbf7d0)',
               }}
             >
-              <div style={{ fontSize: '12px', color: '#166534', fontWeight: '600' }}>Active Members</div>
-              <div style={{ fontSize: '18px', fontWeight: '800', color: '#15803d' }}>{activeCount}</div>
+              <div style={{ fontSize: '12px', color: 'var(--pa-ok, #166534)', fontWeight: '600' }}>Active Members</div>
+              <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--pa-ok, #15803d)' }}>{activeCount}</div>
             </div>
             <div
               style={{
-                background: '#eff6ff',
+                background: 'var(--pa-accent-tint, #eff6ff)',
                 padding: '12px 16px',
                 borderRadius: '10px',
-                border: '1px solid #bfdbfe',
+                border: '1px solid var(--pa-accent-line, #bfdbfe)',
               }}
             >
-              <div style={{ fontSize: '12px', color: '#1e40af', fontWeight: '600' }}>Round Robin Active</div>
-              <div style={{ fontSize: '18px', fontWeight: '800', color: '#2563eb' }}>{eligibleCount}</div>
+              <div style={{ fontSize: '12px', color: 'var(--pa-accent-fg, #1e40af)', fontWeight: '600' }}>Round Robin Active</div>
+              <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--pa-accent-fg, #2563eb)' }}>{eligibleCount}</div>
             </div>
           </div>
 
@@ -293,10 +292,10 @@ export default function DepartmentMembersModal() {
             <div
               style={{
                 padding: '12px 16px',
-                background: '#fef2f2',
-                border: '1px solid #fee2e2',
+                background: 'var(--pa-bad-bg, #fef2f2)',
+                border: '1px solid var(--pa-bad-line, #fee2e2)',
                 borderRadius: '8px',
-                color: '#b91c1c',
+                color: 'var(--pa-bad, #b91c1c)',
                 fontSize: '13.5px',
                 display: 'flex',
                 alignItems: 'center',
@@ -311,18 +310,18 @@ export default function DepartmentMembersModal() {
           {/* Add Member Section */}
           <div
             style={{
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
+              background: 'var(--pa-fill-1, #f8fafc)',
+              border: '1px solid var(--pa-line-2, #e2e8f0)',
               borderRadius: '12px',
               padding: '18px 20px',
             }}
           >
-            <div style={{ fontSize: '14px', fontWeight: '700', color: '#0f172a', marginBottom: '12px' }}>
+            <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--pa-text-1, #0f172a)', marginBottom: '12px' }}>
               Add Platform User to Department
             </div>
 
             {availableUsers.length === 0 ? (
-              <div style={{ fontSize: '13px', color: '#64748b', fontStyle: 'italic' }}>
+              <div style={{ fontSize: '13px', color: 'var(--pa-text-3, #64748b)', fontStyle: 'italic' }}>
                 All available active platform users are already assigned to this department.
               </div>
             ) : (
@@ -337,8 +336,8 @@ export default function DepartmentMembersModal() {
                 >
                   {/* User Select */}
                   <div>
-                    <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: '#475569', marginBottom: '4px' }}>
-                      Select Platform User <span style={{ color: '#ef4444' }}>*</span>
+                    <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '600', color: 'var(--pa-text-2, #475569)', marginBottom: '4px' }}>
+                      Select Platform User <span style={{ color: 'var(--pa-bad, #ef4444)' }}>*</span>
                     </label>
                     <select
                       value={selectedUserId}
@@ -357,10 +356,10 @@ export default function DepartmentMembersModal() {
                         width: '100%',
                         height: '40px',
                         borderRadius: '8px',
-                        border: '1px solid #cbd5e1',
+                        border: '1px solid var(--pa-line-3, #cbd5e1)',
                         padding: '0 10px',
                         fontSize: '13.5px',
-                        background: '#ffffff',
+                        background: 'var(--pa-surface-1, #ffffff)',
                       }}
                     >
                       <option value="">-- Choose active user --</option>
@@ -384,7 +383,7 @@ export default function DepartmentMembersModal() {
                         height: '40px',
                         padding: '0 18px',
                         borderRadius: '8px',
-                        background: isMemberSubmitting || !selectedUserId ? '#94a3b8' : 'var(--accent, #f26b38)',
+                        background: isMemberSubmitting || !selectedUserId ? 'var(--pa-fill-3, #94a3b8)' : 'var(--accent, #f26b38)',
                         color: '#ffffff',
                         fontSize: '13.5px',
                         fontWeight: '700',
@@ -411,7 +410,7 @@ export default function DepartmentMembersModal() {
                     onChange={(e) => setNewIsEligible(e.target.checked)}
                     style={{ width: '16px', height: '16px', accentColor: 'var(--accent, #f26b38)' }}
                   />
-                  <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155' }}>
+                  <span style={{ fontSize: '13px', fontWeight: '600', color: 'var(--pa-text-2, #334155)' }}>
                     Eligible for automatic True Round Robin ticket assignment
                   </span>
                 </label>
@@ -421,49 +420,49 @@ export default function DepartmentMembersModal() {
 
           {/* Members Table */}
           <div>
-            <div style={{ fontSize: '14px', fontWeight: '800', color: '#000000', marginBottom: '12px' }}>
+            <div style={{ fontSize: '14px', fontWeight: '800', color: 'var(--pa-text-1, #000000)', marginBottom: '12px' }}>
               Current Department Members
             </div>
 
             {isLoadingMembers ? (
-              <div style={{ padding: '40px 20px', textAlign: 'center', color: '#000000' }}>
-                <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px', color: '#000000' }} />
-                <div style={{ fontSize: '13.5px', fontWeight: '600', color: '#000000' }}>Loading members...</div>
+              <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--pa-text-1, #000000)' }}>
+                <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px', color: 'var(--pa-text-1, #000000)' }} />
+                <div style={{ fontSize: '13.5px', fontWeight: '600', color: 'var(--pa-text-1, #000000)' }}>Loading members...</div>
               </div>
             ) : members.length === 0 ? (
               <div
                 style={{
                   padding: '36px 20px',
                   textAlign: 'center',
-                  background: '#f8fafc',
-                  border: '1px dashed #cbd5e1',
+                  background: 'var(--pa-fill-1, #f8fafc)',
+                  border: '1px dashed var(--pa-line-3, #cbd5e1)',
                   borderRadius: '12px',
-                  color: '#000000',
+                  color: 'var(--pa-text-1, #000000)',
                 }}
               >
                 <Users size={32} color="#000000" style={{ margin: '0 auto 10px' }} />
-                <div style={{ fontSize: '14.5px', fontWeight: '800', color: '#000000', marginBottom: '4px' }}>
+                <div style={{ fontSize: '14.5px', fontWeight: '800', color: 'var(--pa-text-1, #000000)', marginBottom: '4px' }}>
                   No members assigned yet
                 </div>
-                <p style={{ margin: 0, fontSize: '13px', color: '#000000' }}>
+                <p style={{ margin: 0, fontSize: '13px', color: 'var(--pa-text-1, #000000)' }}>
                   Use the form above to add your first platform user to this department.
                 </p>
               </div>
             ) : (
-              <div style={{ border: '1px solid #cbd5e1', borderRadius: '10px', overflow: 'hidden' }}>
+              <div style={{ border: '1px solid var(--pa-line-3, #cbd5e1)', borderRadius: '10px', overflow: 'hidden' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
                   <thead>
-                    <tr style={{ background: '#f8fafc', borderBottom: '2px solid #cbd5e1' }}>
-                      <th style={{ padding: '12px 16px', fontSize: '12px', fontWeight: '800', color: '#000000', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
+                    <tr style={{ background: 'var(--pa-fill-1, #f8fafc)', borderBottom: '2px solid var(--pa-line-3, #cbd5e1)' }}>
+                      <th style={{ padding: '12px 16px', fontSize: '12px', fontWeight: '800', color: 'var(--pa-text-1, #000000)', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
                         User
                       </th>
-                      <th style={{ padding: '12px 16px', fontSize: '12px', fontWeight: '800', color: '#000000', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
+                      <th style={{ padding: '12px 16px', fontSize: '12px', fontWeight: '800', color: 'var(--pa-text-1, #000000)', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
                         Assignment
                       </th>
-                      <th style={{ padding: '12px 16px', fontSize: '12px', fontWeight: '800', color: '#000000', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
+                      <th style={{ padding: '12px 16px', fontSize: '12px', fontWeight: '800', color: 'var(--pa-text-1, #000000)', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
                         Status
                       </th>
-                      <th style={{ padding: '12px 16px', fontSize: '12px', fontWeight: '800', color: '#000000', textTransform: 'uppercase', textAlign: 'right', letterSpacing: '0.02em' }}>
+                      <th style={{ padding: '12px 16px', fontSize: '12px', fontWeight: '800', color: 'var(--pa-text-1, #000000)', textTransform: 'uppercase', textAlign: 'right', letterSpacing: '0.02em' }}>
                         Actions
                       </th>
                     </tr>
@@ -476,8 +475,8 @@ export default function DepartmentMembersModal() {
                         <tr
                           key={member.department_member_id}
                           style={{
-                            borderBottom: '1px solid #e2e8f0',
-                            background: '#ffffff',
+                            borderBottom: '1px solid var(--pa-line-2, #e2e8f0)',
+                            background: 'var(--pa-surface-1, #ffffff)',
                           }}
                         >
                           {/* User info */}
@@ -488,23 +487,23 @@ export default function DepartmentMembersModal() {
                                   width: '32px',
                                   height: '32px',
                                   borderRadius: '8px',
-                                  background: '#f1f5f9',
-                                  color: '#000000',
+                                  background: 'var(--pa-fill-2, #f1f5f9)',
+                                  color: 'var(--pa-text-1, #000000)',
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
                                   fontWeight: '800',
                                   fontSize: '13px',
-                                  border: '1px solid #cbd5e1',
+                                  border: '1px solid var(--pa-line-3, #cbd5e1)',
                                 }}
                               >
                                 {(member.platform_user_name || 'U').slice(0, 1).toUpperCase()}
                               </div>
                               <div>
-                                <div style={{ fontSize: '13.5px', fontWeight: '800', color: '#000000' }}>
+                                <div style={{ fontSize: '13.5px', fontWeight: '800', color: 'var(--pa-text-1, #000000)' }}>
                                   {member.platform_user_name}
                                 </div>
-                                <div style={{ fontSize: '12px', fontWeight: '600', color: '#000000' }}>
+                                <div style={{ fontSize: '12px', fontWeight: '600', color: 'var(--pa-text-1, #000000)' }}>
                                   {member.platform_user_email}
                                 </div>
                               </div>
@@ -529,8 +528,8 @@ export default function DepartmentMembersModal() {
                                 borderRadius: '12px',
                                 fontSize: '12px',
                                 fontWeight: '800',
-                                color: '#000000',
-                                background: member.is_eligible_for_assignment ? '#ecfdf5' : '#fffbeb',
+                                color: 'var(--pa-text-1, #000000)',
+                                background: member.is_eligible_for_assignment ? 'var(--pa-ok-bg, #ecfdf5)' : 'var(--pa-warn-bg, #fffbeb)',
                                 border: member.is_eligible_for_assignment
                                   ? '1px solid #86efac'
                                   : '1px solid #fde68a',
@@ -540,18 +539,18 @@ export default function DepartmentMembersModal() {
                               {member.is_eligible_for_assignment ? (
                                 <>
                                   <CheckCircle2 size={13} color="#16a34a" />
-                                  <span style={{ color: '#000000', fontWeight: '800' }}>Eligible</span>
+                                  <span style={{ color: 'var(--pa-text-1, #000000)', fontWeight: '800' }}>Eligible</span>
                                 </>
                               ) : (
                                 <>
                                   <XCircle size={13} color="#d97706" />
-                                  <span style={{ color: '#000000', fontWeight: '800' }}>Excluded</span>
+                                  <span style={{ color: 'var(--pa-text-1, #000000)', fontWeight: '800' }}>Excluded</span>
                                 </>
                               )}
                             </button>
                             <label
                               title="Email this member when a client replies to an unassigned ticket in this department. If nobody is designated, Super Admins are emailed."
-                              style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '8px', fontSize: '11.5px', color: '#334155', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                              style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '8px', fontSize: '11.5px', color: 'var(--pa-text-2, #334155)', cursor: 'pointer', whiteSpace: 'nowrap' }}
                             >
                               <input
                                 type="checkbox"
@@ -577,9 +576,9 @@ export default function DepartmentMembersModal() {
                                 borderRadius: '12px',
                                 fontSize: '12px',
                                 fontWeight: '800',
-                                color: '#000000',
-                                background: member.is_active ? '#f0fdf4' : '#f8fafc',
-                                border: member.is_active ? '1px solid #86efac' : '1px solid #cbd5e1',
+                                color: 'var(--pa-text-1, #000000)',
+                                background: member.is_active ? 'var(--pa-ok-bg, #f0fdf4)' : 'var(--pa-fill-1, #f8fafc)',
+                                border: member.is_active ? '1px solid var(--pa-ok-line, #86efac)' : '1px solid var(--pa-line-3, #cbd5e1)',
                                 cursor: isToggling ? 'not-allowed' : 'pointer',
                               }}
                             >
@@ -588,7 +587,7 @@ export default function DepartmentMembersModal() {
                               ) : (
                                 <Power size={11} color={member.is_active ? '#16a34a' : '#64748b'} />
                               )}
-                              <span style={{ color: '#000000', fontWeight: '800' }}>{member.is_active ? 'Active' : 'Inactive'}</span>
+                              <span style={{ color: 'var(--pa-text-1, #000000)', fontWeight: '800' }}>{member.is_active ? 'Active' : 'Inactive'}</span>
                             </button>
                           </td>
 
@@ -596,7 +595,7 @@ export default function DepartmentMembersModal() {
                           <td style={{ padding: '14px 16px', textAlign: 'right' }}>
                             {confirmDeleteId === member.department_member_id ? (
                               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                                <span style={{ fontSize: '12px', color: '#b91c1c', fontWeight: '700' }}>
+                                <span style={{ fontSize: '12px', color: 'var(--pa-bad, #b91c1c)', fontWeight: '700' }}>
                                   Remove?
                                 </span>
                                 <button
@@ -621,11 +620,11 @@ export default function DepartmentMembersModal() {
                                   style={{
                                     padding: '4px 8px',
                                     borderRadius: '5px',
-                                    background: '#f1f5f9',
-                                    color: '#000000',
+                                    background: 'var(--pa-fill-2, #f1f5f9)',
+                                    color: 'var(--pa-text-1, #000000)',
                                     fontSize: '11.5px',
                                     fontWeight: '700',
-                                    border: '1px solid #cbd5e1',
+                                    border: '1px solid var(--pa-line-3, #cbd5e1)',
                                     cursor: 'pointer',
                                   }}
                                 >
@@ -640,9 +639,9 @@ export default function DepartmentMembersModal() {
                                 style={{
                                   padding: '6px 10px',
                                   borderRadius: '6px',
-                                  background: '#fef2f2',
-                                  border: '1px solid #fecaca',
-                                  color: '#000000',
+                                  background: 'var(--pa-bad-bg, #fef2f2)',
+                                  border: '1px solid var(--pa-bad-line, #fecaca)',
+                                  color: 'var(--pa-text-1, #000000)',
                                   fontSize: '12px',
                                   fontWeight: '800',
                                   cursor: 'pointer',
@@ -652,7 +651,7 @@ export default function DepartmentMembersModal() {
                                 }}
                               >
                                 <Trash2 size={13} color="#dc2626" />
-                                <span style={{ color: '#000000', fontWeight: '700' }}>Remove</span>
+                                <span style={{ color: 'var(--pa-text-1, #000000)', fontWeight: '700' }}>Remove</span>
                               </button>
                             )}
                           </td>
@@ -670,10 +669,10 @@ export default function DepartmentMembersModal() {
         <div
           style={{
             padding: '16px 24px',
-            borderTop: '1px solid #e2e8f0',
+            borderTop: '1px solid var(--pa-line-2, #e2e8f0)',
             display: 'flex',
             justifyContent: 'flex-end',
-            background: '#f8fafc',
+            background: 'var(--pa-fill-1, #f8fafc)',
           }}
         >
           <button
@@ -684,9 +683,9 @@ export default function DepartmentMembersModal() {
               borderRadius: '8px',
               fontSize: '13.5px',
               fontWeight: '600',
-              color: '#334155',
-              background: '#ffffff',
-              border: '1px solid #cbd5e1',
+              color: 'var(--pa-text-2, #334155)',
+              background: 'var(--pa-surface-1, #ffffff)',
+              border: '1px solid var(--pa-line-3, #cbd5e1)',
               cursor: 'pointer',
             }}
           >

@@ -1,0 +1,461 @@
+/*
+ * Super Admin platform people: stat tiles, directory table, create/edit drawer.
+ */
+
+.pu-banner-link {
+    background: rgba(255, 255, 255, .16) !important;
+    border-color: rgba(255, 255, 255, .28) !important;
+    color: #fff !important;
+}
+
+.pu-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.pu-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.pu-stat > span {
+    font-size: 12.5px;
+    color: var(--text-3);
+}
+
+.pu-stat > b {
+    font: 700 28px/1.1 'DM Sans', system-ui, sans-serif;
+    color: var(--text-1);
+    font-variant-numeric: tabular-nums;
+}
+
+.pu-stat > small {
+    font-size: 12px;
+    color: var(--text-4);
+}
+
+.pu-stat .ui-progress {
+    margin-top: 4px;
+}
+
+.pu-ok { color: var(--ok) !important; }
+.pu-warn { color: var(--warn) !important; }
+
+/* Directory */
+.pu-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--line-1);
+}
+
+.pu-toolbar .ui-search {
+    flex: 0 1 380px;
+}
+
+.pu-table tr.is-inactive td {
+    opacity: .65;
+}
+
+.pu-role {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-1);
+    white-space: nowrap;
+}
+
+.pu-level {
+    padding: 2px 7px;
+    border-radius: 7px;
+    background: var(--invert-bg);
+    color: var(--invert-fg);
+    font: 700 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.pu-violation {
+    margin-top: 6px !important;
+}
+
+.pu-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--line-2);
+    background: var(--fill-1);
+    color: var(--text-3);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color .15s;
+}
+
+.pu-status i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--fill-3);
+}
+
+.pu-status.is-active {
+    border-color: var(--ok-line);
+    background: var(--ok-bg);
+    color: var(--ok);
+}
+
+.pu-status.is-active i {
+    background: var(--ok);
+}
+
+.pu-status:hover {
+    border-color: var(--line-3);
+}
+
+.pu-dept {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+}
+
+.pu-dept b {
+    font-size: 13px;
+    color: var(--text-1);
+}
+
+.pu-manager {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-1);
+    white-space: nowrap;
+}
+
+.pu-manager .ui-avatar {
+    width: 26px;
+    height: 26px;
+    font-size: 10px;
+}
+
+.pu-access {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    max-width: 260px;
+    cursor: help;
+}
+
+.pu-access-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 4px 3px 9px;
+    border-radius: 8px;
+    background: var(--fill-2);
+    color: var(--text-2);
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.pu-access-pill em {
+    display: grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 6px;
+    background: var(--orange-tint);
+    color: var(--accent-fg);
+    font-size: 10.5px;
+    font-style: normal;
+}
+
+.pu-access-more {
+    align-self: center;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-4);
+}
+
+.pu-small {
+    font-size: 12px;
+}
+
+.pu-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 2px;
+}
+
+.pu-danger:not(:disabled):hover {
+    color: var(--bad);
+    background: var(--bad-bg);
+}
+
+.pu-directory .pagination-container {
+    background: transparent !important;
+    border-top-color: var(--line-1) !important;
+}
+
+/* Drawer form */
+.pu-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.pu-section {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 18px;
+    border-radius: 18px;
+    background: var(--fill-1);
+    border: 1px solid var(--line-1);
+}
+
+.pu-section > header {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.pu-section h3 {
+    margin: 0;
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--text-1);
+}
+
+.pu-section header p {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    color: var(--text-4);
+}
+
+.pu-step {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--orange-tint);
+    box-shadow: inset 0 0 0 1px var(--orange-tint-line);
+    color: var(--accent-fg);
+    font-size: 12.5px;
+    font-weight: 700;
+}
+
+.pu-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.pu-span {
+    grid-column: 1 / -1;
+}
+
+.pu-password {
+    position: relative;
+}
+
+.pu-password .ui-input {
+    padding-right: 42px;
+}
+
+.pu-password button {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    padding: 6px;
+    border: 0;
+    background: none;
+    color: var(--text-4);
+    cursor: pointer;
+}
+
+.pu-root-note {
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px dashed var(--line-3);
+    font-size: 12.5px !important;
+    font-weight: 400 !important;
+    color: var(--text-3) !important;
+}
+
+.pu-notice {
+    padding: 9px 12px;
+    border-radius: 12px;
+    font-size: 12.5px;
+}
+
+.pu-notice--warn {
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-line);
+    color: var(--warn);
+}
+
+.pu-notice--bad {
+    background: var(--bad-bg);
+    border: 1px solid var(--bad-line);
+    color: var(--bad);
+}
+
+.pu-check-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+}
+
+.pu-check-card span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.pu-check-card b {
+    font-size: 13px;
+    color: var(--text-1);
+}
+
+.pu-check-card small {
+    font-size: 12px;
+    color: var(--text-4);
+}
+
+.pu-form input[type='checkbox'] {
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+    accent-color: var(--orange);
+    cursor: pointer;
+}
+
+/* Permissions */
+.pu-perms {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.pu-perm {
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--surface-1);
+    border: 1px solid var(--line-1);
+    transition: border-color .15s;
+}
+
+.pu-perm.is-on {
+    border-color: var(--orange-tint-line);
+}
+
+.pu-perm-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+}
+
+.pu-perm-head b {
+    font-size: 13.5px;
+    color: var(--text-1);
+}
+
+.pu-perm-head small {
+    margin-left: auto;
+    font-size: 11.5px;
+    color: var(--text-4);
+}
+
+.pu-subs {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 12px 0 2px 8px;
+    padding-left: 16px;
+    border-left: 2px solid var(--line-2);
+}
+
+.pu-sub-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-2);
+    cursor: pointer;
+}
+
+.pu-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0 0 26px;
+}
+
+.pu-pill {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line-2);
+    background: var(--fill-1);
+    color: var(--text-3);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: capitalize;
+    cursor: pointer;
+    transition: all .15s;
+}
+
+.pu-pill input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.pu-pill.is-on {
+    border-color: var(--orange-tint-line);
+    background: var(--orange-tint);
+    color: var(--accent-fg);
+}
+
+.pu-pill:has(input:focus-visible) {
+    box-shadow: 0 0 0 3px var(--orange-tint);
+}
+
+@media (max-width: 1100px) {
+    .pu-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 560px) {
+    .pu-stats,
+    .pu-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .pu-toolbar .ui-search {
+        flex-basis: 100%;
+    }
+}

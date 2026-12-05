@@ -1,0 +1,567 @@
+/*
+ * Super Admin role hierarchy: numbered level ladder (Figma "Create hierarchy" 1290)
+ * with a structure summary rail. Also styles RoleFormModal (rh-modal-*).
+ */
+
+.rh-layout {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+}
+
+.rh-aside {
+    position: sticky;
+    top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.rh-eyebrow {
+    display: block;
+    margin-bottom: 14px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--text-4);
+}
+
+.rh-summary-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 12px;
+}
+
+.rh-summary-grid div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.rh-summary-grid b {
+    font: 700 24px/1.1 'DM Sans', system-ui, sans-serif;
+    color: var(--text-1);
+    font-variant-numeric: tabular-nums;
+}
+
+.rh-summary-grid span {
+    font-size: 12px;
+    color: var(--text-4);
+}
+
+.rh-warn-text {
+    color: var(--warn) !important;
+}
+
+.rh-minimap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line-1);
+}
+
+.rh-minimap-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.rh-minimap-row i {
+    width: 26px;
+    font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-style: normal;
+    color: var(--text-4);
+}
+
+.rh-minimap-row > span {
+    height: 8px;
+    border-radius: 6px;
+    background: var(--orange-gradient);
+    opacity: .85;
+}
+
+.rh-minimap-row:first-child > span {
+    background: var(--invert-bg);
+}
+
+.rh-rules ol {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: rule;
+}
+
+.rh-rules li {
+    position: relative;
+    padding-left: 30px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--text-3);
+    counter-increment: rule;
+}
+
+.rh-rules li::before {
+    content: counter(rule);
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--fill-2);
+    color: var(--text-2);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.rh-rules b {
+    color: var(--text-1);
+}
+
+/* ── Ladder ─────────────────────────────────────────────────────────────── */
+.rh-main {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+}
+
+.rh-ladder {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.rh-step {
+    position: relative;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 14px;
+}
+
+/* Spine connecting the level nodes */
+.rh-step:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    left: 21px;
+    top: 44px;
+    bottom: -14px;
+    width: 2px;
+    background: linear-gradient(var(--orange-soft), var(--line-2));
+    opacity: .7;
+}
+
+.rh-node {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    background: var(--surface-1-solid);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    color: var(--text-1);
+    font: 700 16px 'DM Sans', system-ui, sans-serif;
+}
+
+.rh-step--root .rh-node {
+    background: var(--orange-gradient);
+    box-shadow: 0 8px 20px -8px var(--orange);
+    color: #fff;
+}
+
+.rh-node--add {
+    border: 1px dashed var(--orange-tint-line);
+    box-shadow: none;
+    color: var(--orange-soft);
+}
+
+.rh-level {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.rh-step--root .rh-level {
+    border-color: var(--orange-tint-line);
+}
+
+.rh-level-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.rh-level-head h2 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-1);
+}
+
+.rh-level-head p {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: var(--text-4);
+}
+
+.rh-root {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--invert-bg);
+    color: var(--invert-fg);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: .08em;
+}
+
+.rh-roles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+    gap: 10px;
+}
+
+.rh-role-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px;
+    border-radius: 16px;
+    background: var(--fill-1);
+    border: 1px solid var(--line-1);
+    transition: border-color .15s;
+}
+
+.rh-role-card:hover {
+    border-color: var(--line-3);
+}
+
+.rh-role-locked {
+    background: var(--orange-tint);
+    border-color: var(--orange-tint-line);
+}
+
+.rh-role-inactive {
+    opacity: .7;
+}
+
+.rh-role-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.rh-role-name {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-1);
+}
+
+.rh-role-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    background: var(--fill-2);
+    color: var(--text-3);
+}
+
+.rh-role-icon--crown {
+    background: var(--orange-tint);
+    color: var(--orange-soft);
+}
+
+.rh-role-code {
+    font: 500 11.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--text-4);
+}
+
+.rh-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.rh-chip-off {
+    text-decoration: line-through;
+}
+
+.rh-role-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line-1);
+}
+
+.rh-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    border: 1px solid var(--line-2);
+    background: var(--fill-1);
+    color: var(--text-2);
+    cursor: pointer;
+    transition: border-color .15s, color .15s;
+}
+
+.rh-icon-btn:hover:not(:disabled) {
+    border-color: var(--orange-tint-line);
+    color: var(--orange-soft);
+}
+
+.rh-icon-btn:disabled {
+    opacity: .4;
+    cursor: not-allowed;
+}
+
+.rh-icon-danger:hover:not(:disabled) {
+    border-color: var(--bad-line);
+    color: var(--bad);
+}
+
+html[data-area='platform'] .rh-move-select {
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 9px;
+    border: 1px solid var(--line-2);
+    background: var(--fill-1);
+    color: var(--text-2);
+    font-size: 12px;
+}
+
+.rh-lane-empty {
+    grid-column: 1 / -1;
+    padding: 6px 0;
+    font-size: 12.5px;
+    font-style: italic;
+    color: var(--text-4);
+}
+
+.rh-link-btn {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--orange-soft);
+    font: inherit;
+    font-style: normal;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.rh-add-level {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    width: 100%;
+    padding: 14px 18px;
+    border-radius: 18px;
+    border: 1px dashed var(--orange-tint-line);
+    background: transparent;
+    color: var(--orange-soft);
+    text-align: left;
+    cursor: pointer;
+    transition: background .15s;
+}
+
+.rh-add-level:hover {
+    background: var(--orange-tint);
+}
+
+.rh-add-level b {
+    font-size: 14px;
+}
+
+.rh-add-level span {
+    font-size: 12px;
+    color: var(--text-4);
+}
+
+.rh-unranked {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    border-style: dashed;
+}
+
+.rh-muted {
+    font-size: 12.5px;
+    color: var(--text-4);
+}
+
+.rh-error-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 0;
+    font-size: 13px;
+    color: var(--pa-bad, #b91c1c);
+}
+
+.rh-conflicts {
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--pa-bad-line, #fecaca);
+    background: var(--pa-bad-bg, #fef2f2);
+}
+
+.rh-conflicts-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+    font-weight: 700;
+    color: var(--pa-bad, #b91c1c);
+}
+
+.rh-conflicts ul {
+    margin: 0 0 6px;
+    padding-left: 18px;
+    font-size: 12.5px;
+}
+
+@keyframes rh-spin { to { transform: rotate(360deg); } }
+.rh-spin { animation: rh-spin 1s linear infinite; }
+
+/* ── RoleFormModal ──────────────────────────────────────────────────────── */
+.rh-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: var(--scrim, rgba(15, 23, 42, .45));
+}
+
+.rh-modal-card {
+    width: 100%;
+    max-width: 500px;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 24px;
+    border-radius: 22px;
+    background: var(--surface-2, var(--pa-surface-1, #fff));
+    border: 1px solid var(--line-2, transparent);
+    box-shadow: var(--shadow-pop, 0 20px 45px rgba(15, 23, 42, .25));
+    color: var(--text-1, var(--pa-text-1, #0f172a));
+}
+
+.rh-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.rh-icon-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border-radius: 11px;
+    background: var(--orange-gradient, var(--pa-accent, #f26b38));
+}
+
+.rh-modal-card label {
+    color: var(--text-2, var(--pa-text-2, #334155));
+}
+
+.rh-modal-card input,
+.rh-modal-card textarea,
+.rh-modal-card select {
+    color: var(--text-1, var(--pa-text-1, #0f172a));
+}
+
+.rh-btn-primary,
+.rh-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 18px;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 13.5px;
+    cursor: pointer;
+}
+
+.rh-btn-primary {
+    border: 0;
+    background: var(--orange-gradient, var(--pa-accent, #f26b38));
+    color: #fff;
+}
+
+.rh-btn-primary:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+.rh-btn-secondary {
+    border: 1px solid var(--line-2, var(--pa-line-3, #cbd5e1));
+    background: var(--fill-1, var(--pa-surface-1, #fff));
+    color: var(--text-1, var(--pa-text-2, #334155));
+}
+
+@media (max-width: 1023px) {
+    .rh-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .rh-aside {
+        position: static;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    }
+}
+
+@media (max-width: 560px) {
+    .rh-step {
+        grid-template-columns: 34px minmax(0, 1fr);
+        gap: 10px;
+    }
+
+    .rh-node {
+        width: 34px;
+        height: 34px;
+        border-radius: 11px;
+        font-size: 14px;
+    }
+
+    .rh-step:not(:last-child)::before {
+        left: 16px;
+        top: 34px;
+    }
+}

@@ -1,11 +1,36 @@
+/**
+ * WhatsApp (Meta Cloud API).
+ *
+ * Super Admin panel: readiness checks, Meta app credentials + webhook callback,
+ * a setup guide and a workspace access board with per-company switches.
+ * Workspace panel: a chat studio (threads / conversation / lead details) and
+ * a campaigns view with delivery meters.
+ */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Copy, ExternalLink, MessageCircle, Phone, Plus, RefreshCw, Search, Send, Paperclip, X } from 'lucide-react';
+import {
+  AlertTriangle, CheckCircle2, Copy, ExternalLink, Globe, KeyRound, Link2, Loader2, Megaphone, MessageCircle,
+  MessagesSquare, Paperclip, Phone, Plus, RefreshCw, Search, Send, ShieldCheck, Users, X,
+} from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
+import { PageHeader } from '../components/ui/PageHeader';
+import { SegmentedTabs } from '../components/ui/SegmentedTabs';
+import { StatusChip } from '../components/ui/StatusChip';
+import { Avatar } from '../components/ui/Avatar';
+import { Modal } from '../components/ui/Modal';
+import '../styles/provider-console.css';
 import './WhatsAppPage.css';
 
 const unwrap = (r) => r.data?.data ?? r.data;
-const inputStyle = { width: '100%', minHeight: 40, padding: '8px 10px', border: '1px solid #dbe2ea', borderRadius: 8, font: 'inherit' };
+
+const GUIDE = [
+  ['Create and prepare your Meta app.', 'In Meta for Developers, create a Business app, add WhatsApp, and make sure your business portfolio and app roles are set up.'],
+  ['Configure Embedded Signup v4.', 'Create a v4 configuration in Meta for onboarding a new WhatsApp Cloud API number, then save its Configuration ID here.'],
+  ['Save the app credentials here.', 'Enter the Meta App ID, App Secret, Configuration ID, and the Graph API version used by your app. Save the credentials.'],
+  ['Set up the webhook.', <>Set <code>WHATSAPP_WEBHOOK_VERIFY_TOKEN</code> in <code>backend/.env</code>. In Meta’s WhatsApp webhook settings, enter the callback URL shown here and that same Verify Token, complete verification, and subscribe to <code>messages</code>.</>],
+  ['Connect client workspaces.', 'Enable WhatsApp for each client below. A workspace admin can then open Workspace Settings → Integrations and connect that client’s own WhatsApp Business account.'],
+  ['Prepare for production.', 'Use your deployed HTTPS backend URL and complete Meta’s required app review and business verification before onboarding customers outside your app roles.'],
+];
 
 function PlatformWhatsApp() {
   const [config, setConfig] = useState(null); const [tenants, setTenants] = useState([]);
@@ -16,22 +41,131 @@ function PlatformWhatsApp() {
   const save=async(e)=>{e.preventDefault();setSaving(true);try{const next=unwrap(await axiosClient.put('/platform/whatsapp/config',form));setConfig(next);setForm(x=>({...x,appSecret:''}));toast.success('WhatsApp credentials saved securely.');}catch(e){toast.error(e.response?.data?.error?.message||'Could not save credentials.');}finally{setSaving(false);}};
   const enable=async(t)=>{try{await axiosClient.patch(`/platform/whatsapp/tenants/${t.tenantId}`,{enabled:!t.enabled});setTenants(rows=>rows.map(x=>x.tenantId===t.tenantId?{...x,enabled:!x.enabled}:x));toast.success(`WhatsApp ${t.enabled?'disabled':'enabled'} for ${t.tenantName}.`);}catch(e){toast.error(e.response?.data?.error?.message||'Could not update workspace access.');}};
   const copy=async()=>{try{await navigator.clipboard.writeText(config.webhookUrl);toast.success('Webhook URL copied.');}catch{toast.error('Could not copy webhook URL.');}};
-  return <section style={{display:'grid',gap:16}}><header className="card" style={{padding:22}}><span className="eyebrow">COMMUNICATION · META CLOUD API</span><h1 style={{margin:'5px 0 8px'}}>WhatsApp</h1><p className="muted" style={{margin:0}}>Configure Embedded Signup once, then enable WhatsApp for each client workspace.</p></header>
-    {loading?<div className="card" style={{padding:24}}>Loading WhatsApp settings…</div>:<>
-    <div className="wa-platform-layout"><div className="wa-platform-left">
-      <form className="card" onSubmit={save} style={{padding:20,display:'grid',gap:12}}><div><b>Meta app credentials</b><p className="muted" style={{margin:'4px 0'}}>Client tokens are encrypted in the CRM master database.</p></div>
-        <label>Meta App ID<input style={inputStyle} value={form.appId} onChange={e=>setForm({...form,appId:e.target.value})} required /></label>
-        <label>Meta App Secret<input type="password" autoComplete="new-password" style={inputStyle} value={form.appSecret} onChange={e=>setForm({...form,appSecret:e.target.value})} placeholder={config?.appSecretConfigured?'Saved securely · enter to replace':'Paste App Secret'} required={!config?.appSecretConfigured}/></label>
-        <label>Embedded Signup Configuration ID<input style={inputStyle} value={form.signupConfigId} onChange={e=>setForm({...form,signupConfigId:e.target.value})} required /></label>
-        <label>Graph API Version<input style={inputStyle} value={form.graphVersion} onChange={e=>setForm({...form,graphVersion:e.target.value})} required /></label>
-        <button className="primary" disabled={saving}>{saving?'Saving…':'Save credentials'}</button>
-      </form>
-      <section className="card" style={{padding:20,display:'grid',alignContent:'start',gap:12}}><div><b>Webhook callback</b><p className="muted" style={{margin:'4px 0'}}>Add this callback URL and the Verify Token from backend <code>.env</code> to your Meta app webhook settings. Subscribe to <code>messages</code>; also subscribe to <code>smb_message_echoes</code> to show messages sent from a connected Business App.</p></div><div style={{display:'flex',gap:8,alignItems:'center',overflowWrap:'anywhere'}}><code style={{fontSize:12}}>{config?.webhookUrl}</code><button className="ghost" type="button" onClick={copy}><Copy size={15}/> Copy</button></div>{!config?.webhookPublic&&<p className="muted" style={{margin:0,fontSize:12}}>For Meta to reach it during local development, set backend <code>PUBLIC_API_URL</code> to your public HTTPS tunnel URL. In production, use your deployed HTTPS URL.</p>}<div style={{color:config?.verifyTokenConfigured?'#087443':'#9a5b00',fontSize:13}}>{config?.verifyTokenConfigured?'Webhook Verify Token is configured in backend environment.':'Set WHATSAPP_WEBHOOK_VERIFY_TOKEN in backend/.env, then restart the backend.'}</div><div style={{color:config?.configured?'#087443':'#64748b'}}>{config?.configured?<><CheckCircle2 size={15}/> Meta app credentials saved</>:'Meta app credentials not configured'}</div><button className="ghost" type="button" onClick={load}><RefreshCw size={14}/> Refresh status</button></section>
-    </div><aside className="card wa-setup-guide"><div className="wa-guide-heading"><MessageCircle size={20}/><div><span className="eyebrow">SETUP GUIDE</span><h2>Connect WhatsApp Cloud API</h2></div></div><a className="wa-guide-link" href="https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-customers-as-a-tech-provider" target="_blank" rel="noreferrer">Open Meta Embedded Signup guide <ExternalLink size={14}/></a><ol className="wa-guide-steps"><li><b>Create and prepare your Meta app.</b><span>In Meta for Developers, create a Business app, add WhatsApp, and make sure your business portfolio and app roles are set up.</span></li><li><b>Configure Embedded Signup v4.</b><span>Create a v4 configuration in Meta for onboarding a new WhatsApp Cloud API number, then save its Configuration ID here.</span></li><li><b>Save the app credentials here.</b><span>Enter the Meta App ID, App Secret, Configuration ID, and the Graph API version used by your app. Save the credentials.</span></li><li><b>Set up the webhook.</b><span>Set <code>WHATSAPP_WEBHOOK_VERIFY_TOKEN</code> in <code>backend/.env</code>. In Meta’s WhatsApp webhook settings, enter the callback URL shown here and that same Verify Token, complete verification, and subscribe to <code>messages</code>.</span></li><li><b>Connect client workspaces.</b><span>Enable WhatsApp for each client below. A workspace admin can then open Workspace Settings → Integrations and connect that client’s own WhatsApp Business account.</span></li><li><b>Prepare for production.</b><span>Use your deployed HTTPS backend URL and complete Meta’s required app review and business verification before onboarding customers outside your app roles.</span></li></ol><p className="wa-guide-note"><b>Local Embedded Signup test:</b> Keep the backend on port <code>5000</code> and frontend on <code>5173</code>. Run your HTTPS tunnel to frontend port <code>5173</code>; Vite forwards <code>/api</code> to the local backend, including the webhook. Set backend <code>PUBLIC_API_URL</code> to this same tunnel URL and use the webhook callback shown above in Meta. Open the HTTPS tunnel URL for Facebook signup; plain HTTP localhost cannot complete Meta login. For a local test workspace, register that tunnel hostname as its Workspace Domain, then restore the client’s normal domain after testing.</p><p className="wa-guide-note">Keep <code>VITE_API_URL=/api</code>. Add the tunnel hostname to Meta App Domains and JavaScript SDK allowed domains, and add the full CRM page URL to Valid OAuth Redirect URIs. Do not replace the app’s existing Website URL.</p></aside>
+
+  const canToggle = Boolean(config?.configured && config?.verifyTokenConfigured);
+  const checks = config ? [
+    { key: 'app', icon: KeyRound, label: 'Meta app credentials', ok: Boolean(config.configured), hint: config.configured ? `App ${config.appId || '—'} · Graph ${config.graphVersion || '—'}` : 'Meta app credentials not configured' },
+    { key: 'token', icon: ShieldCheck, label: 'Webhook Verify Token', ok: Boolean(config.verifyTokenConfigured), hint: config.verifyTokenConfigured ? 'Configured in backend environment.' : 'Set WHATSAPP_WEBHOOK_VERIFY_TOKEN in backend/.env, then restart the backend.' },
+    { key: 'public', icon: Globe, label: 'Public HTTPS callback', ok: Boolean(config.webhookPublic), hint: config.webhookPublic ? 'Meta can reach the webhook.' : 'Set backend PUBLIC_API_URL to a public HTTPS URL.' },
+  ] : [];
+
+  return (
+    <div className="ui-page wa-page">
+      <PageHeader
+        variant="split"
+        crumbs={['Communication', 'WhatsApp']}
+        title="WhatsApp"
+        subtitle="Configure Embedded Signup once, then enable WhatsApp for each client workspace."
+        icon={MessageCircle}
+        context={(
+          <dl className="wa-figures">
+            <div><dt>Workspaces</dt><dd>{tenants.length}</dd></div>
+            <div><dt>Enabled</dt><dd>{tenants.filter((t) => t.enabled).length}</dd></div>
+            <div><dt>Numbers live</dt><dd className="is-ok">{tenants.filter((t) => t.connected).length}</dd></div>
+          </dl>
+        )}
+      />
+
+      {loading ? (
+        <div className="ui-card pc-empty"><Loader2 size={22} className="wa-spin" /><span>Loading WhatsApp settings…</span></div>
+      ) : (
+        <>
+          <ul className="wa-checks" aria-label="Readiness">
+            {checks.map(({ key, icon: Icon, label, ok, hint }) => (
+              <li key={key} className={`wa-check ${ok ? 'is-ok' : 'is-warn'}`}>
+                <span className="wa-check-icon"><Icon size={17} /></span>
+                <span className="wa-check-text"><b>{label}</b><small>{hint}</small></span>
+                {ok ? <CheckCircle2 size={18} className="wa-check-mark" aria-label="Ready" /> : <AlertTriangle size={18} className="wa-check-mark" aria-label="Needs attention" />}
+              </li>
+            ))}
+          </ul>
+
+          <div className="pc-grid">
+            <div className="pc-stack">
+              <form className="ui-card pc-card" onSubmit={save}>
+                <div className="pc-card-head">
+                  <span className="pc-card-icon"><KeyRound size={18} /></span>
+                  <div>
+                    <span className="pc-eyebrow">Meta Cloud API</span>
+                    <h2>Meta app credentials</h2>
+                    <p>Client tokens are encrypted in the CRM master database.</p>
+                  </div>
+                </div>
+                <div className="pc-form">
+                  <label className="ui-field"><span className="ui-label">Meta App ID</span><input className="ui-input" value={form.appId} onChange={e=>setForm({...form,appId:e.target.value})} required /></label>
+                  <label className="ui-field"><span className="ui-label">Meta App Secret</span><input className="ui-input" type="password" autoComplete="new-password" value={form.appSecret} onChange={e=>setForm({...form,appSecret:e.target.value})} placeholder={config?.appSecretConfigured?'Saved securely · enter to replace':'Paste App Secret'} required={!config?.appSecretConfigured}/></label>
+                  <div className="wa-form-pair">
+                    <label className="ui-field"><span className="ui-label">Embedded Signup Configuration ID</span><input className="ui-input" value={form.signupConfigId} onChange={e=>setForm({...form,signupConfigId:e.target.value})} required /></label>
+                    <label className="ui-field"><span className="ui-label">Graph API Version</span><input className="ui-input" value={form.graphVersion} onChange={e=>setForm({...form,graphVersion:e.target.value})} required /></label>
+                  </div>
+                  <div className="pc-form-actions">
+                    <button className="ui-btn ui-btn--primary" disabled={saving}>{saving?'Saving…':'Save credentials'}</button>
+                    <button className="ui-btn ui-btn--secondary" type="button" onClick={load}><RefreshCw size={14}/> Refresh status</button>
+                  </div>
+                </div>
+              </form>
+
+              <div className="pc-callback">
+                <div className="pc-callback-label"><b>Webhook callback</b><small>Paste into Meta webhook settings</small></div>
+                <code title={config?.webhookUrl}>{config?.webhookUrl}</code>
+                <button className="ui-btn ui-btn--secondary ui-btn--sm" type="button" onClick={copy}><Copy size={14}/> Copy</button>
+              </div>
+              <p className="pc-note">
+                Add this callback URL and the Verify Token from backend <code>.env</code> to your Meta app webhook settings. Subscribe to <code>messages</code>; also subscribe to <code>smb_message_echoes</code> to show messages sent from a connected Business App.
+                {!config?.webhookPublic && <> For Meta to reach it during local development, set backend <code>PUBLIC_API_URL</code> to your public HTTPS tunnel URL. In production, use your deployed HTTPS URL.</>}
+              </p>
+
+              <section className="ui-card pc-card" aria-labelledby="wa-access-title">
+                <div className="pc-card-head">
+                  <span className="pc-card-icon"><Users size={18} /></span>
+                  <div>
+                    <h2 id="wa-access-title">Workspace access</h2>
+                    <p>Enable the integration for each client. Their administrator can then connect that client’s own WhatsApp Business number.</p>
+                  </div>
+                </div>
+                {!canToggle && <p className="wa-hint-warn"><AlertTriangle size={14}/> Save the Meta app credentials and the Verify Token before enabling workspaces.</p>}
+                {tenants.length === 0 ? <p className="pc-note">No workspaces found.</p> : (
+                  <ul className="wa-access">
+                    {tenants.map((t) => (
+                      <li key={t.tenantId} className={t.enabled ? 'is-on' : ''}>
+                        <Avatar name={t.tenantName} accent={t.enabled} />
+                        <span className="wa-access-text">
+                          <b>{t.tenantName}</b>
+                          <small>{t.connected ? <><span className="wa-live-dot" />{t.phoneNumber || 'WhatsApp number'}</> : 'Not connected'}</small>
+                        </span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={Boolean(t.enabled)}
+                          aria-label={`WhatsApp for ${t.tenantName}`}
+                          className={`wa-switch ${t.enabled ? 'is-on' : ''}`}
+                          disabled={!canToggle}
+                          onClick={() => enable(t)}
+                        ><span /></button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
+
+            <aside className="ui-card pc-guide wa-guide">
+              <div className="pc-card-head">
+                <span className="pc-card-icon"><MessageCircle size={18} /></span>
+                <div><span className="pc-eyebrow">Setup guide</span><h2>Connect WhatsApp Cloud API</h2></div>
+              </div>
+              <a className="ui-btn ui-btn--secondary ui-btn--sm" href="https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-customers-as-a-tech-provider" target="_blank" rel="noreferrer">Open Meta Embedded Signup guide <ExternalLink size={14}/></a>
+              <ol className="pc-steps">
+                {GUIDE.map(([title, body]) => <li key={title}><div><b>{title}</b><span>{body}</span></div></li>)}
+              </ol>
+              <p className="pc-note"><b>Local Embedded Signup test:</b> Keep the backend on port <code>5000</code> and frontend on <code>5173</code>. Run your HTTPS tunnel to frontend port <code>5173</code>; Vite forwards <code>/api</code> to the local backend, including the webhook. Set backend <code>PUBLIC_API_URL</code> to this same tunnel URL and use the webhook callback shown above in Meta. Open the HTTPS tunnel URL for Facebook signup; plain HTTP localhost cannot complete Meta login. For a local test workspace, register that tunnel hostname as its Workspace Domain, then restore the client’s normal domain after testing.</p>
+              <p className="pc-note">Keep <code>VITE_API_URL=/api</code>. Add the tunnel hostname to Meta App Domains and JavaScript SDK allowed domains, and add the full CRM page URL to Valid OAuth Redirect URIs. Do not replace the app’s existing Website URL.</p>
+            </aside>
+          </div>
+        </>
+      )}
     </div>
-    <section className="card" style={{padding:20,display:'grid',gap:12}}><div><b>Workspace access</b><p className="muted" style={{margin:'4px 0'}}>Enable the integration for each client. Their administrator can then connect that client’s own WhatsApp Business number.</p></div>{tenants.length===0?<span className="muted">No workspaces found.</span>:tenants.map(t=><div key={t.tenantId} style={{display:'flex',alignItems:'center',gap:12,borderTop:'1px solid #edf0f4',paddingTop:10}}><div style={{flex:1}}><b>{t.tenantName}</b><div className="muted" style={{fontSize:12}}>{t.connected?`Connected · ${t.phoneNumber||'WhatsApp number'}`:'Not connected'}</div></div><button type="button" className={t.enabled?'ghost':'primary'} disabled={!config?.configured||!config?.verifyTokenConfigured} onClick={()=>enable(t)}>{t.enabled?'Disable':'Enable'}</button></div>)}</section>
-    </>}
-  </section>;
+  );
 }
 
 function WorkspaceWhatsApp() {
@@ -256,65 +390,159 @@ function WorkspaceWhatsApp() {
   const replyWindowOpen = !!latestInbound && Date.now() - new Date(latestInbound.timestamp).getTime() < 24 * 60 * 60 * 1000;
   const visibleRecipients = recipients.filter(person => `${person.personName} ${person.leadName} ${person.email || ''} ${person.phone}`.toLowerCase().includes(leadSearch.toLowerCase()));
 
-  if (!info) return <div className="card" style={{ padding: 24 }}>Loading WhatsApp…</div>;
-  return <section style={{ display: 'grid', gap: 16 }}>
-    <header className="card" style={{ padding: 22 }}><span className="eyebrow">COMMUNICATION</span><h1 style={{ margin: '5px 0 8px' }}>WhatsApp</h1><p className="muted" style={{ margin: 0 }}>Connect your business number and message CRM leads from your workspace.</p></header>
-    {!info.connected ? <section className="card" style={{ padding: 24, display: 'grid', justifyItems: 'start', gap: 10 }}><MessageCircle size={28}/><b>{info.configured ? 'Connect your WhatsApp Business number' : 'WhatsApp setup is unavailable'}</b><p className="muted" style={{ margin: 0 }}>{info.configured ? 'Connect a new number to this workspace to start messaging.' : 'Ask your Super Admin to configure WhatsApp for this workspace.'}</p>{info.configured && <><label style={{display:'grid',gap:6,fontSize:13,fontWeight:600}}>WhatsApp registration PIN<input type="text" inputMode="numeric" autoComplete="off" maxLength={6} value={registrationPin} onChange={event=>setRegistrationPin(event.target.value.replace(/\D/g,'').slice(0,6))} placeholder="Type six digits here" aria-label="WhatsApp registration PIN" style={{width:240,height:44,padding:'8px 12px',border:'2px solid #64748b',borderRadius:8,background:'#fff',color:'#172033',fontSize:16,letterSpacing:3}}/><span className="muted" style={{fontWeight:400}}>Use the number’s existing two-step PIN, or choose a new six digit PIN if you have not set one.</span></label><button className="primary" type="button" disabled={busy||registrationPin.length!==6} onClick={connect}>{busy ? 'Connecting…' : 'Connect new number'}</button></>}</section> : <>
-      <section className="card" style={{ padding: 16, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><Phone size={18}/><b>{info.businessName || 'WhatsApp Business'}</b><span className="muted">{info.phoneNumber}</span><label style={{display:'grid',gap:4,fontSize:12}}>WhatsApp registration PIN<input inputMode="numeric" autoComplete="off" maxLength={6} value={registrationPin} onChange={event=>setRegistrationPin(event.target.value.replace(/\D/g,'').slice(0,6))} placeholder="6 digits" aria-label="WhatsApp registration PIN" style={{...inputStyle,minHeight:36,width:120}}/><span className="muted">Choose a new PIN, or enter the number’s existing two-step PIN.</span></label><button type="button" className="primary" style={{ marginLeft: 'auto' }} disabled={busy||registrationPin.length!==6} onClick={connect}>{busy ? 'Connecting…' : 'Connect new number'}</button><button type="button" className="ghost" disabled={busy} onClick={async () => { await axiosClient.delete('/tenant/integrations/whatsapp/connection'); toast.success('WhatsApp disconnected.'); load(); }}>Disconnect</button></section>
-      <nav className="wa-campaign-tabs"><button type="button" className={waSection==='inbox'?'active':''} onClick={()=>setWaSection('inbox')}>Inbox</button><button type="button" className={waSection==='campaigns'?'active':''} onClick={()=>{setWaSection('campaigns');refreshCampaigns();}}>Campaigns</button></nav>
-      {waSection==='campaigns' ? <section className="wa-campaign-page">
-        <div className="card wa-campaign-intro"><div><span className="eyebrow">WHATSAPP MARKETING</span><h2>WhatsApp Campaigns</h2><p>Create a campaign, select CRM leads, choose an approved Meta template, then send using your connected WhatsApp Business number.</p></div><button type="button" className="primary" onClick={openCampaignModal} disabled={!templates.length}><Send size={15}/>{templates.length?'Create Campaign':templateBusy?'Loading templates…':'No approved templates'}</button></div>
-        {!templates.length&&!templateBusy&&<div className="card wa-campaign-connect"><MessageCircle size={22}/><b>No approved WhatsApp templates</b><span>Create a template in Settings → Master Data and wait for Meta approval before creating a campaign.</span></div>}
-        <section className="card wa-campaign-history"><div className="wa-campaign-history-head"><div><span className="eyebrow">HISTORY</span><h3>Campaign results</h3><p className="muted">Accepted means Meta received the request; delivered and read are confirmed by WhatsApp status updates.</p></div><button type="button" className="ghost" onClick={()=>{setCampaignDetails({});refreshCampaigns();}}><RefreshCw size={14}/> Refresh status</button></div>{campaigns.length===0?<p className="muted">No campaigns yet.</p>:campaigns.map(campaign=><article key={campaign.campaignId}><div><b>{campaign.name}</b><small>{campaign.templateName} · {new Date(campaign.createdAt).toLocaleString()}</small></div><span className={`wa-campaign-status ${campaign.status}`}>{campaign.status.replaceAll('_',' ')}</span><small>{campaign.delivered||0}/{campaign.totalRecipients} delivered · {campaign.read||0} read · {campaign.accepted||0} accepted{campaign.failed?` · ${campaign.failed} failed`:''}</small><button type="button" className="ghost" disabled={campaignDetailsBusy===campaign.campaignId} onClick={()=>toggleCampaignDetails(campaign.campaignId)}>{campaignDetailsBusy===campaign.campaignId?'Loading…':campaignDetails[campaign.campaignId]?'Hide recipients':'Recipient status'}</button>{campaignDetails[campaign.campaignId]?.recipients?.map(recipient=><div key={recipient.leadId} className="wa-campaign-recipient"><b>{recipient.name||recipient.phone}</b><small>{recipient.phone} · {recipient.status}{recipient.error?` · ${recipient.error}`:''}</small></div>)}</article>)}</section>
-      </section> : <section className="wa-inbox card">
-        <aside className="wa-chat-list">
-          <div className="wa-chat-list-head"><div><b>Chats</b><span>{recipients.length} CRM lead{recipients.length === 1 ? '' : 's'}</span></div><button type="button" className="ghost wa-add-lead-button" aria-label="Add lead to chats" onClick={() => { setLeadSearch(''); setShowLeadPicker(value => !value); }}><Plus size={16}/>Add lead</button></div>
-          {showLeadPicker && <div className="wa-picker"><label className="wa-chat-search"><Search size={15}/><input autoFocus value={leadSearch} onChange={event => setLeadSearch(event.target.value)} placeholder="Search by name, email, or phone" aria-label="Search leads by name, email, or phone"/></label><div className="wa-picker-options" role="listbox">{visibleRecipients.map(person => <button key={person.leadId} type="button" role="option" aria-selected={leadId === person.leadId} onClick={() => { setLeadId(person.leadId); setShowLeadPicker(false); setLeadSearch(''); }}><b>{person.personName || person.leadName}</b><small>{[person.email, person.phone].filter(Boolean).join(' · ')}</small></button>)}{visibleRecipients.length === 0 && <p>{recipients.length ? 'No matching leads.' : 'No CRM leads with phone numbers. Add a lead in CRM first.'}</p>}</div></div>}
-          {!showLeadPicker && <label className="wa-chat-search"><Search size={15}/><input value={leadSearch} onChange={event => setLeadSearch(event.target.value)} placeholder="Search chats" aria-label="Search chats"/></label>}
-          <div className="wa-chat-items">{visibleRecipients.map(person => {
-            const last = messages.find(message => String(message.lead_id) === String(person.leadId));
-            return <button type="button" className={`wa-chat-item${leadId === person.leadId ? ' active' : ''}`} key={person.leadId} onClick={() => setLeadId(person.leadId)}><span className="wa-avatar">{(person.personName || person.leadName || '?').slice(0, 1).toUpperCase()}</span><span className="wa-chat-item-copy"><b>{person.personName || person.leadName}</b><small>{last?.body || person.phone}</small></span>{last && <time>{new Date(last.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>}</button>;
-          })}</div>
-          {recipients.length === 0 && !showLeadPicker && <div className="wa-chat-empty"><MessageCircle size={23}/><b>No CRM leads with phone numbers</b><span>Create a lead with a phone number in the CRM Leads page. Then click Add lead here to search and select it.</span></div>}
-        </aside>
-        <div className="wa-conversation">
-          {selectedLead ? <>
-            <header className="wa-conversation-head"><span className="wa-avatar">{(selectedLead.personName || selectedLead.leadName || '?').slice(0, 1).toUpperCase()}</span><div><b>{selectedLead.personName || selectedLead.leadName}</b><small>{selectedLead.phone} · {selectedLead.leadName}</small></div><button type="button" className="ghost wa-icon-button" onClick={() => load()} title="Refresh messages" aria-label="Refresh messages"><RefreshCw size={15}/></button></header>
-            <div className="wa-message-list">{thread.length === 0 ? <div className="wa-thread-empty"><MessageCircle size={27}/><b>Start the conversation</b><span>Choose an approved template to start a WhatsApp conversation, or send a free-text reply during an open 24-hour window.</span></div> : thread.map(message => {const errors=Array.isArray(message.error_details)?message.error_details.map(error=>error.error_data?.details||error.message||error.title).filter(Boolean):[];return <article key={message.message_id} className={`wa-bubble ${message.direction === 'outbound' ? 'outbound' : 'inbound'}`}><div>{message.body || `[${message.message_type}]`}</div><small>{message.direction === 'outbound' ? 'You' : 'Customer'} · {new Date(message.timestamp).toLocaleString()} · {message.status}</small>{errors.length>0&&<div className="wa-delivery-error">Delivery failed: {errors.join(' · ')}</div>}</article>;})}</div>
-            <div className="wa-compose-modes"><button type="button" className={composeMode==='reply'?'active':''} title={!replyWindowOpen?'Free-text sending is available after this customer messages you.':''} onClick={()=>setComposeMode('reply')}>Free-text reply</button><button type="button" className={composeMode==='template'?'active':''} onClick={()=>setComposeMode('template')}>Start with approved template</button></div>
-            {composeMode==='reply' ? <><form className="wa-composer" onSubmit={send}><input ref={attachmentInput} type="file" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf" onChange={event => { const file=event.target.files?.[0]||null; if(file&&file.size>100*1024*1024){toast.error('WhatsApp documents must be 100 MB or smaller.');event.target.value='';return;} setAttachment(file); }}/><input style={inputStyle} value={text} onChange={event => setText(event.target.value)} placeholder={`Message ${selectedLead.personName || selectedLead.leadName}…`}/><button type="button" className="ghost wa-attach-button" onClick={() => attachmentInput.current?.click()} disabled={busy || !replyWindowOpen} title="Choose a document from your computer"><Paperclip size={16}/><span>Fetch File</span></button><button className="primary" disabled={busy || (!text.trim() && !attachment) || !replyWindowOpen}><Send size={16}/>{busy ? 'Sending…' : 'Send'}</button></form>{attachment && <div className="wa-attachment-chip"><Paperclip size={14}/><span>{attachment.name}</span><small>{(attachment.size/1024/1024).toFixed(1)} MB</small><button type="button" aria-label="Remove attachment" onClick={() => { setAttachment(null); if (attachmentInput.current) attachmentInput.current.value = ''; }}><X size={14}/></button></div>}<p className="wa-message-hint">{replyWindowOpen ? 'Send text or choose a document from your computer during the 24-hour reply window. WhatsApp document limit: 100 MB.' : 'Normal messages and files are available for 24 hours after the customer messages this WhatsApp number. Until then, start with an approved template.'}</p></> : <form className="wa-template-composer" onSubmit={sendTemplate}>
-              <label>Approved message template<select style={inputStyle} value={templateKey} onChange={event=>{const nextKey=event.target.value;setTemplateKey(nextKey);const next=templates.find(template=>`${template.name}|${template.language}`===nextKey);const body=next?.components?.find(component=>component.type==='BODY')?.text||'';const count=Math.max(0,...[...body.matchAll(/\{\{(\d+)\}\}/g)].map(match=>Number(match[1])));setTemplateValues(Array(count).fill(''));}} required><option value="">{templateBusy?'Loading templates…':'Choose an approved template'}</option>{templates.map(template=><option key={`${template.name}|${template.language}`} value={`${template.name}|${template.language}`}>{template.name} · {template.language} · {template.category}</option>)}</select></label>
-              {!templateBusy&&templates.length===0&&<div className="wa-template-note">{templateStatuses.some(template=>template.status==='PENDING') ? <>Waiting for Meta to approve: {templateStatuses.filter(template=>template.status==='PENDING').map(template=>template.name).join(', ')}. Check its review status in Meta Business Suite → WhatsApp Manager → Message templates.</> : templateStatuses.some(template=>template.status==='REJECTED') ? <>Meta rejected: {templateStatuses.filter(template=>template.status==='REJECTED').map(template=>`${template.name}${template.rejected_reason?` (${template.rejected_reason})`:''}`).join(', ')}. Review the reason in Meta Business Suite → WhatsApp Manager → Message templates, edit, and resubmit.</> : templateStatuses.some(template=>template.status==='APPROVED') ? 'Meta has approved templates, but this sender currently supports body-only text templates without header or button variables.' : 'No approved templates found. Create a template in Master Data, then wait for Meta review.'}<button type="button" className="ghost" onClick={refreshTemplates}>Reload templates</button></div>}
-              {selectedTemplate&&templateVariableCount>0&&<div className="wa-template-params">{Array.from({length:templateVariableCount},(_,index)=><label key={index}>Message value {index+1}<input style={inputStyle} value={templateValues[index]||''} onChange={event=>setTemplateValues(current=>current.map((value,i)=>i===index?event.target.value:value))} placeholder={`Value for {{${index+1}}}`} required/></label>)}</div>}
-              {selectedTemplate&&<div className="wa-template-preview"><b>Preview</b><span>{templatePreview}</span></div>}
-              <label className="wa-optin-confirm"><input type="checkbox" checked={optInConfirmed} onChange={event=>setOptInConfirmed(event.target.checked)}/><span>I confirm this lead agreed to receive WhatsApp messages from this business.</span></label>
-              <button className="primary" disabled={busy||!selectedTemplate||!optInConfirmed||templateValues.some(value=>!value.trim())}><Send size={16}/>{busy?'Sending…':'Send template'}</button>
-            </form>}
-            <p className="wa-message-hint">Use an approved template to contact a lead first or outside the 24-hour reply window. Send only to people who agreed to receive WhatsApp messages from this business.</p>
-          </> : <div className="wa-thread-empty"><MessageCircle size={28}/><b>Select a CRM lead to chat</b><span>Click Add lead, search by name, email, or phone, then select the CRM lead.</span></div>}
+  const pickTemplate = (nextKey) => {
+    setTemplateKey(nextKey);
+    const next = templates.find(template => `${template.name}|${template.language}` === nextKey);
+    const body = next?.components?.find(component => component.type === 'BODY')?.text || '';
+    const count = Math.max(0, ...[...body.matchAll(/\{\{(\d+)\}\}/g)].map(match => Number(match[1])));
+    setTemplateValues(Array(count).fill(''));
+  };
+  const leadLabel = person => person?.personName || person?.leadName || '?';
+  const windowLeftMs = replyWindowOpen ? 24 * 60 * 60 * 1000 - (Date.now() - new Date(latestInbound.timestamp).getTime()) : 0;
+  const windowLeft = `${Math.floor(windowLeftMs / 3600000)}h ${Math.floor((windowLeftMs % 3600000) / 60000)}m`;
+  const campaignTone = status => ({ completed: 'ok', sending: 'info', queued: 'info', completed_with_errors: 'warn', failed: 'bad' }[status] || 'muted');
+  const campaignTotals = campaigns.reduce((sum, c) => ({ recipients: sum.recipients + (c.totalRecipients || 0), delivered: sum.delivered + (c.delivered || 0), read: sum.read + (c.read || 0) }), { recipients: 0, delivered: 0, read: 0 });
+  const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
+  const pinInput = (props) => <input className="ui-input" type="text" inputMode="numeric" autoComplete="off" maxLength={6} value={registrationPin} onChange={event=>setRegistrationPin(event.target.value.replace(/\D/g,'').slice(0,6))} aria-label="WhatsApp registration PIN" {...props}/>;
+
+  if (!info) return <div className="ui-page"><div className="ui-card pc-empty"><Loader2 size={22} className="wa-spin"/><span>Loading WhatsApp…</span></div></div>;
+
+  return <div className="ui-page wa-page">
+    <PageHeader
+      crumbs={['Communication', 'WhatsApp']}
+      title="WhatsApp"
+      subtitle="Connect your business number and message CRM leads from your workspace."
+      icon={MessageCircle}
+      actions={info.connected ? <SegmentedTabs label="WhatsApp views" value={waSection} onChange={value => { setWaSection(value); if (value === 'campaigns') refreshCampaigns(); }} options={[{ value: 'inbox', label: 'Inbox', icon: MessagesSquare, count: recipients.length }, { value: 'campaigns', label: 'Campaigns', icon: Megaphone, count: campaigns.length }]}/> : null}
+    />
+
+    {!info.connected ? <section className="ui-card wa-connect">
+      <span className="wa-connect-art" aria-hidden="true"><MessageCircle size={30}/></span>
+      <div className="wa-connect-copy">
+        <h2>{info.configured ? 'Connect your WhatsApp Business number' : 'WhatsApp setup is unavailable'}</h2>
+        <p>{info.configured ? 'Connect a new number to this workspace to start messaging.' : 'Ask your Super Admin to configure WhatsApp for this workspace.'}</p>
+        {info.configured && <>
+          <ol className="wa-connect-steps"><li>Enter the registration PIN</li><li>Sign in with Meta</li><li>Choose the business number</li></ol>
+          <label className="ui-field wa-pin-field"><span className="ui-label">WhatsApp registration PIN</span>{pinInput({ placeholder: 'Type six digits here', className: 'ui-input wa-pin' })}<small>Use the number’s existing two-step PIN, or choose a new six digit PIN if you have not set one.</small></label>
+          <button className="ui-btn ui-btn--primary" type="button" disabled={busy||registrationPin.length!==6} onClick={connect}>{busy ? 'Connecting…' : 'Connect new number'}</button>
+        </>}
+      </div>
+    </section> : <>
+      <section className="ui-card wa-number" aria-label="Connected number">
+        <span className="wa-number-icon"><Phone size={18}/></span>
+        <div className="wa-number-id"><b>{info.businessName || 'WhatsApp Business'}</b><small><span className="wa-live-dot"/>{info.phoneNumber} · Connected</small></div>
+        <label className="wa-number-pin"><span>Registration PIN</span>{pinInput({ placeholder: '6 digits', title: 'Choose a new PIN, or enter the number’s existing two-step PIN.' })}</label>
+        <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" disabled={busy||registrationPin.length!==6} onClick={connect}>{busy ? 'Connecting…' : 'Connect new number'}</button>
+        <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" disabled={busy} onClick={async () => { await axiosClient.delete('/tenant/integrations/whatsapp/connection'); toast.success('WhatsApp disconnected.'); load(); }}>Disconnect</button>
+      </section>
+
+      {waSection==='campaigns' ? <section className="wa-campaigns">
+        <div className="ui-card wa-camp-hero">
+          <div className="wa-camp-hero-copy"><span className="pc-eyebrow">WhatsApp marketing</span><h2>WhatsApp Campaigns</h2><p>Create a campaign, select CRM leads, choose an approved Meta template, then send using your connected WhatsApp Business number.</p></div>
+          <dl className="wa-figures">
+            <div><dt>Campaigns</dt><dd>{campaigns.length}</dd></div>
+            <div><dt>Recipients</dt><dd>{campaignTotals.recipients}</dd></div>
+            <div><dt>Delivered</dt><dd className="is-ok">{pct(campaignTotals.delivered, campaignTotals.recipients)}%</dd></div>
+            <div><dt>Read</dt><dd className="is-info">{pct(campaignTotals.read, campaignTotals.recipients)}%</dd></div>
+          </dl>
+          <button type="button" className="ui-btn ui-btn--primary" onClick={openCampaignModal} disabled={!templates.length}><Send size={15}/>{templates.length?'Create Campaign':templateBusy?'Loading templates…':'No approved templates'}</button>
         </div>
+        {!templates.length&&!templateBusy&&<div className="wa-hint-warn"><MessageCircle size={16}/><span><b>No approved WhatsApp templates.</b> Create a template in Settings → Master Data and wait for Meta approval before creating a campaign.</span></div>}
+        <section className="ui-card ui-card--flush wa-camp-list">
+          <header className="wa-camp-list-head"><div><h3>Campaign results</h3><p>Accepted means Meta received the request; delivered and read are confirmed by WhatsApp status updates.</p></div><button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={()=>{setCampaignDetails({});refreshCampaigns();}}><RefreshCw size={14}/> Refresh status</button></header>
+          {campaigns.length===0 ? <div className="pc-empty"><Megaphone size={22}/><span>No campaigns yet.</span></div> : campaigns.map(campaign => {
+            const deliveredPct = pct(campaign.delivered || 0, campaign.totalRecipients);
+            const readPct = pct(campaign.read || 0, campaign.totalRecipients);
+            return <article key={campaign.campaignId} className="wa-camp">
+              <div className="wa-camp-main"><b>{campaign.name}</b><small>{campaign.templateName} · {new Date(campaign.createdAt).toLocaleString()}</small></div>
+              <StatusChip tone={campaignTone(campaign.status)} label={campaign.status.replaceAll('_',' ')} dot/>
+              <div className="wa-camp-meter">
+                <div className="wa-meter" role="img" aria-label={`${deliveredPct}% delivered, ${readPct}% read`}><span className="is-delivered" style={{ width: `${deliveredPct}%` }}/><span className="is-read" style={{ width: `${readPct}%` }}/></div>
+                <small>{campaign.delivered||0}/{campaign.totalRecipients} delivered · {campaign.read||0} read · {campaign.accepted||0} accepted{campaign.failed?<> · <em>{campaign.failed} failed</em></>:''}</small>
+              </div>
+              <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" disabled={campaignDetailsBusy===campaign.campaignId} aria-expanded={Boolean(campaignDetails[campaign.campaignId])} onClick={()=>toggleCampaignDetails(campaign.campaignId)}>{campaignDetailsBusy===campaign.campaignId?'Loading…':campaignDetails[campaign.campaignId]?'Hide recipients':'Recipient status'}</button>
+              {campaignDetails[campaign.campaignId]?.recipients && <ul className="wa-camp-recipients">{campaignDetails[campaign.campaignId].recipients.map(recipient => <li key={recipient.leadId}><Avatar name={recipient.name || recipient.phone}/><span><b>{recipient.name||recipient.phone}</b><small>{recipient.phone}{recipient.error?` · ${recipient.error}`:''}</small></span><StatusChip tone={{ read: 'ok', delivered: 'info', failed: 'bad' }[recipient.status] || 'muted'} label={recipient.status}/></li>)}</ul>}
+            </article>;
+          })}
+        </section>
+      </section> : <section className="ui-card ui-card--flush wa-studio">
+        <aside className="wa-threads" aria-label="Chats">
+          <div className="wa-threads-head"><div><b>Chats</b><small>{recipients.length} CRM lead{recipients.length === 1 ? '' : 's'}</small></div><button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" aria-label="Add lead to chats" aria-expanded={showLeadPicker} onClick={() => { setLeadSearch(''); setShowLeadPicker(value => !value); }}>{showLeadPicker ? <X size={15}/> : <Plus size={15}/>}{showLeadPicker ? 'Close' : 'Add lead'}</button></div>
+          <div className="ui-search wa-search"><Search size={15}/><input autoFocus={showLeadPicker} value={leadSearch} onChange={event => setLeadSearch(event.target.value)} placeholder={showLeadPicker ? 'Search by name, email, or phone' : 'Search chats'} aria-label={showLeadPicker ? 'Search leads by name, email, or phone' : 'Search chats'}/></div>
+          {showLeadPicker ? <div className="wa-picker" role="listbox" aria-label="CRM leads">{visibleRecipients.map(person => <button key={person.leadId} type="button" role="option" aria-selected={leadId === person.leadId} onClick={() => { setLeadId(person.leadId); setShowLeadPicker(false); setLeadSearch(''); }}><Avatar name={leadLabel(person)}/><span><b>{leadLabel(person)}</b><small>{[person.email, person.phone].filter(Boolean).join(' · ')}</small></span></button>)}{visibleRecipients.length === 0 && <p className="wa-muted">{recipients.length ? 'No matching leads.' : 'No CRM leads with phone numbers. Add a lead in CRM first.'}</p>}</div>
+          : <div className="wa-thread-list">{visibleRecipients.map(person => {
+            const last = messages.find(message => String(message.lead_id) === String(person.leadId));
+            const on = leadId === person.leadId;
+            return <button type="button" className={`wa-thread${on ? ' is-active' : ''}`} aria-current={on ? 'true' : undefined} key={person.leadId} onClick={() => setLeadId(person.leadId)}><Avatar name={leadLabel(person)} accent={on}/><span className="wa-thread-text"><b>{leadLabel(person)}</b><small>{last ? `${last.direction === 'outbound' ? 'You: ' : ''}${last.body || `[${last.message_type}]`}` : person.phone}</small></span>{last && <span className="wa-thread-meta"><time>{new Date(last.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>{last.direction === 'inbound' && <i className="wa-unread" aria-label="Customer replied"/>}</span>}</button>;
+          })}</div>}
+          {recipients.length === 0 && !showLeadPicker && <div className="pc-empty"><MessageCircle size={23}/><b>No CRM leads with phone numbers</b><span>Create a lead with a phone number in the CRM Leads page. Then click Add lead here to search and select it.</span></div>}
+        </aside>
+
+        <div className="wa-chat">
+          {selectedLead ? <>
+            <header className="wa-chat-head"><Avatar name={leadLabel(selectedLead)} accent/><div><b>{leadLabel(selectedLead)}</b><small>{selectedLead.phone} · {selectedLead.leadName}</small></div><StatusChip tone={replyWindowOpen ? 'ok' : 'warn'} label={replyWindowOpen ? `Reply window · ${windowLeft}` : 'Template only'} dot/><button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" onClick={() => load()} title="Refresh messages" aria-label="Refresh messages"><RefreshCw size={15}/></button></header>
+            <div className="wa-messages">{thread.length === 0 ? <div className="pc-empty"><MessageCircle size={27}/><b>Start the conversation</b><span>Choose an approved template to start a WhatsApp conversation, or send a free-text reply during an open 24-hour window.</span></div> : thread.map(message => {const errors=Array.isArray(message.error_details)?message.error_details.map(error=>error.error_data?.details||error.message||error.title).filter(Boolean):[];return <article key={message.message_id} className={`wa-bubble ${message.direction === 'outbound' ? 'is-out' : 'is-in'}`}><div>{message.body || `[${message.message_type}]`}</div><small>{message.direction === 'outbound' ? 'You' : 'Customer'} · {new Date(message.timestamp).toLocaleString()} · {message.status}</small>{errors.length>0&&<div className="wa-delivery-error">Delivery failed: {errors.join(' · ')}</div>}</article>;})}</div>
+            <div className="wa-compose">
+              <SegmentedTabs size="sm" label="Message type" value={composeMode} onChange={setComposeMode} options={[{ value: 'reply', label: 'Free-text reply' }, { value: 'template', label: 'Start with approved template' }]}/>
+              {composeMode==='reply' ? <><form className="wa-composer" onSubmit={send}><input ref={attachmentInput} type="file" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf" onChange={event => { const file=event.target.files?.[0]||null; if(file&&file.size>100*1024*1024){toast.error('WhatsApp documents must be 100 MB or smaller.');event.target.value='';return;} setAttachment(file); }}/><input className="ui-input" value={text} onChange={event => setText(event.target.value)} placeholder={`Message ${leadLabel(selectedLead)}…`} aria-label="Message"/><button type="button" className="ui-btn ui-btn--secondary" onClick={() => attachmentInput.current?.click()} disabled={busy || !replyWindowOpen} title="Choose a document from your computer"><Paperclip size={16}/><span>Fetch File</span></button><button className="ui-btn ui-btn--primary" disabled={busy || (!text.trim() && !attachment) || !replyWindowOpen}><Send size={16}/>{busy ? 'Sending…' : 'Send'}</button></form>{attachment && <div className="wa-attachment-chip"><Paperclip size={14}/><span>{attachment.name}</span><small>{(attachment.size/1024/1024).toFixed(1)} MB</small><button type="button" aria-label="Remove attachment" onClick={() => { setAttachment(null); if (attachmentInput.current) attachmentInput.current.value = ''; }}><X size={14}/></button></div>}<p className="wa-message-hint">{replyWindowOpen ? 'Send text or choose a document from your computer during the 24-hour reply window. WhatsApp document limit: 100 MB.' : 'Normal messages and files are available for 24 hours after the customer messages this WhatsApp number. Until then, start with an approved template.'}</p></> : <form className="wa-template-composer" onSubmit={sendTemplate}>
+                <label className="ui-field"><span className="ui-label">Approved message template</span><select className="ui-select" value={templateKey} onChange={event=>pickTemplate(event.target.value)} required><option value="">{templateBusy?'Loading templates…':'Choose an approved template'}</option>{templates.map(template=><option key={`${template.name}|${template.language}`} value={`${template.name}|${template.language}`}>{template.name} · {template.language} · {template.category}</option>)}</select></label>
+                {!templateBusy&&templates.length===0&&<div className="wa-template-note">{templateStatuses.some(template=>template.status==='PENDING') ? <>Waiting for Meta to approve: {templateStatuses.filter(template=>template.status==='PENDING').map(template=>template.name).join(', ')}. Check its review status in Meta Business Suite → WhatsApp Manager → Message templates.</> : templateStatuses.some(template=>template.status==='REJECTED') ? <>Meta rejected: {templateStatuses.filter(template=>template.status==='REJECTED').map(template=>`${template.name}${template.rejected_reason?` (${template.rejected_reason})`:''}`).join(', ')}. Review the reason in Meta Business Suite → WhatsApp Manager → Message templates, edit, and resubmit.</> : templateStatuses.some(template=>template.status==='APPROVED') ? 'Meta has approved templates, but this sender currently supports body-only text templates without header or button variables.' : 'No approved templates found. Create a template in Master Data, then wait for Meta review.'}<button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={refreshTemplates}>Reload templates</button></div>}
+                {selectedTemplate&&templateVariableCount>0&&<div className="wa-template-params">{Array.from({length:templateVariableCount},(_,index)=><label key={index} className="ui-field"><span className="ui-label">Message value {index+1}</span><input className="ui-input" value={templateValues[index]||''} onChange={event=>setTemplateValues(current=>current.map((value,i)=>i===index?event.target.value:value))} placeholder={`Value for {{${index+1}}}`} required/></label>)}</div>}
+                {selectedTemplate&&<div className="wa-template-preview"><b>Preview</b><span>{templatePreview}</span></div>}
+                <label className="wa-optin-confirm"><input type="checkbox" checked={optInConfirmed} onChange={event=>setOptInConfirmed(event.target.checked)}/><span>I confirm this lead agreed to receive WhatsApp messages from this business.</span></label>
+                <button className="ui-btn ui-btn--primary" disabled={busy||!selectedTemplate||!optInConfirmed||templateValues.some(value=>!value.trim())}><Send size={16}/>{busy?'Sending…':'Send template'}</button>
+              </form>}
+              <p className="wa-message-hint">Use an approved template to contact a lead first or outside the 24-hour reply window. Send only to people who agreed to receive WhatsApp messages from this business.</p>
+            </div>
+          </> : <div className="pc-empty"><MessageCircle size={28}/><b>Select a CRM lead to chat</b><span>Click Add lead, search by name, email, or phone, then select the CRM lead.</span></div>}
+        </div>
+
+        {selectedLead && <aside className="wa-contact" aria-label="Lead details">
+          <Avatar name={leadLabel(selectedLead)} size="lg" accent/>
+          <h3>{leadLabel(selectedLead)}</h3>
+          <p>{selectedLead.leadName}</p>
+          <dl className="wa-contact-facts">
+            <div><dt>Phone</dt><dd>{selectedLead.phone}</dd></div>
+            <div><dt>Email</dt><dd>{selectedLead.email || '—'}</dd></div>
+            <div><dt>Messages</dt><dd>{thread.length}</dd></div>
+            <div><dt>Customer replies</dt><dd>{thread.filter(message => message.direction === 'inbound').length}</dd></div>
+          </dl>
+          <div className={`wa-window ${replyWindowOpen ? 'is-open' : 'is-closed'}`}>
+            <b>{replyWindowOpen ? '24-hour reply window open' : 'Reply window closed'}</b>
+            <span>{replyWindowOpen ? `${windowLeft} left for free-text replies and files.` : 'Start or resume with an approved template.'}</span>
+          </div>
+          <div className="wa-contact-foot"><span>Approved templates</span><b>{templates.length}</b></div>
+        </aside>}
       </section>}
-      {campaignModalOpen&&<div className="wa-campaign-modal-overlay" onMouseDown={event=>{if(event.target===event.currentTarget&&!campaignSaving)setCampaignModalOpen(false);}}><section className="wa-campaign-modal card" role="dialog" aria-modal="true" aria-labelledby="wa-campaign-modal-title"><header><div><span className="eyebrow">WHATSAPP CAMPAIGN</span><h2 id="wa-campaign-modal-title">Create Campaign</h2></div><button type="button" aria-label="Close" disabled={campaignSaving} onClick={()=>setCampaignModalOpen(false)}><X size={19}/></button></header>
-        <form className="wa-campaign-form" onSubmit={sendCampaign}>
-          <p className="muted">Choose an approved template and CRM recipients. Messages are sent sequentially; each recipient must have opted in.</p>
-          <label>Campaign name<input style={inputStyle} value={campaignName} onChange={event=>setCampaignName(event.target.value)} maxLength={120} required placeholder="e.g. December product update" disabled={campaignSaving}/></label>
-          <label>Approved message template<select style={inputStyle} value={templateKey} onChange={event=>{const nextKey=event.target.value;setTemplateKey(nextKey);const next=templates.find(template=>`${template.name}|${template.language}`===nextKey);const body=next?.components?.find(component=>component.type==='BODY')?.text||'';const count=Math.max(0,...[...body.matchAll(/\{\{(\d+)\}\}/g)].map(match=>Number(match[1])));setTemplateValues(Array(count).fill(''));}} required disabled={campaignSaving}><option value="">{templateBusy?'Loading templates…':'Choose an approved template'}</option>{templates.map(template=><option key={`${template.name}|${template.language}`} value={`${template.name}|${template.language}`}>{template.name} · {template.language}</option>)}</select></label>
-          {selectedTemplate&&templateVariableCount>0&&<div className="wa-template-params">{Array.from({length:templateVariableCount},(_,index)=><label key={index}>Message value {index+1}<input style={inputStyle} value={templateValues[index]||''} onChange={event=>setTemplateValues(current=>current.map((value,i)=>i===index?event.target.value:value))} required placeholder={`Value for {{${index+1}}}`} disabled={campaignSaving}/></label>)}</div>}
+
+      <Modal
+        open={campaignModalOpen}
+        onClose={() => { if (!campaignSaving) setCampaignModalOpen(false); }}
+        closeOnBackdrop={!campaignSaving}
+        size="lg"
+        title="Create Campaign"
+        subtitle="Choose an approved template and CRM recipients. Messages are sent sequentially; each recipient must have opted in."
+        footer={<><button type="button" className="ui-btn ui-btn--ghost" disabled={campaignSaving} onClick={()=>setCampaignModalOpen(false)}>Cancel</button><button type="submit" form="wa-campaign-form" className="ui-btn ui-btn--primary" disabled={campaignSaving||!selectedTemplate||!campaignName.trim()||!campaignLeadIds.length||!campaignOptIn||templateValues.some(value=>!value.trim())}><Send size={16}/>{campaignSaving?'Queueing campaign…':`Send campaign to ${campaignLeadIds.length}`}</button></>}
+      >
+        <form id="wa-campaign-form" className="wa-campaign-form" onSubmit={sendCampaign}>
+          <label className="ui-field"><span className="ui-label">Campaign name</span><input className="ui-input" value={campaignName} onChange={event=>setCampaignName(event.target.value)} maxLength={120} required placeholder="e.g. December product update" disabled={campaignSaving}/></label>
+          <label className="ui-field"><span className="ui-label">Approved message template</span><select className="ui-select" value={templateKey} onChange={event=>pickTemplate(event.target.value)} required disabled={campaignSaving}><option value="">{templateBusy?'Loading templates…':'Choose an approved template'}</option>{templates.map(template=><option key={`${template.name}|${template.language}`} value={`${template.name}|${template.language}`}>{template.name} · {template.language}</option>)}</select></label>
+          {selectedTemplate&&templateVariableCount>0&&<div className="wa-template-params">{Array.from({length:templateVariableCount},(_,index)=><label key={index} className="ui-field"><span className="ui-label">Message value {index+1}</span><input className="ui-input" value={templateValues[index]||''} onChange={event=>setTemplateValues(current=>current.map((value,i)=>i===index?event.target.value:value))} required placeholder={`Value for {{${index+1}}}`} disabled={campaignSaving}/></label>)}</div>}
           {selectedTemplate&&<div className="wa-template-preview"><b>Preview</b><span>{templatePreview}</span></div>}
-          <div className="wa-campaign-leads"><b>Select recipients ({campaignLeadIds.length}/100)</b>{recipients.map(person=><label key={person.leadId}><input type="checkbox" checked={campaignLeadIds.includes(person.leadId)} disabled={campaignSaving||(!campaignLeadIds.includes(person.leadId)&&campaignLeadIds.length>=100)} onChange={event=>setCampaignLeadIds(ids=>event.target.checked?[...ids,person.leadId]:ids.filter(id=>id!==person.leadId))}/><span><b>{person.personName||person.leadName}</b><small>{person.phone}</small></span></label>)}{recipients.length===0&&<small>No CRM leads with phone numbers.</small>}</div>
+          <fieldset className="wa-campaign-leads"><legend>Select recipients ({campaignLeadIds.length}/100)</legend>{recipients.map(person=><label key={person.leadId}><input type="checkbox" checked={campaignLeadIds.includes(person.leadId)} disabled={campaignSaving||(!campaignLeadIds.includes(person.leadId)&&campaignLeadIds.length>=100)} onChange={event=>setCampaignLeadIds(ids=>event.target.checked?[...ids,person.leadId]:ids.filter(id=>id!==person.leadId))}/><span><b>{leadLabel(person)}</b><small>{person.phone}</small></span></label>)}{recipients.length===0&&<small>No CRM leads with phone numbers.</small>}</fieldset>
           <label className="wa-optin-confirm"><input type="checkbox" checked={campaignOptIn} onChange={event=>setCampaignOptIn(event.target.checked)} disabled={campaignSaving}/><span>I confirm every selected lead agreed to receive WhatsApp messages from this business.</span></label>
           <div className="wa-campaign-note">Campaigns start immediately. Maximum 100 leads per campaign. A failed recipient does not stop other messages.</div>
-          <footer><button type="button" className="ghost" disabled={campaignSaving} onClick={()=>setCampaignModalOpen(false)}>Cancel</button><button className="primary" disabled={campaignSaving||!selectedTemplate||!campaignName.trim()||!campaignLeadIds.length||!campaignOptIn||templateValues.some(value=>!value.trim())}><Send size={16}/>{campaignSaving?'Queueing campaign…':`Send campaign to ${campaignLeadIds.length}`}</button></footer>
-        </form></section></div>}
+        </form>
+      </Modal>
     </>}
-  </section>;
+  </div>;
 }
 class WhatsAppPageErrorBoundary extends React.Component {
   state = { error: null };
   static getDerivedStateFromError(error) { return { error }; }
   componentDidCatch(error) { console.error('[WhatsAppPage] Render failed:', error); }
   render() {
-    if (this.state.error) return <section className="card" role="alert" style={{ margin: 24, padding: 20, borderColor: '#efb4b4' }}><b>WhatsApp page could not load</b><p style={{ margin: '8px 0', color: '#8d3333' }}>{this.state.error.message || 'Unexpected page error'}</p><button type="button" className="ghost" onClick={() => window.location.reload()}>Reload page</button></section>;
+    if (this.state.error) return <section className="ui-card" role="alert" style={{ margin: 24, padding: 20 }}><b>WhatsApp page could not load</b><p style={{ margin: '8px 0', color: 'var(--bad)' }}>{this.state.error.message || 'Unexpected page error'}</p><button type="button" className="ui-btn ui-btn--secondary" onClick={() => window.location.reload()}>Reload page</button></section>;
     return this.props.children;
   }
 }

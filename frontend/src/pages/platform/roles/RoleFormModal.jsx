@@ -46,8 +46,8 @@ export default function RoleFormModal({ open, role, initialLevel = null, newLeve
     onSubmit(payload);
   };
 
-  const field = { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600, color: '#0f172a' };
-  const input = { padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, background: '#ffffff', boxSizing: 'border-box', width: '100%' };
+  const field = { display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600, color: 'var(--pa-text-1, #0f172a)' };
+  const input = { padding: '8px 12px', borderRadius: 8, border: '1px solid var(--pa-line-3, #cbd5e1)', fontSize: 13.5, background: 'var(--pa-surface-1, #ffffff)', boxSizing: 'border-box', width: '100%' };
 
   return (
     <div className="rh-modal-backdrop" role="presentation" onClick={() => !saving && onCancel()}>
@@ -58,10 +58,10 @@ export default function RoleFormModal({ open, role, initialLevel = null, newLeve
               <Shield size={16} color="#ffffff" />
             </div>
             <div>
-              <h3 id="role-form-title" style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
+              <h3 id="role-form-title" style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--pa-text-1, #0f172a)' }}>
                 {editing ? `Edit ${role.role_name}` : 'New Role'}
               </h3>
-              <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>
+              <p style={{ margin: 0, fontSize: 12, color: 'var(--pa-text-3, #64748b)' }}>
                 {editing
                   ? `Currently at ${levelLabel(role.hierarchy_level)} · ${role.user_count} user(s)`
                   : 'Create a role and optionally place it in the hierarchy'}
@@ -111,7 +111,7 @@ export default function RoleFormModal({ open, role, initialLevel = null, newLeve
                   </option>
                 ))}
               </select>
-              <span style={{ fontSize: 11.5, fontWeight: 400, color: '#64748b' }}>
+              <span style={{ fontSize: 11.5, fontWeight: 400, color: 'var(--pa-text-3, #64748b)' }}>
                 L1 is reserved for Super Admin.
               </span>
             </label>
@@ -128,7 +128,7 @@ export default function RoleFormModal({ open, role, initialLevel = null, newLeve
               />
               <div>
                 <div>Active</div>
-                <div style={{ fontSize: 11.5, fontWeight: 400, color: '#64748b', marginTop: 2 }}>
+                <div style={{ fontSize: 11.5, fontWeight: 400, color: 'var(--pa-text-3, #64748b)', marginTop: 2 }}>
                   Inactive roles cannot be assigned. A role with users cannot be deactivated.
                 </div>
               </div>

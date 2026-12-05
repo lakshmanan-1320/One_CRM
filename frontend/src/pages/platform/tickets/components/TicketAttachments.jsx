@@ -131,7 +131,7 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
           margin: '0 0 10px',
           fontSize: '13px',
           fontWeight: '700',
-          color: '#475569',
+          color: 'var(--pa-text-2, #475569)',
           textTransform: 'uppercase',
           letterSpacing: '0.04em',
           display: 'flex',
@@ -155,8 +155,8 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
+                background: 'var(--pa-surface-1, #ffffff)',
+                border: '1px solid var(--pa-line-2, #e2e8f0)',
                 borderRadius: '10px',
                 padding: '10px 14px',
                 boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
@@ -218,7 +218,7 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
                     style={{
                       fontSize: '13px',
                       fontWeight: '600',
-                      color: '#0f172a',
+                      color: 'var(--pa-text-1, #0f172a)',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
@@ -226,7 +226,7 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
                   >
                     {att.file_name}
                   </div>
-                  <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px' }}>
+                  <div style={{ fontSize: '11px', color: 'var(--pa-text-3, #64748b)', marginTop: '2px' }}>
                     {formatFileSize(att.file_size)}
                   </div>
                 </div>
@@ -244,9 +244,9 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
                     gap: '4px',
                     padding: '6px 10px',
                     borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    background: '#f8fafc',
-                    color: '#334155',
+                    border: '1px solid var(--pa-line-3, #cbd5e1)',
+                    background: 'var(--pa-fill-1, #f8fafc)',
+                    color: 'var(--pa-text-2, #334155)',
                     fontSize: '12px',
                     fontWeight: '600',
                     cursor: 'pointer',
@@ -270,8 +270,8 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
                     gap: '4px',
                     padding: '6px 10px',
                     borderRadius: '6px',
-                    border: '1px solid #3b82f6',
-                    background: '#3b82f6',
+                    border: '1px solid var(--pa-accent, #3b82f6)',
+                    background: 'var(--pa-accent, #3b82f6)',
                     color: '#ffffff',
                     fontSize: '12px',
                     fontWeight: '600',
@@ -314,7 +314,7 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-              background: '#ffffff',
+              background: 'var(--pa-surface-1, #ffffff)',
               borderRadius: '14px',
               maxWidth: '900px',
               width: '100%',
@@ -332,8 +332,8 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '16px 20px',
-                borderBottom: '1px solid #e2e8f0',
-                background: '#f8fafc',
+                borderBottom: '1px solid var(--pa-line-2, #e2e8f0)',
+                background: 'var(--pa-fill-1, #f8fafc)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
@@ -343,7 +343,7 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
                     style={{
                       fontSize: '15px',
                       fontWeight: '700',
-                      color: '#0f172a',
+                      color: 'var(--pa-text-1, #0f172a)',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
@@ -351,7 +351,7 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
                   >
                     {previewAttachment.file_name}
                   </div>
-                  <div style={{ fontSize: '12px', color: '#64748b' }}>
+                  <div style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)' }}>
                     {formatFileSize(previewAttachment.file_size)} ·{' '}
                     {getFileCategory(previewAttachment.file_name, previewAttachment.file_type).toUpperCase()}
                   </div>
@@ -369,8 +369,8 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
                     gap: '6px',
                     padding: '8px 14px',
                     borderRadius: '8px',
-                    border: '1px solid #3b82f6',
-                    background: '#3b82f6',
+                    border: '1px solid var(--pa-accent, #3b82f6)',
+                    background: 'var(--pa-accent, #3b82f6)',
                     color: '#ffffff',
                     fontSize: '13px',
                     fontWeight: '600',
@@ -392,9 +392,9 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
                       gap: '4px',
                       padding: '8px 12px',
                       borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      background: '#ffffff',
-                      color: '#475569',
+                      border: '1px solid var(--pa-line-3, #cbd5e1)',
+                      background: 'var(--pa-surface-1, #ffffff)',
+                      color: 'var(--pa-text-2, #475569)',
                       fontSize: '13px',
                       fontWeight: '600',
                       textDecoration: 'none',
@@ -412,9 +412,9 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
                     width: '34px',
                     height: '34px',
                     borderRadius: '8px',
-                    border: '1px solid #cbd5e1',
-                    background: '#ffffff',
-                    color: '#64748b',
+                    border: '1px solid var(--pa-line-3, #cbd5e1)',
+                    background: 'var(--pa-surface-1, #ffffff)',
+                    color: 'var(--pa-text-3, #64748b)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -435,12 +435,12 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                background: '#0b0f19',
+                background: 'var(--pa-ink-solid, #0b0f19)',
                 minHeight: '360px',
               }}
             >
               {isLoadingPreview ? (
-                <div style={{ textAlign: 'center', color: '#94a3b8' }}>
+                <div style={{ textAlign: 'center', color: 'var(--pa-text-4, #94a3b8)' }}>
                   <Loader2 size={32} className="spin" style={{ margin: '0 auto 12px' }} />
                   <p style={{ margin: 0, fontSize: '14px' }}>Loading attachment preview...</p>
                 </div>
@@ -465,7 +465,7 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
                     height: '70vh',
                     border: 'none',
                     borderRadius: '8px',
-                    background: '#ffffff',
+                    background: 'var(--pa-surface-1, #ffffff)',
                   }}
                 />
               ) : previewTextContent !== null ? (
@@ -474,8 +474,8 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
                     width: '100%',
                     maxHeight: '65vh',
                     overflowY: 'auto',
-                    background: '#1e293b',
-                    color: '#e2e8f0',
+                    background: 'var(--pa-ink-solid, #1e293b)',
+                    color: 'var(--pa-text-4, #e2e8f0)',
                     padding: '16px',
                     borderRadius: '8px',
                     fontSize: '13px',
@@ -488,7 +488,7 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
                   {previewTextContent}
                 </pre>
               ) : (
-                <div style={{ textAlign: 'center', color: '#cbd5e1', padding: '40px 20px' }}>
+                <div style={{ textAlign: 'center', color: 'var(--pa-text-4, #cbd5e1)', padding: '40px 20px' }}>
                   <File size={48} style={{ margin: '0 auto 16px', opacity: 0.6 }} />
                   <p style={{ margin: '0 0 12px', fontSize: '15px', fontWeight: '600' }}>
                     Preview not directly supported for this file format.
@@ -502,7 +502,7 @@ export default function TicketAttachments({ attachments = [], isTenant = false }
                       gap: '8px',
                       padding: '10px 18px',
                       borderRadius: '8px',
-                      background: '#3b82f6',
+                      background: 'var(--pa-accent, #3b82f6)',
                       color: '#ffffff',
                       fontSize: '13px',
                       fontWeight: '700',

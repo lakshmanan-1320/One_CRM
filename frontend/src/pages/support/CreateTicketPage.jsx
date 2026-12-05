@@ -21,9 +21,13 @@ import {
   Tag,
   Paperclip,
   Sparkles,
+  LifeBuoy,
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useTicketStore } from '../../features/tickets/store/useTicketStore';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { StatusChip } from '../../components/ui/StatusChip';
+import './support-pages.css';
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB per file
 const ALLOWED_MIME_TYPES = [
@@ -37,10 +41,10 @@ const ALLOWED_MIME_TYPES = [
 ];
 
 const PRIORITY_BADGES = {
-  low: { label: 'Low', color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
-  medium: { label: 'Medium', color: '#d97706', bg: '#fef3c7', border: '#fde68a' },
-  high: { label: 'High', color: '#ea580c', bg: '#fff7ed', border: '#fed7aa' },
-  urgent: { label: 'Urgent', color: '#dc2626', bg: '#fef2f2', border: '#fecaca' },
+  low: { label: 'Low', color: 'var(--pa-accent-fg, #2563eb)', bg: 'var(--pa-accent-tint, #eff6ff)', border: 'var(--pa-accent-line, #bfdbfe)' },
+  medium: { label: 'Medium', color: 'var(--pa-warn, #d97706)', bg: 'var(--pa-warn-bg, #fef3c7)', border: 'var(--pa-warn-line, #fde68a)' },
+  high: { label: 'High', color: 'var(--pa-accent-fg, #ea580c)', bg: 'var(--pa-accent-tint, #fff7ed)', border: 'var(--pa-accent-line, #fed7aa)' },
+  urgent: { label: 'Urgent', color: 'var(--pa-bad, #dc2626)', bg: 'var(--pa-bad-bg, #fef2f2)', border: 'var(--pa-bad-line, #fecaca)' },
 };
 
 export default function CreateTicketPage() {
@@ -197,640 +201,116 @@ export default function CreateTicketPage() {
     }
   };
 
+  const descLength = description.trim().length;
+  const steps = [
+    { key: 'subject', label: 'Subject', hint: 'One line summary', done: Boolean(subject.trim()) },
+    { key: 'category', label: 'Category', hint: 'Routes your ticket', done: Boolean(selectedCategoryId) },
+    { key: 'description', label: 'Details', hint: 'At least 10 characters', done: descLength >= 10 },
+    { key: 'attachments', label: 'Attachments', hint: 'Optional', done: attachments.length > 0, optional: true },
+  ];
+  const doneCount = steps.filter((step) => step.done && !step.optional).length;
+  const ready = doneCount === 3;
+  const priorityTone = { low: 'info', medium: 'warn', high: 'bad', urgent: 'bad' }[predictedPriority] || 'warn';
+  const sizeLabel = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+  const fieldError = (key) => fieldErrors?.[key] && <small className="cr-error">{fieldErrors[key]}</small>;
+
   return (
-    <div style={{ width: '100%', margin: '0', padding: '0 0 60px' }}>
-      {/* Back Link */}
-      <div style={{ marginBottom: '16px' }}>
-        <Link
-          to="/support/tickets"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            color: '#64748b',
-            textDecoration: 'none',
-            fontSize: '14px',
-            fontWeight: '600',
-            transition: 'color 0.15s ease',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.color = '#0f172a')}
-          onMouseLeave={(e) => (e.currentTarget.style.color = '#64748b')}
-        >
-          <ArrowLeft size={16} />
-          <span>Back to Support Tickets</span>
-        </Link>
-      </div>
+    <div className="ui-page cr-page">
+      <PageHeader
+        crumbs={['Support', 'Create Ticket']}
+        title="Create Support Ticket"
+        subtitle="Submit an inquiry or report a technical issue. Our support and technical teams will review and resolve it promptly."
+        icon={LifeBuoy}
+        actions={<Link to="/support/tickets" className="ui-btn ui-btn--secondary"><ArrowLeft size={15} /> Back to Support Tickets</Link>}
+      />
 
-      {/* Header Banner */}
-      <div style={{ marginBottom: '24px' }}>
-        <h1
-          style={{
-            margin: '0 0 8px',
-            fontSize: '26px',
-            fontWeight: '800',
-            color: '#0f172a',
-            letterSpacing: '-0.02em',
-          }}
-        >
-          Create Support Ticket
-        </h1>
-        <p style={{ margin: 0, color: '#64748b', fontSize: '15px', lineHeight: 1.5 }}>
-          Submit an inquiry or report a technical issue. Our internal support and technical teams will review and resolve it promptly.
-        </p>
-      </div>
+      {error && <div className="cr-alert" role="alert"><AlertCircle size={16} /> <span>{error}</span></div>}
 
-      {/* System Smart-Routing Notice Banner */}
-      <div
-        style={{
-          background: 'linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%)',
-          border: '1px solid #bfdbfe',
-          borderRadius: '12px',
-          padding: '16px 20px',
-          marginBottom: '24px',
-          display: 'flex',
-          gap: '14px',
-          alignItems: 'flex-start',
-        }}
-      >
-        <div
-          style={{
-            width: '36px',
-            height: '36px',
-            borderRadius: '8px',
-            background: '#dbeafe',
-            color: '#1d4ed8',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-          }}
-        >
-          <Sparkles size={20} />
-        </div>
-        <div>
-          <h4 style={{ margin: '0 0 4px', fontSize: '14px', fontWeight: '700', color: '#1e3a8a' }}>
-            Automated Smart Routing
-          </h4>
-          <p style={{ margin: 0, fontSize: '13px', color: '#3b82f6', lineHeight: 1.5 }}>
-            You don't need to choose an internal department or owner. Based on your chosen category and sub-category, our platform automatically routes the ticket to the right department with the appropriate priority.
-          </p>
-        </div>
-      </div>
+      <form className="cr-layout" onSubmit={handleSubmit} noValidate>
+        <ol className="ui-card cr-steps" aria-label="Progress">
+          {steps.map((step, index) => <li key={step.key} className={step.done ? 'is-done' : ''}>
+            <a href={`#cr-${step.key}`}><span className="cr-step-num">{step.done ? <CheckCircle2 size={15} /> : index + 1}</span><span><b>{step.label}</b><small>{step.hint}</small></span></a>
+          </li>)}
+          <li className="cr-progress" aria-label={`${doneCount} of 3 required steps done`}><span><i style={{ width: `${(doneCount / 3) * 100}%` }} /></span><small>{doneCount} of 3 required</small></li>
+        </ol>
 
-      {/* General Error Banner */}
-      {error && (
-        <div
-          style={{
-            background: '#fef2f2',
-            border: '1px solid #fecaca',
-            borderRadius: '10px',
-            padding: '14px 18px',
-            marginBottom: '20px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px',
-            color: '#991b1b',
-            fontSize: '14px',
-          }}
-        >
-          <AlertCircle size={18} style={{ flexShrink: 0 }} />
-          <span>{error}</span>
-        </div>
-      )}
+        <div className="cr-form">
+          <section id="cr-subject" className="ui-card cr-section">
+            <header><span className="cr-num">1</span><div><h2>What's the issue?</h2><p>A short, specific subject helps us triage faster.</p></div></header>
+            <label className="ui-field"><span>Subject <i className="cr-req">*</i></span>
+              <input id="input-ticket-subject" className="ui-input" type="text" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g., Payment retry failed on annual subscription renewal" maxLength={200} required /></label>
+            {fieldError('subject')}
+          </section>
 
-      {/* Main Ticket Form Card */}
-      <form
-        onSubmit={handleSubmit}
-        id="ticket-creation-form"
-        style={{
-          background: '#ffffff',
-          borderRadius: '16px',
-          border: '1px solid #e2e8f0',
-          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.03)',
-          padding: '32px',
-        }}
-      >
-        {/* Field 1: Ticket Subject */}
-        <div style={{ marginBottom: '24px' }}>
-          <label
-            htmlFor="ticket-subject"
-            style={{
-              display: 'block',
-              fontSize: '14px',
-              fontWeight: '700',
-              color: '#1e293b',
-              marginBottom: '8px',
-            }}
-          >
-            Subject <span style={{ color: '#ef4444' }}>*</span>
-          </label>
-          <input
-            id="ticket-subject"
-            type="text"
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-            placeholder="e.g., Payment retry failed on annual subscription renewal"
-            maxLength={255}
-            disabled={isSubmitting}
-            style={{
-              width: '100%',
-              padding: '12px 16px',
-              borderRadius: '10px',
-              border: `1px solid ${fieldErrors.subject ? '#ef4444' : '#cbd5e1'}`,
-              fontSize: '14px',
-              color: '#0f172a',
-              outline: 'none',
-              boxSizing: 'border-box',
-              transition: 'border-color 0.15s ease',
-            }}
-            onFocus={(e) => (e.target.style.borderColor = 'var(--accent, #f26b38)')}
-            onBlur={(e) =>
-              (e.target.style.borderColor = fieldErrors.subject ? '#ef4444' : '#cbd5e1')
-            }
-          />
-          {fieldErrors.subject && (
-            <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#ef4444' }}>
-              {fieldErrors.subject}
-            </p>
-          )}
-        </div>
-
-        {/* Classification Row: Category & Sub-Category */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-            gap: '20px',
-            marginBottom: '24px',
-          }}
-        >
-          {/* Field 2: Issue Category */}
-          <div>
-            <label
-              htmlFor="ticket-category"
-              style={{
-                display: 'block',
-                fontSize: '14px',
-                fontWeight: '700',
-                color: '#1e293b',
-                marginBottom: '8px',
-              }}
-            >
-              Issue Category <span style={{ color: '#ef4444' }}>*</span>
-            </label>
-            <div style={{ position: 'relative' }}>
-              <select
-                id="ticket-category"
-                value={selectedCategoryId}
-                onChange={handleCategoryChange}
-                disabled={isSubmitting || isLoadingCategories}
-                style={{
-                  width: '100%',
-                  padding: '12px 16px',
-                  borderRadius: '10px',
-                  border: `1px solid ${fieldErrors.category_id ? '#ef4444' : '#cbd5e1'}`,
-                  fontSize: '14px',
-                  color: selectedCategoryId ? '#0f172a' : '#94a3b8',
-                  outline: 'none',
-                  backgroundColor: '#ffffff',
-                  boxSizing: 'border-box',
-                  cursor: 'pointer',
-                  appearance: 'auto',
-                }}
-              >
-                <option value="">
-                  {isLoadingCategories ? 'Loading categories...' : 'Select Category'}
-                </option>
-                {clientCategories.map((cat) => (
-                  <option key={cat.category_id} value={cat.category_id} style={{ color: '#0f172a' }}>
-                    {cat.category_name}
-                  </option>
-                ))}
-                <option value="__OTHER__" style={{ color: '#0f172a', fontWeight: '700' }}>
-                  Other / Not Listed
-                </option>
-              </select>
+          <section id="cr-category" className="ui-card cr-section">
+            <header><span className="cr-num">2</span><div><h2>Classify it</h2><p>Your category decides the department and priority automatically.</p></div></header>
+            <div className="cr-row">
+              <label className="ui-field"><span>Issue category <i className="cr-req">*</i></span>
+                <select id="select-ticket-category" className="ui-select" value={selectedCategoryId} onChange={handleCategoryChange} disabled={isLoadingCategories} required>
+                  <option value="">{isLoadingCategories ? 'Loading categories…' : 'Select category'}</option>
+                  {clientCategories.map((cat) => <option key={cat.category_id} value={cat.category_id}>{cat.category_name}</option>)}
+                  <option value="__OTHER__">Other / Not Listed</option>
+                </select></label>
+              <label className="ui-field"><span>Sub-category <em className="cr-opt">Recommended</em></span>
+                <select id="select-ticket-subcategory" className="ui-select" value={selectedSubCategoryId} onChange={(e) => setSelectedSubCategoryId(e.target.value)} disabled={!selectedCategoryId || isOther || availableSubCategories.length === 0}>
+                  <option value="">{!selectedCategoryId ? 'First select a category above' : isOther ? 'Not needed for Other' : availableSubCategories.length ? 'Select sub-category' : 'No sub-categories'}</option>
+                  {availableSubCategories.map((sub) => <option key={sub.category_id} value={sub.category_id}>{sub.category_name}</option>)}
+                </select></label>
             </div>
-            {fieldErrors.category_id && (
-              <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#ef4444' }}>
-                {fieldErrors.category_id}
-              </p>
-            )}
-            {isOther ? (
-              <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#d97706', fontWeight: '500' }}>
-                Can't find a suitable category? Select Other / Not Listed and describe your issue.
-              </p>
-            ) : activeCategory?.description ? (
-              <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#64748b' }}>
-                {activeCategory.description}
-              </p>
-            ) : null}
-          </div>
+            {fieldError('category_id')}
+            {selectedCategoryId && (isOther
+              ? <div className="cr-derived tone-warn"><Tag size={15} /><span>Classification</span><StatusChip tone="warn" label="Under review" /><small>Our support team will review your request, classify the issue, and assign priority.</small></div>
+              : <div className="cr-derived"><Tag size={15} /><span>Derived priority</span>{PRIORITY_BADGES[predictedPriority] && <StatusChip tone={priorityTone} label={PRIORITY_BADGES[predictedPriority].label} dot />}<small>Set automatically from system classification rules</small></div>)}
+          </section>
 
-          {/* Field 3: Sub-Category (Cascading) */}
-          <div>
-            <label
-              htmlFor="ticket-subcategory"
-              style={{
-                display: 'block',
-                fontSize: '14px',
-                fontWeight: '700',
-                color: isOther ? '#94a3b8' : '#1e293b',
-                marginBottom: '8px',
-              }}
-            >
-              Sub-Category{' '}
-              <span style={{ fontSize: '12px', fontWeight: '400', color: '#64748b' }}>
-                {isOther ? '(Not Applicable)' : '(Recommended)'}
-              </span>
-            </label>
-            <select
-              id="ticket-subcategory"
-              value={selectedSubCategoryId}
-              onChange={(e) => setSelectedSubCategoryId(e.target.value)}
-              disabled={isSubmitting || !selectedCategoryId || isOther || availableSubCategories.length === 0}
-              style={{
-                width: '100%',
-                padding: '12px 16px',
-                borderRadius: '10px',
-                border: `1px solid ${fieldErrors.sub_category_id ? '#ef4444' : '#cbd5e1'}`,
-                fontSize: '14px',
-                color: selectedSubCategoryId ? '#0f172a' : '#94a3b8',
-                outline: 'none',
-                backgroundColor: !selectedCategoryId || isOther ? '#f8fafc' : '#ffffff',
-                boxSizing: 'border-box',
-                cursor: !selectedCategoryId || isOther ? 'not-allowed' : 'pointer',
-                appearance: 'auto',
-              }}
-            >
-              <option value="">
-                {isOther
-                  ? 'Not applicable for Other / Not Listed issues'
-                  : !selectedCategoryId
-                  ? 'First select a category above'
-                  : availableSubCategories.length === 0
-                  ? 'No specific sub-category (Default)'
-                  : 'Select Specific Sub-Category'}
-              </option>
-              {!isOther &&
-                availableSubCategories.map((sub) => (
-                  <option key={sub.category_id} value={sub.category_id} style={{ color: '#0f172a' }}>
-                    {sub.category_name}
-                  </option>
-                ))}
-            </select>
-            {fieldErrors.sub_category_id && (
-              <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#ef4444' }}>
-                {fieldErrors.sub_category_id}
-              </p>
-            )}
-            {!isOther && activeSubCategory?.description && (
-              <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#64748b' }}>
-                {activeSubCategory.description}
-              </p>
-            )}
-          </div>
+          <section id="cr-description" className="ui-card cr-section">
+            <header><span className="cr-num">3</span><div><h2>Describe what happened</h2><p>Include error messages and the steps to reproduce the issue.</p></div></header>
+            <label className="ui-field"><span>Description <i className="cr-req">*</i></span>
+              <textarea id="textarea-ticket-description" className="ui-input cr-textarea" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Please detail the problem, error messages, and any relevant steps to reproduce the issue…" rows={7} required /></label>
+            <div className="cr-meter"><span><i style={{ width: `${Math.min(100, (descLength / 10) * 100)}%` }} className={descLength >= 10 ? 'is-ok' : ''} /></span><small>{descLength >= 10 ? `${description.length} characters` : `Minimum 10 characters · ${description.length} so far`}</small></div>
+            {fieldError('description')}
+          </section>
+
+          <section id="cr-attachments" className="ui-card cr-section">
+            <header><span className="cr-num">4</span><div><h2>Attach evidence <em className="cr-opt">Optional</em></h2><p>Logs, screenshots or documents, up to 5 MB each.</p></div></header>
+            <input ref={fileInputRef} type="file" multiple hidden accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.log,.csv,.json" onChange={(e) => { handleAddFiles(e.target.files); e.target.value = ''; }} />
+            <button type="button" id="dropzone-ticket-attachments" className={`cr-drop ${isDragOver ? 'is-over' : ''}`} onClick={() => fileInputRef.current?.click()}
+              onDragOver={(e) => { e.preventDefault(); setIsDragOver(true); }} onDragLeave={() => setIsDragOver(false)}
+              onDrop={(e) => { e.preventDefault(); setIsDragOver(false); handleAddFiles(e.dataTransfer.files); }}>
+              <span className="cr-drop-icon"><UploadCloud size={22} /></span>
+              <b>Click to upload or drag and drop</b>
+              <small>PNG, JPG, WEBP, PDF, TXT, LOG, CSV, JSON · up to 5 MB</small>
+            </button>
+            {attachments.length > 0 && <ul className="cr-files">{attachments.map((file, index) => <li key={`${file.file_name}-${index}`}>
+              <span className="cr-file-icon"><FileText size={15} /></span><span><b>{file.file_name}</b><small>{sizeLabel(file.file_size)}</small></span>
+              <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" onClick={() => handleRemoveAttachment(index)} aria-label={`Remove ${file.file_name}`}><X size={14} /></button>
+            </li>)}</ul>}
+          </section>
         </div>
 
-        {/* Priority & Classification Preview Badge */}
-        {selectedCategoryId && (
-          isOther ? (
-            <div
-              style={{
-                background: '#fffbeb',
-                border: '1px solid #fef3c7',
-                borderRadius: '10px',
-                padding: '12px 16px',
-                marginBottom: '24px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '12px',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Tag size={16} color="#d97706" />
-                <span style={{ fontSize: '13px', color: '#92400e', fontWeight: '600' }}>
-                  Classification:
-                </span>
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    padding: '3px 10px',
-                    borderRadius: '999px',
-                    fontSize: '12px',
-                    fontWeight: '700',
-                    color: '#b45309',
-                    background: '#fef3c7',
-                    border: '1px solid #fde68a',
-                    letterSpacing: '0.04em',
-                  }}
-                >
-                  Under Review
-                </span>
-              </div>
-              <span style={{ fontSize: '12px', color: '#b45309' }}>
-                Our support team will review your request, classify the issue, and assign priority.
-              </span>
-            </div>
-          ) : (
-            <div
-              style={{
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                borderRadius: '10px',
-                padding: '12px 16px',
-                marginBottom: '24px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '12px',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Tag size={16} color="#64748b" />
-                <span style={{ fontSize: '13px', color: '#475569', fontWeight: '500' }}>
-                  Derived Priority:
-                </span>
-                {PRIORITY_BADGES[predictedPriority] && (
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      padding: '3px 10px',
-                      borderRadius: '999px',
-                      fontSize: '12px',
-                      fontWeight: '700',
-                      color: PRIORITY_BADGES[predictedPriority].color,
-                      background: PRIORITY_BADGES[predictedPriority].bg,
-                      border: `1px solid ${PRIORITY_BADGES[predictedPriority].border}`,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.04em',
-                    }}
-                  >
-                    {PRIORITY_BADGES[predictedPriority].label}
-                  </span>
-                )}
-              </div>
-              <span style={{ fontSize: '12px', color: '#94a3b8' }}>
-                Set automatically from system classification rules
-              </span>
-            </div>
-          )
-        )}
-
-        {/* Field 4: Description */}
-        <div style={{ marginBottom: '24px' }}>
-          <label
-            htmlFor="ticket-description"
-            style={{
-              display: 'block',
-              fontSize: '14px',
-              fontWeight: '700',
-              color: '#1e293b',
-              marginBottom: '8px',
-            }}
-          >
-            Description <span style={{ color: '#ef4444' }}>*</span>
-          </label>
-          <textarea
-            id="ticket-description"
-            rows={6}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Please detail the problem, error messages, and any relevant steps to reproduce the issue..."
-            disabled={isSubmitting}
-            style={{
-              width: '100%',
-              padding: '14px 16px',
-              borderRadius: '10px',
-              border: `1px solid ${fieldErrors.description ? '#ef4444' : '#cbd5e1'}`,
-              fontSize: '14px',
-              lineHeight: 1.5,
-              color: '#0f172a',
-              outline: 'none',
-              boxSizing: 'border-box',
-              fontFamily: 'inherit',
-              resize: 'vertical',
-            }}
-            onFocus={(e) => (e.target.style.borderColor = 'var(--accent, #f26b38)')}
-            onBlur={(e) =>
-              (e.target.style.borderColor = fieldErrors.description ? '#ef4444' : '#cbd5e1')
-            }
-          />
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginTop: '6px',
-            }}
-          >
-            {fieldErrors.description ? (
-              <p style={{ margin: 0, fontSize: '12px', color: '#ef4444' }}>
-                {fieldErrors.description}
-              </p>
-            ) : (
-              <span style={{ fontSize: '12px', color: '#94a3b8' }}>
-                Minimum 10 characters required
-              </span>
-            )}
-            <span style={{ fontSize: '12px', color: '#94a3b8' }}>
-              {description.length} characters
-            </span>
-          </div>
-        </div>
-
-        {/* Field 5: Attachments Dropzone */}
-        <div style={{ marginBottom: '32px' }}>
-          <label
-            htmlFor="ticket-attachments"
-            style={{
-              display: 'block',
-              fontSize: '14px',
-              fontWeight: '700',
-              color: '#1e293b',
-              marginBottom: '8px',
-            }}
-          >
-            Attachments{' '}
-            <span style={{ fontSize: '12px', fontWeight: '400', color: '#64748b' }}>
-              (Optional, max 5MB each)
-            </span>
-          </label>
-
-          <input
-            ref={fileInputRef}
-            id="ticket-attachments"
-            type="file"
-            multiple
-            accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.log,.csv,.json"
-            style={{ display: 'none' }}
-            onChange={(e) => {
-              if (e.target.files?.length) {
-                handleAddFiles(e.target.files);
-              }
-            }}
-          />
-
-          {/* Drag & Drop Box */}
-          <div
-            id="dropzone-ticket-attachments"
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDragOver(true);
-            }}
-            onDragLeave={() => setIsDragOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setIsDragOver(false);
-              if (e.dataTransfer.files?.length) {
-                handleAddFiles(e.dataTransfer.files);
-              }
-            }}
-            onClick={() => fileInputRef.current?.click()}
-            style={{
-              border: `2px dashed ${isDragOver ? 'var(--accent, #f26b38)' : '#cbd5e1'}`,
-              borderRadius: '12px',
-              padding: '24px 20px',
-              textAlign: 'center',
-              background: isDragOver ? '#fff7ed' : '#f8fafc',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <UploadCloud
-              size={32}
-              color={isDragOver ? 'var(--accent, #f26b38)' : '#94a3b8'}
-              style={{ margin: '0 auto 8px' }}
-            />
-            <p style={{ margin: '0 0 4px', fontSize: '14px', fontWeight: '600', color: '#334155' }}>
-              Click to upload or drag and drop logs, screenshots, or documents
-            </p>
-            <p style={{ margin: 0, fontSize: '12px', color: '#94a3b8' }}>
-              Supported formats: PNG, JPG, WEBP, PDF, TXT, LOG, CSV, JSON (Up to 5MB)
-            </p>
-          </div>
-
-          {/* Selected Attachments List */}
-          {attachments.length > 0 && (
-            <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {attachments.map((att, index) => (
-                <div
-                  key={`${att.file_name}-${index}`}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '8px 12px',
-                    borderRadius: '8px',
-                    background: '#f1f5f9',
-                    border: '1px solid #e2e8f0',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <Paperclip size={16} color="#64748b" />
-                    <div>
-                      <span style={{ fontSize: '13px', fontWeight: '600', color: '#1e293b' }}>
-                        {att.file_name}
-                      </span>
-                      <span style={{ fontSize: '12px', color: '#64748b', marginLeft: '8px' }}>
-                        ({(att.file_size / 1024).toFixed(1)} KB)
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveAttachment(index)}
-                    title="Remove attachment"
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      cursor: 'pointer',
-                      color: '#94a3b8',
-                      padding: '4px',
-                      display: 'flex',
-                      alignItems: 'center',
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.color = '#ef4444')}
-                    onMouseLeave={(e) => (e.currentTarget.style.color = '#94a3b8')}
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Form Actions */}
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'flex-end',
-            alignItems: 'center',
-            gap: '12px',
-            borderTop: '1px solid #e2e8f0',
-            paddingTop: '20px',
-          }}
-        >
-          <button
-            type="button"
-            id="btn-cancel-ticket"
-            onClick={() => navigate('/support/tickets')}
-            disabled={isSubmitting}
-            style={{
-              padding: '11px 20px',
-              borderRadius: '10px',
-              border: '1px solid #cbd5e1',
-              background: '#ffffff',
-              color: '#475569',
-              fontSize: '14px',
-              fontWeight: '600',
-              cursor: 'pointer',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            Cancel
-          </button>
-
-          <button
-            type="submit"
-            id="btn-submit-ticket"
-            disabled={isSubmitting}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              padding: '11px 24px',
-              borderRadius: '10px',
-              border: 'none',
-              background: 'var(--accent, #f26b38)',
-              color: '#ffffff',
-              fontSize: '14px',
-              fontWeight: '700',
-              cursor: isSubmitting ? 'not-allowed' : 'pointer',
-              opacity: isSubmitting ? 0.75 : 1,
-              boxShadow: '0 4px 14px rgba(242, 107, 56, 0.25)',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 size={18} className="spin" style={{ animation: 'spin 1s linear infinite' }} />
-                <span>Submitting Ticket...</span>
-              </>
-            ) : (
-              <>
-                <Send size={18} />
-                <span>Submit Ticket</span>
-              </>
-            )}
-          </button>
-        </div>
+        <aside className="cr-aside">
+          <section className="ui-card cr-preview">
+            <h2>Ticket preview</h2>
+            <dl>
+              <div><dt>Subject</dt><dd>{subject.trim() || <i>Not set</i>}</dd></div>
+              <div><dt>Category</dt><dd>{isOther ? 'Other / Not listed' : activeCategory ? `${activeCategory.category_name}${activeSubCategory ? ` › ${activeSubCategory.category_name}` : ''}` : <i>Not set</i>}</dd></div>
+              <div><dt>Priority</dt><dd>{selectedCategoryId ? (isOther ? 'Under review' : PRIORITY_BADGES[predictedPriority]?.label || '—') : <i>From category</i>}</dd></div>
+              <div><dt>Attachments</dt><dd>{attachments.length || 'None'}</dd></div>
+            </dl>
+            <button id="btn-submit-ticket" type="submit" className="ui-btn ui-btn--primary cr-submit" disabled={isSubmitting || !ready}>
+              {isSubmitting ? <Loader2 size={15} className="sp-spin" /> : <Send size={15} />} {isSubmitting ? 'Submitting…' : 'Submit ticket'}
+            </button>
+            <button type="button" className="ui-btn ui-btn--ghost cr-submit" onClick={() => navigate('/support/tickets')} disabled={isSubmitting}>Cancel</button>
+          </section>
+          <section className="cr-routing">
+            <span><Sparkles size={16} /></span>
+            <div><b>Automated smart routing</b><p>You don't need to choose a department or owner. Your category and sub-category route the ticket to the right team with the right priority.</p></div>
+          </section>
+          <section className="cr-routing cr-help">
+            <span><HelpCircle size={16} /></span>
+            <div><b>Faster answers</b><p>Mention the page, the record and the time it happened. Screenshots of errors help the most.</p></div>
+          </section>
+        </aside>
       </form>
     </div>
   );

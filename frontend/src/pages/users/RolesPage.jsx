@@ -11,6 +11,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { axiosClient } from '../../api/axiosClient';
+import { PageHeader } from '../../components/ui/PageHeader';
 import './RolesPage.css';
 
 function getErrorMessage(error, fallback) {
@@ -148,20 +149,8 @@ export default function RolesPage() {
   const focusedRole = roles.find((role) => role.id === focusedRoleId);
 
   return (
-    <main className="roles-page">
-      <header className="roles-page-header">
-        <div className="roles-heading-copy">
-          <div className="roles-breadcrumb"><span>User Management</span><span aria-hidden="true">/</span><strong>Hierarchy</strong></div>
-          <div className="roles-title-row">
-            <div className="roles-title-icon"><Layers3 size={22} /></div>
-            <div>
-              <h1>Create hierarchy</h1>
-              <p>Shape how roles report to one another across your organization.</p>
-            </div>
-          </div>
-        </div>
-        <div className="roles-header-note"><ShieldCheck size={17} /><span>Admin stays at the top level</span></div>
-      </header>
+    <div className="ui-page roles-page">
+      <PageHeader crumbs={['User Management', 'Hierarchy']} title="Create hierarchy" subtitle="Shape how roles report to one another across your organization." icon={Layers3} actions={<span className="roles-header-note"><ShieldCheck size={16} /><span>Admin stays at the top level</span></span>} />
 
       {message && <div className="roles-message" role="status"><Sparkles size={16} /><span>{message}</span></div>}
 
@@ -255,6 +244,6 @@ export default function RolesPage() {
           {!loading && roles.length > 0 && <div className="roles-list-footer"><span>{roles.length} {roles.length === 1 ? 'role' : 'roles'} across {hierarchyLevels.length} levels</span><span>Changes apply after saving</span></div>}
         </section>
       </div>
-    </main>
+    </div>
   );
 }

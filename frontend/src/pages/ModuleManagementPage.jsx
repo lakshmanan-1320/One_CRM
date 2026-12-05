@@ -10,12 +10,16 @@
 
 import React from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Boxes, Package, Sliders, Layers } from 'lucide-react';
+import { Blocks, Boxes, Package, Sliders, Layers } from 'lucide-react';
+import PageHeader from '../components/ui/PageHeader';
+import SegmentedTabs from '../components/ui/SegmentedTabs';
 import ModuleLibraryTab from './platform/modules/ModuleLibraryTab';
 import ModuleAssignmentTab from './platform/modules/ModuleAssignmentTab';
 import IntegrationsMatrixTab from './platform/integrations/IntegrationsMatrixTab';
 import CatalogDefaultsTab from '../features/catalog/pages/CatalogDefaultsTab';
 import './platform/modules/ModuleManagement.css';
+import './platform/modules/module-library.css';
+import './platform/modules/module-catalog-theme.css';
 
 const TABS = {
   library: {
@@ -53,33 +57,21 @@ export default function ModuleManagementPage() {
   };
 
   return (
-    <div className="module-mgmt-container">
-      {/* Page Header */}
-      <div className="module-header">
-        <div className="module-header-title">
-          <h1>{TABS[currentTab]?.label || 'Module Management'}</h1>
-          <p>{TABS[currentTab]?.description || ''}</p>
-        </div>
+    <div className="ui-page module-mgmt-container">
+      <PageHeader
+        icon={Blocks}
+        crumbs={['Platform', 'Modules', TABS[currentTab]?.label || 'Module management']}
+        title={TABS[currentTab]?.label || 'Module management'}
+        subtitle={TABS[currentTab]?.description || ''}
+      />
 
-        {/* Segmented Tab Navigation */}
-        <div className="module-segmented-nav">
-          {Object.entries(TABS).map(([key, tab]) => {
-            const Icon = tab.icon;
-            return (
-              <button
-                key={key}
-                type="button"
-                className={`module-segmented-tab ${currentTab === key ? 'active' : ''}`}
-                onClick={() => handleTabChange(key)}
-              >
-                <Icon size={16} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
+      <SegmentedTabs
+        className="mm-tabs"
+        label="Module management sections"
+        value={currentTab}
+        onChange={handleTabChange}
+        options={Object.entries(TABS).map(([key, tab]) => ({ value: key, label: tab.label, icon: tab.icon }))}
+      />
       {/* Tab Content */}
       {currentTab === 'library' && <ModuleLibraryTab />}
       {currentTab === 'assignment' && <ModuleAssignmentTab initialTenantId={initialTenantId} />}

@@ -85,7 +85,7 @@ export default function SmsAccountForm() {
             ))}
           </select>
           {setup?.entitledProviderKey && (
-            <small style={{ color: '#0284c7', marginTop: 4, display: 'block', fontWeight: 500 }}>
+            <small style={{ color: 'var(--pa-accent-fg, #0284c7)', marginTop: 4, display: 'block', fontWeight: 500 }}>
               Active module assigned to this company: <b>{setup?.entitledProviderName || form.providerKey}</b>
             </small>
           )}
@@ -120,7 +120,7 @@ export default function SmsAccountForm() {
         </label>
 
         <label className="sms-field full">
-          DLT entity ID <span style={{ fontWeight: 500, color: '#94a3b8' }}>(optional)</span>
+          DLT entity ID <span style={{ fontWeight: 500, color: 'var(--pa-text-4, #94a3b8)' }}>(optional)</span>
           <input className="sms-input" value={form.dltEntityId} onChange={(e) => update('dltEntityId', e.target.value)} maxLength={40} placeholder="e.g. 1201159xxxxxxxxxxxx" />
           <small>The company's business registration ID for sending SMS in India.</small>
         </label>

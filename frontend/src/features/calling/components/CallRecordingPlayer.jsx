@@ -150,7 +150,7 @@ export default function CallRecordingPlayer({ callId, recordingUrl, duration = 0
           minWidth: 24,
           borderRadius: '50%',
           border: 'none',
-          backgroundColor: '#FF5C00',
+          backgroundColor: 'var(--pa-accent, #FF5C00)',
           color: '#ffffff',
           display: 'flex',
           alignItems: 'center',
@@ -178,7 +178,7 @@ export default function CallRecordingPlayer({ callId, recordingUrl, duration = 0
         style={{
           flex: 1,
           height: 5,
-          backgroundColor: '#E2E8F0',
+          backgroundColor: 'var(--pa-fill-3, #E2E8F0)',
           borderRadius: 999,
           position: 'relative',
           cursor: 'pointer',
@@ -192,7 +192,7 @@ export default function CallRecordingPlayer({ callId, recordingUrl, duration = 0
             left: 0,
             bottom: 0,
             width: `${progressPercent}%`,
-            backgroundColor: '#FF5C00',
+            backgroundColor: 'var(--pa-accent, #FF5C00)',
             borderRadius: 999,
           }}
         />
@@ -203,7 +203,7 @@ export default function CallRecordingPlayer({ callId, recordingUrl, duration = 0
         style={{
           fontSize: 11,
           fontWeight: 600,
-          color: '#64748B',
+          color: 'var(--pa-text-3, #64748B)',
           fontFamily: 'monospace',
           minWidth: 26,
           textAlign: 'right',

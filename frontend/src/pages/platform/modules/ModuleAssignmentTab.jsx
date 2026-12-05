@@ -42,6 +42,11 @@ import {
   Activity,
   Check,
 } from 'lucide-react';
+import Modal from '../../../components/ui/Modal';
+import UiEmpty from '../../../components/ui/UiEmpty';
+import StatusChip from '../../../components/ui/StatusChip';
+import Avatar from '../../../components/ui/Avatar';
+import './module-assignment.css';
 import {
   getClients,
   getTenantModules,
@@ -626,420 +631,335 @@ export default function ModuleAssignmentTab({ initialTenantId }) {
   const tenant = tenantData?.tenant;
   const categories = tenantData?.categories || { BASE: [], COMMON: [], INDUSTRY: [] };
 
+  // Enabled / total per category, children included (BASE is always on).
+  const countTree = (mods, parentOn = true) => mods.reduce((acc, m) => {
+    const on = Boolean(assignmentState[m.code]?.enabled) && parentOn;
+    const sub = countTree(m.children || [], on);
+    return { on: acc.on + (on ? 1 : 0) + sub.on, total: acc.total + 1 + sub.total };
+  }, { on: 0, total: 0 });
+
+  const categoryBlocks = [
+    { key: 'BASE', title: 'Base', tag: 'Mandatory core CRM', note: 'Mandatory for every active tenant', tone: 'violet', icon: Shield },
+    { key: 'COMMON', title: 'Common', tag: 'Reusable cross-industry', note: 'Available for selective activation', tone: 'orange', icon: Layers },
+    { key: 'INDUSTRY', title: 'Industry capabilities & packs', tag: 'Tailored capabilities', note: 'Assign tailored industry packs (Education, BFSI, Banking, Healthcare, Field Sales) to this client', tone: 'ok', icon: Briefcase },
+  ];
+
   return (
-    <div>
-      {/* Top Description */}
-      <div className="mb-5">
-        <p className="m-0 text-slate-600 text-[14.5px]">
-          Assign the exact platform modules each client can use. Base, common, and industry modules follow the same tenant-specific enablement rules; only modules explicitly marked as required by the platform are locked.
-        </p>
-      </div>
+    <div className="ma-root">
+      <p className="ma-intro">
+        Assign the exact platform modules each client can use. Base, common, and industry modules follow the same tenant-specific enablement rules; only modules explicitly marked as required by the platform are locked.
+      </p>
 
-      {/* Client Selector Card */}
-      <div className="client-selector-card">
-        <div className="client-selector-header">
-          <h3>Select Client / Tenant Workspace</h3>
-          <div className="flex gap-3 items-center">
-            <div className="search-input-wrap min-w-[280px]">
-              <Search size={16} />
-              <input
-                type="text"
-                className="search-input"
-                placeholder="Search by company, code, or email..."
-                value={tenantSearch}
-                onChange={(e) => setTenantSearch(e.target.value)}
-              />
-            </div>
-
-            <select
-              className="filter-select min-w-[220px]"
-              value={selectedTenantId}
-              disabled={loadingClients}
-              onChange={(e) => setSelectedTenantId(e.target.value)}
-            >
-              {filteredClients.map((client) => (
-                <option key={client.tenant_id} value={client.tenant_id}>
-                  {client.tenant_name || client.company_name} ({client.company_code})
-                </option>
-              ))}
-            </select>
+      <div className="ma-layout">
+        {/* Tenant rail */}
+        <div className="ma-rail" role="region" aria-label="Client workspaces">
+          <div className="ma-rail-head">
+            <b>Client workspaces</b>
+            <small>{filteredClients.length} of {clients.length}</small>
+          </div>
+          <div className="ui-search">
+            <Search size={15} />
+            <input
+              type="text"
+              placeholder="Search by company, code, or email..."
+              value={tenantSearch}
+              onChange={(e) => setTenantSearch(e.target.value)}
+              aria-label="Search clients"
+            />
+          </div>
+          <div className="ma-rail-list" role="listbox" aria-label="Select client">
+            {loadingClients ? (
+              <p className="ma-rail-empty">Loading clients…</p>
+            ) : filteredClients.length === 0 ? (
+              <p className="ma-rail-empty">No clients match.</p>
+            ) : (
+              filteredClients.map((client) => {
+                const name = client.tenant_name || client.company_name;
+                const selected = client.tenant_id === selectedTenantId;
+                return (
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    key={client.tenant_id}
+                    className={`ma-client ${selected ? 'is-on' : ''}`}
+                    onClick={() => setSelectedTenantId(client.tenant_id)}
+                  >
+                    <Avatar name={name} />
+                    <span>
+                      <b>{name}</b>
+                      <small>{client.company_code}{client.industry ? ` · ${client.industry}` : ''}</small>
+                    </span>
+                    {selected && <Check size={15} className="ma-client-check" />}
+                  </button>
+                );
+              })
+            )}
           </div>
         </div>
 
-        {/* Selected Tenant Summary Banner */}
-        {tenant && (
-          <div className="client-info-banner">
-            <div className="client-banner-left">
-              <div className="client-banner-name">
-                <Building size={20} />
-                <span>{tenant.name}</span>
-                <code className="module-code">{tenant.companyCode}</code>
-              </div>
-              <div className="client-banner-meta">
-                <span>Industry: <strong className="capitalize">{tenant.industry || 'General'}</strong></span>
-                <span>
-                  Plan: <strong>{tenant.plan?.name || 'Custom Package'}</strong>
-                  {tenant.plan?.moduleAccess && Array.isArray(tenant.plan.moduleAccess) && tenant.plan.moduleAccess.length > 0 && (
-                    <button
-                      type="button"
-                      className="btn-secondary text-[11px] py-0.5 px-2 ml-2 cursor-pointer"
-                      onClick={handleApplyPlanDefaults}
-                      title="Reset capabilities to standard package bundle"
-                    >
-                      <PackageCheck size={12} className="mr-1 inline align-[-1px]" />
-                      Apply Plan Defaults
-                    </button>
-                  )}
-                </span>
-                <span>Workspace Slug: <code>{tenant.slug}</code></span>
-                <span>Status: <span className="status-badge active text-[11px] py-0.5 px-2">{tenant.status}</span></span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Platform Lead Form Configuration Card */}
-        {tenant && (
-          <div className="mt-4 p-4 bg-white rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-4 shadow-sm">
-            <div>
-              <div className="flex items-center gap-2 font-semibold text-slate-800 text-sm">
-                <Sliders size={18} className="text-blue-600" />
-                <span>Lead Form Platform Controls</span>
-              </div>
-              <p className="mt-1 m-0 text-xs text-slate-500">
-                Administer client permission to customize manual lead form fields, or edit the default platform template copied during new tenant provisioning.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3.5 flex-wrap">
-              {/* Per-Tenant Customization Toggle */}
-              <div className="flex items-center gap-2.5 px-3 py-1.5 bg-slate-50 rounded-lg border border-slate-200">
-                <span className="text-xs font-medium text-slate-600">
-                  Tenant Customization: <strong className={canCustomizeLeadForm ? 'text-emerald-600' : 'text-rose-600'}>{canCustomizeLeadForm ? 'ALLOWED' : 'RESTRICTED'}</strong>
-                </span>
-                <button
-                  type="button"
-                  disabled={updatingFormPermission}
-                  onClick={handleToggleFormCustomization}
-                  className={`w-9 h-5 rounded-full border-none flex items-center p-0.5 transition-all ${updatingFormPermission ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${canCustomizeLeadForm ? 'bg-blue-600 justify-end' : 'bg-slate-300 justify-start'}`}
-                  title="Toggle tenant lead form customization permission"
-                >
-                  <div className="w-4 h-4 rounded-full bg-white shadow-sm" />
-                </button>
-              </div>
-
-              {/* Default Template Edit Button */}
-              <button
-                type="button"
-                onClick={handleOpenTemplateModal}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-100 text-slate-700 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-200 transition"
-              >
-                <Edit size={14} />
-                Edit Platform Template
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Platform Lead Provider Governance & Ingestion Health Card */}
-        {tenant && (
-          <div className="mt-4 p-4 bg-white rounded-xl border border-slate-200 flex flex-col gap-3 shadow-sm">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <div className="flex items-center gap-2 font-semibold text-slate-800 text-sm">
-                  <Shield size={18} className="text-blue-600" />
-                  <span>Lead Providers & Ingestion Governance</span>
+        <div className="ma-main">
+          {tenant && (
+            <section className="ma-tenant">
+              <div className="ma-tenant-id">
+                <span className="ma-tenant-logo"><Building size={20} /></span>
+                <div>
+                  <h2>{tenant.name} <code>{tenant.companyCode}</code></h2>
+                  <div className="ma-tenant-meta">
+                    <span>Industry <b>{tenant.industry || 'General'}</b></span>
+                    <span>Plan <b>{tenant.plan?.name || 'Custom Package'}</b></span>
+                    <span>Slug <code>{tenant.slug}</code></span>
+                    <StatusChip status={tenant.status} />
+                  </div>
                 </div>
-                <p className="mt-1 m-0 text-xs text-slate-500">
-                  Manage platform-wide provider enablement, per-tenant override rules, and monitor ingestion health without exposing secrets or raw payloads.
-                </p>
+                {tenant.plan?.moduleAccess && Array.isArray(tenant.plan.moduleAccess) && tenant.plan.moduleAccess.length > 0 && (
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn--secondary ui-btn--sm ma-plan-btn"
+                    onClick={handleApplyPlanDefaults}
+                    title="Reset capabilities to standard package bundle"
+                  >
+                    <PackageCheck size={14} /> Apply plan defaults
+                  </button>
+                )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setProviderModalOpen(true)}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-100 text-slate-700 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-200 transition"
-              >
-                <Sliders size={14} />
-                Manage All Providers
-              </button>
-            </div>
+              <div className="ma-meters">
+                {categoryBlocks.map((block) => {
+                  const c = countTree(categories[block.key] || []);
+                  return (
+                    <div key={block.key} className={`ma-meter ma-tone--${block.tone}`}>
+                      <span><block.icon size={14} /> {block.key === 'INDUSTRY' ? 'Industry' : block.title}</span>
+                      <b>{c.on}<small>/{c.total}</small></b>
+                      <div className="ma-meter-bar"><i style={{ width: `${c.total ? (c.on / c.total) * 100 : 0}%` }} /></div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
-            {/* Providers and Live Health View */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 mt-1.5">
-              {leadProviders.map((p) => {
-                const isOverridden = providerOverrides[p.provider_code] !== undefined;
-                const effectiveEnabled = isOverridden ? providerOverrides[p.provider_code] : p.default_enabled;
-                const healthStat = (tenantIntegrationHealth || []).find(h => h.provider_code === p.provider_code);
+          {tenant && (
+            <div className="ma-controls">
+              {/* Lead form controls */}
+              <section className="ma-panel">
+                <header>
+                  <span className="ma-panel-icon"><Sliders size={16} /></span>
+                  <div>
+                    <h3>Lead form platform controls</h3>
+                    <p>Administer client permission to customize manual lead form fields, or edit the default platform template copied during new tenant provisioning.</p>
+                  </div>
+                </header>
+                <div className="ma-panel-row">
+                  <span className="ma-perm">
+                    Tenant customization
+                    <b className={canCustomizeLeadForm ? 'is-ok' : 'is-bad'}>{canCustomizeLeadForm ? 'Allowed' : 'Restricted'}</b>
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={canCustomizeLeadForm}
+                    disabled={updatingFormPermission}
+                    onClick={handleToggleFormCustomization}
+                    className={`ml-switch ${canCustomizeLeadForm ? 'is-on' : ''}`}
+                    title="Toggle tenant lead form customization permission"
+                    aria-label="Tenant lead form customization"
+                  >
+                    <i />
+                  </button>
+                  <button type="button" onClick={handleOpenTemplateModal} className="ui-btn ui-btn--secondary ui-btn--sm ma-push">
+                    <Edit size={14} /> Edit platform template
+                  </button>
+                </div>
+              </section>
 
-                return (
-                  <div key={p.provider_code} className="p-3 rounded-lg border border-slate-200 bg-slate-50 flex flex-col justify-between gap-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-xs font-semibold text-slate-800">{p.name}</div>
-                        <div className="text-[11px] text-slate-500">
-                          Release {p.release} · {isOverridden ? 'Tenant Override' : 'Global Default'}
+              {/* Lead providers */}
+              <section className="ma-panel">
+                <header>
+                  <span className="ma-panel-icon"><Shield size={16} /></span>
+                  <div>
+                    <h3>Lead providers & ingestion governance</h3>
+                    <p>Manage platform-wide provider enablement, per-tenant override rules, and monitor ingestion health without exposing secrets or raw payloads.</p>
+                  </div>
+                  <button type="button" onClick={() => setProviderModalOpen(true)} className="ui-btn ui-btn--ghost ui-btn--sm ma-push">
+                    <Sliders size={14} /> Manage all providers
+                  </button>
+                </header>
+                <div className="ma-providers">
+                  {leadProviders.map((p) => {
+                    const isOverridden = providerOverrides[p.provider_code] !== undefined;
+                    const effectiveEnabled = isOverridden ? providerOverrides[p.provider_code] : p.default_enabled;
+                    const healthStat = (tenantIntegrationHealth || []).find((h) => h.provider_code === p.provider_code);
+                    return (
+                      <div key={p.provider_code} className={`ma-provider ${effectiveEnabled ? '' : 'is-off'}`}>
+                        <div className="ma-provider-top">
+                          <div>
+                            <b>{p.name}</b>
+                            <small>Release {p.release} · {isOverridden ? 'Tenant override' : 'Global default'}</small>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={updatingProvider}
+                            onClick={() => handleToggleTenantOverride(p.provider_code, effectiveEnabled)}
+                            className={`ma-pill ${effectiveEnabled ? 'is-on' : ''}`}
+                          >
+                            {effectiveEnabled ? 'Enabled' : 'Disabled'}
+                          </button>
+                        </div>
+                        <div className="ma-provider-foot">
+                          <span>Integrations <b>{healthStat?.total_integrations || 0}</b> ({healthStat?.active_count || 0} active)</span>
+                          {healthStat?.error_count > 0 ? (
+                            <span className="is-bad" title={healthStat.latest_error}>
+                              <AlertTriangle size={11} /> {healthStat.error_count} error(s)
+                            </span>
+                          ) : (
+                            <span className="is-ok">Healthy</span>
+                          )}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        disabled={updatingProvider}
-                        onClick={() => handleToggleTenantOverride(p.provider_code, effectiveEnabled)}
-                        className={`px-2 py-0.5 text-[11px] font-semibold rounded transition ${effectiveEnabled ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-rose-100 text-rose-800 hover:bg-rose-200'}`}
-                      >
-                        {effectiveEnabled ? 'Enabled' : 'Disabled'}
-                      </button>
-                    </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
+          )}
 
-                    {/* Ingestion Health Summary */}
-                    <div className="pt-2 border-t border-slate-200/60 text-[11px] text-slate-600 flex items-center justify-between">
-                      <span>Integrations: <strong>{healthStat?.total_integrations || 0}</strong> ({healthStat?.active_count || 0} active)</span>
-                      {healthStat?.error_count > 0 ? (
-                        <span className="text-rose-600 font-semibold flex items-center gap-1" title={healthStat.latest_error}>
-                          <AlertTriangle size={11} /> {healthStat.error_count} error(s)
-                        </span>
-                      ) : (
-                        <span className="text-emerald-600 font-medium">Healthy</span>
-                      )}
-                    </div>
+          {error && (
+            <div className="ml-alert" role="alert">
+              <AlertTriangle size={18} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {successMessage && (
+            <div className="ma-success" role="status">
+              <CheckCircle2 size={18} />
+              <span>{successMessage}</span>
+            </div>
+          )}
+
+          {loadingTenantData ? (
+            <div className="ml-skeleton" aria-busy="true">
+              {[0, 1, 2].map((i) => <span key={i} />)}
+            </div>
+          ) : !tenant ? (
+            <div className="ui-card">
+              <UiEmpty icon={Building2} title="No tenant selected" text="Please select a client workspace to manage capabilities." />
+            </div>
+          ) : (
+            <div className="ma-tree">
+              {categoryBlocks.map((block) => (
+                <section key={block.key} className={`ma-cat ma-tone--${block.tone}`}>
+                  <header className="ma-cat-head">
+                    <span className="ml-group-icon"><block.icon size={16} /></span>
+                    <h2>{block.title}</h2>
+                    <span className="ml-group-tag">{block.tag}</span>
+                    <small>{block.note}</small>
+                  </header>
+                  <div className="ma-cat-body">
+                    {block.key === 'INDUSTRY' && categories.INDUSTRY.length === 0 ? (
+                      <p className="ma-none">No industry-specific modules configured.</p>
+                    ) : (
+                      (categories[block.key] || []).map((mod) => renderAssignmentRow(mod))
+                    )}
                   </div>
-                );
-              })}
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Disabling confirmation */}
+      <Modal
+        open={Boolean(disableConfirmItem)}
+        onClose={() => setDisableConfirmItem(null)}
+        title="Disable capability"
+        footer={(
+          <>
+            <button type="button" className="ui-btn ui-btn--secondary" onClick={() => setDisableConfirmItem(null)}>Cancel</button>
+            <button type="button" className="ui-btn ui-btn--danger" onClick={handleConfirmDisable}>Confirm disable</button>
+          </>
+        )}
+      >
+        {disableConfirmItem && (
+          <div className="ml-confirm">
+            <span className="ml-confirm-icon"><AlertTriangle size={20} /></span>
+            <div>
+              <p>Disable <strong>{disableConfirmItem.name}</strong> for <strong>{tenant?.name}</strong>?</p>
+              <small>This will automatically make all its child sub-features unavailable for this tenant.</small>
             </div>
           </div>
         )}
-      </div>
+      </Modal>
 
-      {/* Notifications */}
-      {error && (
-        <div className="alert-box error mt-4">
-          <AlertTriangle size={18} />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {successMessage && (
-        <div className="alert-box success mt-4">
-          <CheckCircle2 size={18} />
-          <span>{successMessage}</span>
-        </div>
-      )}
-
-      {/* Disabling confirmation modal */}
-      {disableConfirmItem && (
-        <div className="modal-overlay" onClick={() => setDisableConfirmItem(null)}>
-          <div className="modal-dialog max-w-[480px]" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2 className="text-lg text-rose-700 flex items-center gap-2 font-bold">
-                <AlertTriangle size={20} /> Disable Capability
-              </h2>
-            </div>
-            <div className="modal-body space-y-2">
-              <p className="m-0 text-sm leading-relaxed text-slate-800">
-                Disable <strong>{disableConfirmItem.name}</strong> for <strong>{tenant?.name}</strong>?
-              </p>
-              <p className="mt-2 text-xs text-slate-500">
-                This will automatically make all its child sub-features unavailable for this tenant.
-              </p>
-            </div>
-            <div className="modal-footer flex justify-end gap-2.5">
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setDisableConfirmItem(null)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn-action deactivate"
-                onClick={handleConfirmDisable}
-              >
-                Confirm Disable
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Loading state */}
-      {loadingTenantData ? (
-        <div className="state-container">
-          <div className="spinner" />
-          <p>Loading tenant capability entitlements...</p>
-        </div>
-      ) : !tenant ? (
-        <div className="state-container">
-          <Building2 size={40} className="opacity-40 mb-3" />
-          <h3>No Tenant Selected</h3>
-          <p>Please select a client workspace above to manage capabilities.</p>
-        </div>
-      ) : (
-        /* Hierarchical Category Tree */
-        <div className="mb-16">
-          {/* BASE CATEGORY */}
-          <div className="category-group">
-            <div className="category-group-header">
-              <div className="category-group-title">
-                <h2>BASE</h2>
-                <span className="category-badge base">Mandatory Core CRM</span>
-              </div>
-              <span className="text-xs text-slate-500">
-                Mandatory for every active tenant
-              </span>
-            </div>
-            <div className="modules-table-card">
-              {categories.BASE.map((mod) => renderAssignmentRow(mod))}
-            </div>
-          </div>
-
-          {/* COMMON CATEGORY */}
-          <div className="category-group">
-            <div className="category-group-header">
-              <div className="category-group-title">
-                <h2>COMMON</h2>
-                <span className="category-badge common">Reusable Cross-Industry</span>
-              </div>
-              <span className="text-xs text-slate-500">
-                Available for selective activation
-              </span>
-            </div>
-            <div className="modules-table-card">
-              {categories.COMMON.map((mod) => renderAssignmentRow(mod))}
-            </div>
-          </div>
-
-          {/* INDUSTRY CATEGORY */}
-          <div className="category-group">
-            <div className="category-group-header">
-              <div className="category-group-title">
-                <h2>INDUSTRY CAPABILITIES & PACKS</h2>
-                <span className="category-badge industry">Tailored Capabilities</span>
-              </div>
-              <span style={{ fontSize: '12.5px', color: '#64748b' }}>
-                Assign tailored industry packs (Education, BFSI, Banking, Healthcare, Field Sales) to this client
-              </span>
-            </div>
-            <div className="modules-table-card">
-              {categories.INDUSTRY.length === 0 ? (
-                <div style={{ padding: '24px', textAlign: 'center', color: '#64748b', fontSize: '13.5px' }}>
-                  No industry-specific modules configured.
-                </div>
-              ) : (
-                categories.INDUSTRY.map((mod) => renderAssignmentRow(mod))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Sticky Bottom Action Bar when there are unsaved changes */}
+      {/* Sticky save bar when there are unsaved changes */}
       {unsavedChangesCount > 0 && (
-        <div className="sticky-save-bar">
-          <div className="flex items-center gap-2.5">
-            <span className="bg-amber-500 text-slate-900 font-bold px-2 py-0.5 rounded text-xs">
-              {unsavedChangesCount} Unsaved Change{unsavedChangesCount > 1 ? 's' : ''}
-            </span>
-            <span className="text-sm text-slate-300">
-              Modifications will apply to <strong>{tenant?.name}</strong> upon saving.
+        <div className="ma-savebar" role="region" aria-label="Unsaved changes">
+          <div className="ma-savebar-text">
+            <span className="ma-savebar-count">{unsavedChangesCount}</span>
+            <span>
+              Unsaved change{unsavedChangesCount > 1 ? 's' : ''} · applies to <strong>{tenant?.name}</strong> on save
             </span>
           </div>
-
-          <div className="flex gap-2.5">
-            <button
-              type="button"
-              className="btn-secondary flex items-center"
-              onClick={handleReset}
-              disabled={saving}
-            >
-              <RotateCcw size={14} className="align-[-2px] mr-1.5 inline" />
-              Discard
+          <div className="ma-savebar-actions">
+            <button type="button" className="ui-btn ui-btn--ghost" onClick={handleReset} disabled={saving}>
+              <RotateCcw size={14} /> Discard
             </button>
-            <button
-              type="button"
-              className="btn-primary flex items-center"
-              onClick={handleSave}
-              disabled={saving}
-            >
-              <Save size={14} className="align-[-2px] mr-1.5 inline" />
-              {saving ? 'Saving Changes...' : 'Save Entitlements'}
+            <button type="button" className="ui-btn ui-btn--primary" onClick={handleSave} disabled={saving}>
+              <Save size={14} /> {saving ? 'Saving changes...' : 'Save entitlements'}
             </button>
           </div>
         </div>
       )}
 
-      {/* Super Admin Lead Providers Platform Catalog Modal */}
-      {providerModalOpen && (
-        <div className="modal-overlay" onClick={() => setProviderModalOpen(false)}>
-          <div className="modal-dialog max-w-[680px] max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2 className="text-lg flex items-center gap-2 font-bold">
-                <Shield size={20} className="text-blue-600" /> Platform Lead Providers Catalog
-              </h2>
-              <button type="button" onClick={() => setProviderModalOpen(false)} className="bg-transparent border-none cursor-pointer text-slate-400 hover:text-slate-600">
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="modal-body flex flex-col gap-3.5">
-              <p className="m-0 text-xs text-slate-500">
-                Globally enable or disable lead intake providers for the entire platform. Overrides at the tenant level take precedence.
-              </p>
-
-              <div className="flex flex-col gap-2">
-                {leadProviders.map((p) => (
-                  <div key={p.provider_code} className="p-3 rounded-lg border border-slate-200 flex items-center justify-between gap-3 bg-white">
-                    <div>
-                      <div className="font-semibold text-xs text-slate-900">
-                        {p.name} <span className="text-[11px] text-slate-500 font-normal">({p.provider_code})</span>
-                      </div>
-                      <div className="text-xs text-slate-500 mt-0.5">{p.description}</div>
-                      <div className="text-[11px] text-blue-600 mt-1">Target: Release {p.release}</div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-xs text-slate-500">Global:</span>
-                      <button
-                        type="button"
-                        disabled={updatingProvider}
-                        onClick={() => handleToggleGlobalProvider(p.provider_code, p.default_enabled)}
-                        className={`px-2.5 py-1 text-xs font-semibold rounded transition ${p.default_enabled ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-rose-100 text-rose-800 hover:bg-rose-200'}`}
-                      >
-                        {p.default_enabled ? 'Active' : 'Disabled'}
-                      </button>
-                    </div>
-                  </div>
-                ))}
+      {/* Super Admin lead providers platform catalogue */}
+      <Modal
+        open={providerModalOpen}
+        onClose={() => setProviderModalOpen(false)}
+        size="lg"
+        title="Platform lead providers catalogue"
+        subtitle="Globally enable or disable lead intake providers for the entire platform. Overrides at the tenant level take precedence."
+        footer={<button type="button" className="ui-btn ui-btn--secondary" onClick={() => setProviderModalOpen(false)}>Close</button>}
+      >
+        <div className="ma-provider-list">
+          {leadProviders.map((p) => (
+            <div key={p.provider_code} className="ma-provider-line">
+              <div>
+                <b>{p.name} <code>{p.provider_code}</code></b>
+                {p.description && <small>{p.description}</small>}
+                <em>Target: Release {p.release}</em>
               </div>
-            </div>
-
-            <div className="modal-footer flex justify-end gap-2">
+              <span className="ma-provider-global">Global</span>
               <button
                 type="button"
-                className="btn btn-secondary"
-                onClick={() => setProviderModalOpen(false)}
+                disabled={updatingProvider}
+                onClick={() => handleToggleGlobalProvider(p.provider_code, p.default_enabled)}
+                className={`ma-pill ${p.default_enabled ? 'is-on' : ''}`}
               >
-                Close
+                {p.default_enabled ? 'Active' : 'Disabled'}
               </button>
             </div>
-          </div>
+          ))}
         </div>
-      )}
+      </Modal>
 
-      {/* Super Admin Lead Form Default Template Modal */}
-      {templateModalOpen && (
-        <div className="modal-overlay" onClick={() => setTemplateModalOpen(false)}>
-          <div className="modal-dialog max-w-[640px] max-h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2 className="text-lg flex items-center gap-2 font-bold">
-                <Sliders size={20} className="text-blue-600" /> Platform Default Lead Form Template
-              </h2>
-              <button type="button" onClick={() => setTemplateModalOpen(false)} className="bg-transparent border-none cursor-pointer text-slate-400 hover:text-slate-600">
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="modal-body flex flex-col gap-3.5">
+      {/* Super Admin lead form default template */}
+      <Modal
+        open={templateModalOpen}
+        onClose={() => setTemplateModalOpen(false)}
+        size="lg"
+        title="Platform default lead form template"
+        footer={(
+          <>
+            <button type="button" className="ui-btn ui-btn--secondary" onClick={() => setTemplateModalOpen(false)}>Close</button>
+            <button type="button" disabled={savingTemplate} onClick={handleSaveTemplate} className="ui-btn ui-btn--primary">
+              {savingTemplate ? 'Saving...' : 'Save template'}
+            </button>
+          </>
+        )}
+      >
+        <div className="ma-modal">
               <p className="m-0 text-xs text-slate-500">
                 These template fields are automatically copied into every newly provisioned tenant workspace's <code>field_definitions</code> table during client onboarding.
               </p>
@@ -1245,28 +1165,8 @@ export default function ModuleAssignmentTab({ initialTenantId }) {
                   </div>
                 </div>
               )}
-            </div>
-
-            <div className="modal-footer flex justify-end gap-2.5">
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setTemplateModalOpen(false)}
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                disabled={savingTemplate}
-                onClick={handleSaveTemplate}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-semibold hover:bg-blue-700 disabled:opacity-50 transition"
-              >
-                {savingTemplate ? 'Saving...' : 'Save Template'}
-              </button>
-            </div>
-          </div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 
@@ -1276,75 +1176,66 @@ export default function ModuleAssignmentTab({ initialTenantId }) {
     const isCore = mod.isCore || mod.required;
     const isExpanded = expandedNodes[mod.code];
     const hasChildren = mod.children && mod.children.length > 0;
+    const childOn = hasChildren ? mod.children.filter((c) => assignmentState[c.code]?.enabled && isEnabled).length : 0;
 
     return (
-      <React.Fragment key={mod.id}>
-        <div className={`assignment-item ${!isEnabled ? 'disabled-parent' : ''}`}>
-          <div className="flex items-start gap-3 flex-1">
-            {hasChildren ? (
-              <button
-                type="button"
-                className="module-chevron-btn"
-                onClick={() => toggleExpand(mod.code)}
-                aria-label="Expand child features"
-              >
-                {isExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-              </button>
-            ) : (
-              <div className="w-[26px]" />
-            )}
+      <div key={mod.id} className={`ma-row ${isEnabled ? 'is-on' : 'is-off'} ${parentEnabled ? '' : 'is-blocked'}`}>
+        <div className="ma-row-main">
+          {hasChildren ? (
+            <button
+              type="button"
+              className="ma-chev"
+              onClick={() => toggleExpand(mod.code)}
+              aria-label={isExpanded ? 'Collapse child features' : 'Expand child features'}
+              aria-expanded={Boolean(isExpanded)}
+            >
+              {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+            </button>
+          ) : (
+            <span className="ma-chev-space" />
+          )}
 
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <strong className="text-[15px] text-slate-900">{mod.name}</strong>
-                <code className="module-code">{mod.code}</code>
-                {mod.code.startsWith('comm_sms_') && (
-                  <span style={{ fontSize: '11px', color: '#0369a1', background: '#e0f2fe', padding: '1px 7px', borderRadius: '4px', fontWeight: 600 }}>
-                    1 Active Provider
-                  </span>
-                )}
-
-                {isCore ? (
-                  <span className="badge-required">
-                    <Lock size={11} /> Required Core Module
-                  </span>
-                ) : (
-                  <span className={`badge-source ${state.source || 'CUSTOM'}`}>
-                    {state.source || 'CUSTOM'}
-                  </span>
-                )}
-              </div>
-              <p className="mt-1 mb-0 text-[13px] text-slate-500 max-w-[620px]">
-                {mod.description}
-              </p>
+          <div className="ma-row-text">
+            <div className="ma-row-title">
+              <b>{mod.name}</b>
+              <code>{mod.code}</code>
+              {mod.code.startsWith('comm_sms_') && <span className="ma-badge ma-badge--info">1 active provider</span>}
+              {isCore ? (
+                <span className="ma-badge ma-badge--core"><Lock size={11} /> Required core module</span>
+              ) : (
+                <span className={`ma-badge ma-badge--src ma-src--${state.source || 'CUSTOM'}`}>{state.source || 'CUSTOM'}</span>
+              )}
+              {hasChildren && <span className="ma-sub-count">{childOn}/{mod.children.length} features on</span>}
             </div>
+            {mod.description && <p>{mod.description}</p>}
           </div>
 
-          <div className="flex items-center gap-3.5 shrink-0">
+          <div className="ma-row-ctrl">
             {isCore ? (
-              <div className="flex items-center gap-1.5 text-emerald-600 text-[13px] font-semibold">
-                <PackageCheck size={16} /> Always Enabled
-              </div>
+              <span className="ma-always"><PackageCheck size={15} /> Always enabled</span>
             ) : (
-              <label className="switch" title={isEnabled ? 'Enabled for tenant' : 'Disabled for tenant'}>
-                <input
-                  type="checkbox"
-                  checked={isEnabled}
-                  onChange={(e) => handleToggle(mod, e.target.checked)}
-                />
-                <span className="slider" />
-              </label>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isEnabled}
+                aria-label={`${mod.name} for this tenant`}
+                title={isEnabled ? 'Enabled for tenant' : 'Disabled for tenant'}
+                className={`ml-switch ${isEnabled ? 'is-on' : ''}`}
+                onClick={() => handleToggle(mod, !isEnabled)}
+              >
+                <i />
+              </button>
             )}
           </div>
         </div>
 
-        {/* Collapsible Child Features */}
+        {/* Collapsible child features */}
         {hasChildren && isExpanded && (
-          <div className="module-children-container">
+          <div className="ma-children">
             {mod.children.map((child) => renderAssignmentRow(child, isEnabled))}
           </div>
         )}
-      </React.Fragment>
+      </div>
     );
   }
 }

@@ -2,15 +2,22 @@ const dashboardRepository = require('./dashboard.repository');
 
 async function getDashboard(auth, recordScope = null) {
   if (auth.type === 'platform') {
-    const widgets = await dashboardRepository.getPlatformDashboardMetrics();
+    const [widgets, insights] = await Promise.all([
+      dashboardRepository.getPlatformDashboardMetrics(),
+      dashboardRepository.getPlatformDashboardInsights({ platformUserId: auth.platformUserId || null }),
+    ]);
     return {
       panel: 'super_admin',
-      widgets
+      widgets,
+      ...insights,
     };
   }
 
   const effectiveScope = auth.panel === 'client_admin' || auth.user?.is_client_admin ? 'all' : (recordScope || 'own');
-  const widgets = await dashboardRepository.getTenantDashboardMetrics(auth, { scope: effectiveScope });
+  const [widgets, insights] = await Promise.all([
+    dashboardRepository.getTenantDashboardMetrics(auth, { scope: effectiveScope }),
+    dashboardRepository.getTenantDashboardInsights(auth, { scope: effectiveScope }),
+  ]);
   let team = null;
 
   if (auth.panel === 'manager' || auth.panel === 'client_admin') {
@@ -20,7 +27,8 @@ async function getDashboard(auth, recordScope = null) {
   return {
     panel: auth.panel,
     widgets,
-    team
+    team,
+    ...insights,
   };
 }
 

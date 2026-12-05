@@ -148,7 +148,7 @@ function TemplateEditor({
 
       <div style={{ display: 'grid', gap: 6 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontSize: 12, fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '.04em' }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--pa-text-2, #475569)', textTransform: 'uppercase', letterSpacing: '.04em' }}>
             Message Text
           </span>
           <button
@@ -309,7 +309,7 @@ export default function SmsTemplateManager({
 
   return (
     <div className="sms-section">
-      <form className="sms-template" onSubmit={submit} style={{ background: '#fcfcfd' }}>
+      <form className="sms-template" onSubmit={submit} style={{ background: 'var(--pa-fill-1, #fcfcfd)' }}>
         <div>
           <h3 style={{ margin: 0, font: "700 14px 'Plus Jakarta Sans', sans-serif" }}>Add a message template</h3>
           <p className="muted" style={{ margin: '4px 0 0', fontSize: 12.5 }}>
@@ -321,7 +321,7 @@ export default function SmsTemplateManager({
 
         <div className="sms-form-grid">
           <label className="sms-field">
-            Template ID / Code <span style={{ fontWeight: 500, color: '#94a3b8' }}>(optional)</span>
+            Template ID / Code <span style={{ fontWeight: 500, color: 'var(--pa-text-4, #94a3b8)' }}>(optional)</span>
             <input
               className="sms-input"
               value={providerTemplateId}
@@ -330,7 +330,7 @@ export default function SmsTemplateManager({
             />
           </label>
           <label className="sms-field">
-            Template Name <span style={{ fontWeight: 500, color: '#94a3b8' }}>(optional)</span>
+            Template Name <span style={{ fontWeight: 500, color: 'var(--pa-text-4, #94a3b8)' }}>(optional)</span>
             <input
               className="sms-input"
               value={name}
@@ -355,7 +355,7 @@ export default function SmsTemplateManager({
           </label>
 
           <label className="sms-field">
-            DLT Template ID <span style={{ fontWeight: 500, color: '#94a3b8' }}>(optional for Indian DLT)</span>
+            DLT Template ID <span style={{ fontWeight: 500, color: 'var(--pa-text-4, #94a3b8)' }}>(optional for Indian DLT)</span>
             <input
               className="sms-input"
               value={dltTemplateId}

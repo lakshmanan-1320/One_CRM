@@ -231,7 +231,7 @@ export default function ModuleDetailsModal({
                     <Edit2 size={13} /> Edit
                   </button>
                 </div>
-                <p className="module-desc" style={{ marginBottom: '14px', fontSize: '14px', color: '#334155' }}>
+                <p className="module-desc" style={{ marginBottom: '14px', fontSize: '14px', color: 'var(--pa-text-2, #334155)' }}>
                   {module.description || 'No description provided.'}
                 </p>
                 <div className="detail-grid">
@@ -284,7 +284,7 @@ export default function ModuleDetailsModal({
                         <div className="child-info">
                           <span className="child-name">{child.name}</span>
                           <code className="module-code">{child.code}</code>
-                          <span style={{ fontSize: '12px', color: '#64748b' }}>
+                          <span style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)' }}>
                             {child.description}
                           </span>
                         </div>
@@ -303,7 +303,7 @@ export default function ModuleDetailsModal({
                   <Users size={16} /> Active Tenant Usage ({tenantUsage.length})
                 </div>
                 {tenantUsage.length === 0 ? (
-                  <p style={{ color: '#64748b', fontSize: '13px', fontStyle: 'italic', margin: 0 }}>
+                  <p style={{ color: 'var(--pa-text-3, #64748b)', fontSize: '13px', fontStyle: 'italic', margin: 0 }}>
                     This module is not currently assigned to any tenant workspace.
                   </p>
                 ) : (
@@ -348,7 +348,7 @@ export default function ModuleDetailsModal({
         {/* Footer */}
         <div className="modal-footer">
           {isCore ? (
-            <span style={{ color: '#64748b', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px', marginRight: 'auto' }}>
+            <span style={{ color: 'var(--pa-text-3, #64748b)', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px', marginRight: 'auto' }}>
               <Shield size={14} color="#7c3aed" /> Required Core module — cannot be deactivated
             </span>
           ) : (

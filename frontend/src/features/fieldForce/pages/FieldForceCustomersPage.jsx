@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Filter, LocateFixed, MapPin, Pencil, Plus, RotateCcw, Search, Store, Trash2, ToggleLeft, ToggleRight, Users, UserCheck, X } from 'lucide-react';
+import { Filter, LocateFixed, MapPin, Pencil, Plus, RotateCcw, Search, Store, Trash2, ToggleLeft, ToggleRight, Users, UserCheck } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../../../api/axiosClient';
 import { useAuth } from '../../../hooks/useAuth';
-import '../../../pages/TasksPage.css';
+import { PageHeader } from '../../../components/ui/PageHeader';
+import { StatusChip } from '../../../components/ui/StatusChip';
+import { Modal } from '../../../components/ui/Modal';
 import './FieldForceCustomersPage.css';
 
 const emptyCustomer = { customerName: '', shopName: '', email: '', address: '', pincode: '', mobileNumber: '', latitude: '', longitude: '' };
@@ -126,71 +128,76 @@ export default function FieldForceCustomersPage() {
   const applyFilters = () => setFilters({ ...filterDraft });
   const resetFilters = () => { const cleared = { search: '', status: '', pincode: '', createdFrom: '', createdTo: '' }; setFilterDraft(cleared); setFilters(cleared); };
 
+  const withGps = customers.filter((customer) => customer.latitude != null && customer.longitude != null).length;
+  const coverage = customers.length ? Math.round((withGps / customers.length) * 100) : 0;
+  const pinGroups = Object.entries(customers.reduce((groups, customer) => ({ ...groups, [customer.pincode || '—']: (groups[customer.pincode || '—'] || 0) + 1 }), {})).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const setStatus = (status) => { setFilterDraft((current) => ({ ...current, status })); setFilters((current) => ({ ...current, status })); };
+
   return (
-    <main className="tasks-page ff-customers-page">
-      <section className="page-head">
-        <div><span className="eyebrow">FIELD FORCE MANAGEMENT</span><h1>Customers</h1><p>Manage customer and shop contact details for field sales.</p></div>
-        {canCreate && <button className="primary tasks-add-button" type="button" onClick={openCreate}><Plus size={17} /> Add Customer</button>}
-      </section>
-
-      <section className="tasks-metrics" aria-label="Customer summary">
-        <article className="tasks-metric-card"><span className="tasks-metric-icon blue"><Users size={19} /></span><div><strong>{metrics.total}</strong><span>Total Customers</span></div></article>
-        <article className="tasks-metric-card"><span className="tasks-metric-icon green"><UserCheck size={19} /></span><div><strong>{metrics.active}</strong><span>Active</span></div></article>
-        <article className="tasks-metric-card"><span className="tasks-metric-icon amber"><Store size={19} /></span><div><strong>{metrics.inactive}</strong><span>Inactive</span></div></article>
-        <article className="tasks-metric-card"><span className="tasks-metric-icon violet"><Filter size={19} /></span><div><strong>{filteredCustomers.length}</strong><span>Matching Filters</span></div></article>
-      </section>
-
-      <section className="tasks-filters ff-customer-filters" aria-label="Filter customers">
-        <label className="tasks-search"><Search size={17} /><input name="search" value={filterDraft.search} onChange={updateFilter} placeholder="Search customers" aria-label="Search customers" /></label>
-        <select name="status" value={filterDraft.status} onChange={updateFilter} aria-label="Filter by status"><option value="">All Status</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
-        <input className="ff-customer-filter-input" name="pincode" value={filterDraft.pincode} onChange={updateFilter} placeholder="Pin code" aria-label="Filter by pin code" />
-        <label className="ff-customer-date-filter">Created from<input type="date" name="createdFrom" value={filterDraft.createdFrom} onChange={updateFilter} aria-label="Created from date" /></label>
-        <label className="ff-customer-date-filter">Created to<input type="date" name="createdTo" value={filterDraft.createdTo} onChange={updateFilter} aria-label="Created to date" /></label>
-        <button className="tasks-filter-apply" type="button" onClick={applyFilters}><Filter size={15} /> Filter</button>
-        <button className="tasks-filter-reset" type="button" onClick={resetFilters}><RotateCcw size={15} /> Reset</button>
-      </section>
-
-      <div className="card table-card tasks-table-card ff-customers-table-card">
-        <table>
-          <thead><tr><th>Customer Name</th><th>Shop Name</th><th>Email</th><th>Mobile Number</th><th>Address</th><th>Pin Code</th><th>GPS Location</th><th>Status</th><th>Actions</th></tr></thead>
-          <tbody>
-            {loading ? <tr><td colSpan="9" className="empty">Loading customers…</td></tr>
-              : visibleCustomers.length === 0 ? <tr><td colSpan="9" className="empty">{customers.length ? 'No customers match these filters.' : 'No customers yet. Add a customer to get started.'}</td></tr>
-                : visibleCustomers.map((customer) => (
-                  <tr key={customer.customer_id}>
-                    <td><b>{customer.customer_name}</b></td><td>{customer.shop_name}</td><td>{customer.email}</td><td>{customer.mobile_number}</td>
-                    <td className="ff-customer-address">{customer.address}</td><td>{customer.pincode}</td>
-                    <td>{customer.latitude != null && customer.longitude != null ? <a className="ff-customer-map-link" href={`https://maps.google.com/?q=${customer.latitude},${customer.longitude}`} target="_blank" rel="noreferrer" title={`${customer.latitude}, ${customer.longitude}`}><MapPin size={14} /> View map</a> : <span className="ff-customer-no-gps">GPS not captured</span>}</td>
-                    <td><span className={`pill ${customer.is_active ? 'green' : 'muted'}`}>{customer.is_active ? 'Active' : 'Inactive'}</span></td>
-                    <td><div className="tasks-actions">
-                      {canEdit && <button type="button" aria-label={`Edit ${customer.shop_name}`} title="Edit" onClick={() => openEdit(customer)}><Pencil size={16} /></button>}
-                      {canEdit && <button type="button" className={customer.is_active ? 'tasks-status-active' : 'tasks-status-inactive'} aria-label={customer.is_active ? 'Mark inactive' : 'Mark active'} title={customer.is_active ? 'Mark inactive' : 'Mark active'} onClick={() => toggleActive(customer)}>{customer.is_active ? <ToggleRight size={19} /> : <ToggleLeft size={19} />}</button>}
-                      {canDelete && <button type="button" className="ff-customer-delete" aria-label={`Delete ${customer.shop_name}`} title="Delete" onClick={() => deleteCustomer(customer)}><Trash2 size={16} /></button>}
-                    </div></td>
-                  </tr>
-                ))}
-          </tbody>
-        </table>
-        {!loading && <div className="tasks-pagination" aria-label="Customer pages"><span className="muted">Page {activePage} of {pageCount}</span>
-          <button type="button" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={activePage <= 1}>Previous</button>
-          {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => <button key={number} type="button" aria-current={activePage === number ? 'page' : undefined} onClick={() => setCurrentPage(number)} className={activePage === number ? 'active' : ''}>{number}</button>)}
-          <button type="button" onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))} disabled={activePage >= pageCount}>Next</button>
+    <main className="ui-page ffc-page">
+      <PageHeader
+        variant="split"
+        crumbs={['Field Force', 'Customers']}
+        title="Customers"
+        subtitle="Manage customer and shop contact details for field sales."
+        icon={Store}
+        actions={canCreate && <button className="ui-btn ui-btn--primary" type="button" onClick={openCreate}><Plus size={15} /> Add Customer</button>}
+        context={<div className="ffc-coverage">
+          <span className="ffc-ring" style={{ '--p': `${coverage}%` }}><b>{coverage}%</b></span>
+          <div><small>GPS coverage</small><strong>{withGps} of {customers.length}</strong><em>shops have a captured location</em></div>
         </div>}
+      />
+
+      <div className="ffc-top">
+        <div className="ffc-status" role="group" aria-label="Customer summary">
+          {[['', 'Total Customers', metrics.total, Users], ['active', 'Active', metrics.active, UserCheck], ['inactive', 'Inactive', metrics.inactive, Store]].map(([value, label, count, Icon]) => <button key={label} type="button" className={`ffc-stat ${filters.status === value ? 'is-on' : ''}`} aria-pressed={filters.status === value} onClick={() => setStatus(value)}><Icon size={16} /><small>{label}</small><b>{count}</b></button>)}
+          <div className="ffc-stat is-static"><Filter size={16} /><small>Matching Filters</small><b>{filteredCustomers.length}</b></div>
+        </div>
+        <section className="ui-card ffc-pins" aria-label="Customers by pin code"><h2>Top pin codes</h2><ul>{pinGroups.map(([pin, count]) => <li key={pin}><span>{pin}</span><i style={{ width: `${(count / Math.max(1, pinGroups[0]?.[1] || 1)) * 100}%` }} /><b>{count}</b></li>)}{!pinGroups.length && <li className="ffc-muted">No customers yet.</li>}</ul></section>
       </div>
 
-      {modalOpen && <div className="tasks-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setModalOpen(false); }}>
-        <section className="tasks-modal ff-customer-modal" role="dialog" aria-modal="true" aria-labelledby="customer-modal-title">
-          <header><div><span className="eyebrow">FIELD SALES CUSTOMER</span><h2 id="customer-modal-title">{editingId ? 'Edit Customer' : 'Add Customer'}</h2></div><button className="tasks-close" type="button" aria-label="Close" onClick={() => setModalOpen(false)}><X size={19} /></button></header>
-          <form onSubmit={submit}>
-            <div className="tasks-form-row"><label>Customer Name<input name="customerName" value={form.customerName} onChange={updateForm} maxLength="180" required /></label><label>Shop Name<input name="shopName" value={form.shopName} onChange={updateForm} maxLength="180" required /></label></div>
-            <div className="tasks-form-row"><label>Email ID<input type="email" name="email" value={form.email} onChange={updateForm} maxLength="254" required /></label><label>Mobile Number<input type="tel" name="mobileNumber" value={form.mobileNumber} onChange={updateForm} maxLength="30" required /></label></div>
-            <label>Address<textarea name="address" value={form.address} onChange={updateForm} rows="3" maxLength="1000" required /></label>
-            <label>Pin Code<input name="pincode" value={form.pincode} onChange={updateForm} maxLength="20" required /></label>
-            <div className="ff-customer-gps-panel"><div><b>Customer GPS location</b><small>{form.latitude && form.longitude ? `${Number(form.latitude).toFixed(6)}, ${Number(form.longitude).toFixed(6)}` : 'Not captured yet'}</small></div><button type="button" className="tasks-filter-apply" onClick={captureCustomerGps} disabled={capturingGps}><LocateFixed size={15} />{capturingGps ? 'Getting GPS…' : 'Capture GPS'}</button></div>
-            <footer><button className="tasks-cancel" type="button" onClick={() => setModalOpen(false)}>Cancel</button><button className="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save Changes' : 'Add Customer'}</button></footer>
-          </form>
-        </section>
-      </div>}
+      <section className="ui-card ui-card--flush ffc-directory">
+        <div className="ffc-filters" aria-label="Filter customers">
+          <label className="ui-search ffc-search"><Search size={15} /><input name="search" value={filterDraft.search} onChange={updateFilter} placeholder="Search customers" aria-label="Search customers" /></label>
+          <select className="ui-select" name="status" value={filterDraft.status} onChange={updateFilter} aria-label="Filter by status"><option value="">All Status</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
+          <input className="ui-input ffc-pin" name="pincode" value={filterDraft.pincode} onChange={updateFilter} placeholder="Pin code" aria-label="Filter by pin code" />
+          <label className="ffc-date">Created from<input className="ui-input" type="date" name="createdFrom" value={filterDraft.createdFrom} onChange={updateFilter} aria-label="Created from date" /></label>
+          <label className="ffc-date">Created to<input className="ui-input" type="date" name="createdTo" value={filterDraft.createdTo} onChange={updateFilter} aria-label="Created to date" /></label>
+          <div className="ffc-filter-actions"><button className="ui-btn ui-btn--secondary ui-btn--sm" type="button" onClick={applyFilters}><Filter size={14} /> Filter</button><button className="ui-btn ui-btn--ghost ui-btn--sm" type="button" onClick={resetFilters}><RotateCcw size={14} /> Reset</button></div>
+        </div>
+        {loading ? <p className="ffc-empty">Loading customers…</p>
+          : visibleCustomers.length === 0 ? <p className="ffc-empty">{customers.length ? 'No customers match these filters.' : 'No customers yet. Add a customer to get started.'}</p>
+            : <div className="ui-table-wrap"><table className="ui-table ffc-table">
+              <thead><tr><th>Shop</th><th>Contact</th><th>Address</th><th>GPS Location</th><th>Status</th><th aria-label="Actions" /></tr></thead>
+              <tbody>{visibleCustomers.map((customer) => <tr key={customer.customer_id} className={customer.is_active ? '' : 'is-inactive'}>
+                <td><span className="ffc-shop"><span className="ffc-mark">{String(customer.shop_name || customer.customer_name || '?').slice(0, 1).toUpperCase()}</span><span><b>{customer.shop_name}</b><small>{customer.customer_name}</small></span></span></td>
+                <td><span className="ffc-contact"><a href={`tel:${customer.mobile_number}`}>{customer.mobile_number}</a><a href={`mailto:${customer.email}`}>{customer.email}</a></span></td>
+                <td><span className="ffc-address">{customer.address}<small>PIN {customer.pincode}</small></span></td>
+                <td>{customer.latitude != null && customer.longitude != null ? <a className="ffc-map" href={`https://maps.google.com/?q=${customer.latitude},${customer.longitude}`} target="_blank" rel="noreferrer" title={`${customer.latitude}, ${customer.longitude}`}><MapPin size={13} /> View map</a> : <span className="ffc-nogps">GPS not captured</span>}</td>
+                <td><StatusChip tone={customer.is_active ? 'ok' : 'muted'} label={customer.is_active ? 'Active' : 'Inactive'} dot /></td>
+                <td><div className="ffc-actions">
+                  {canEdit && <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" aria-label={`Edit ${customer.shop_name}`} title="Edit" onClick={() => openEdit(customer)}><Pencil size={15} /></button>}
+                  {canEdit && <button type="button" className={`ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm ffc-toggle ${customer.is_active ? 'is-active' : ''}`} aria-label={customer.is_active ? 'Mark inactive' : 'Mark active'} title={customer.is_active ? 'Mark inactive' : 'Mark active'} onClick={() => toggleActive(customer)}>{customer.is_active ? <ToggleRight size={18} /> : <ToggleLeft size={18} />}</button>}
+                  {canDelete && <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm ffc-delete" aria-label={`Delete ${customer.shop_name}`} title="Delete" onClick={() => deleteCustomer(customer)}><Trash2 size={15} /></button>}
+                </div></td>
+              </tr>)}</tbody>
+            </table></div>}
+        {!loading && <nav className="ffc-pager" aria-label="Customer pages"><span>Page {activePage} of {pageCount}</span><div>
+          <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={activePage <= 1}>Previous</button>
+          {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => <button key={number} type="button" aria-current={activePage === number ? 'page' : undefined} onClick={() => setCurrentPage(number)} className={`ui-btn ui-btn--sm ${activePage === number ? 'ui-btn--primary' : 'ui-btn--ghost'}`}>{number}</button>)}
+          <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))} disabled={activePage >= pageCount}>Next</button>
+        </div></nav>}
+      </section>
+
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editingId ? 'Edit Customer' : 'Add Customer'} subtitle="Field sales customer" footer={<><button className="ui-btn ui-btn--secondary" type="button" onClick={() => setModalOpen(false)}>Cancel</button><button className="ui-btn ui-btn--primary" type="submit" form="ffc-form" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save Changes' : 'Add Customer'}</button></>}>
+        <form id="ffc-form" className="ffc-form" onSubmit={submit}>
+          <div className="ffc-row"><label className="ui-field"><span>Customer Name</span><input className="ui-input" name="customerName" value={form.customerName} onChange={updateForm} maxLength="180" required /></label><label className="ui-field"><span>Shop Name</span><input className="ui-input" name="shopName" value={form.shopName} onChange={updateForm} maxLength="180" required /></label></div>
+          <div className="ffc-row"><label className="ui-field"><span>Email ID</span><input className="ui-input" type="email" name="email" value={form.email} onChange={updateForm} maxLength="254" required /></label><label className="ui-field"><span>Mobile Number</span><input className="ui-input" type="tel" name="mobileNumber" value={form.mobileNumber} onChange={updateForm} maxLength="30" required /></label></div>
+          <label className="ui-field"><span>Address</span><textarea className="ui-input ffc-textarea" name="address" value={form.address} onChange={updateForm} rows="3" maxLength="1000" required /></label>
+          <label className="ui-field"><span>Pin Code</span><input className="ui-input" name="pincode" value={form.pincode} onChange={updateForm} maxLength="20" required /></label>
+          <div className="ffc-gps"><span className="ffc-gps-icon"><LocateFixed size={18} /></span><div><b>Customer GPS location</b><small>{form.latitude && form.longitude ? `${Number(form.latitude).toFixed(6)}, ${Number(form.longitude).toFixed(6)}` : 'Not captured yet'}</small></div><button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={captureCustomerGps} disabled={capturingGps}><LocateFixed size={14} />{capturingGps ? 'Getting GPS…' : 'Capture GPS'}</button></div>
+        </form>
+      </Modal>
     </main>
   );
 }

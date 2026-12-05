@@ -10,7 +10,7 @@ export function Loader({ fullScreen = false, message = 'Loading workspace…' })
 
   if (fullScreen) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-white bg-opacity-90">
+      <div className="ui-boot-loader fixed inset-0 z-50 flex items-center justify-center bg-white bg-opacity-90">
         {content}
       </div>
     );

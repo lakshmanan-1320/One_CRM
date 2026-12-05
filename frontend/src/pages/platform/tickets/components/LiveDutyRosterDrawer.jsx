@@ -116,7 +116,7 @@ export default function LiveDutyRosterDrawer({
           width: '100%',
           maxWidth: '540px',
           height: '100%',
-          background: '#ffffff',
+          background: 'var(--pa-surface-1, #ffffff)',
           boxShadow: '-8px 0 30px rgba(0,0,0,0.15)',
           display: 'flex',
           flexDirection: 'column',
@@ -128,8 +128,8 @@ export default function LiveDutyRosterDrawer({
         <div
           style={{
             padding: '20px 24px',
-            borderBottom: '1px solid #e2e8f0',
-            background: '#f8fafc',
+            borderBottom: '1px solid var(--pa-line-2, #e2e8f0)',
+            background: 'var(--pa-fill-1, #f8fafc)',
             display: 'flex',
             alignItems: 'flex-start',
             justifyContent: 'space-between',
@@ -139,21 +139,21 @@ export default function LiveDutyRosterDrawer({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
               <Clock size={20} color="#2563eb" />
-              <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
+              <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)' }}>
                 Live Agent Duty & Shifts
               </h2>
             </div>
-            <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>
+            <p style={{ margin: 0, fontSize: '13px', color: 'var(--pa-text-3, #64748b)' }}>
               Real-time shift schedules and working availability across departments.
             </p>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px' }}>
-              <span style={{ fontSize: '12px', fontWeight: '600', color: '#334155' }}>Current Time:</span>
+              <span style={{ fontSize: '12px', fontWeight: '600', color: 'var(--pa-text-2, #334155)' }}>Current Time:</span>
               <span
                 style={{
                   fontSize: '12px',
                   fontWeight: '700',
-                  color: '#2563eb',
-                  background: '#eff6ff',
+                  color: 'var(--pa-accent-fg, #2563eb)',
+                  background: 'var(--pa-accent-tint, #eff6ff)',
                   padding: '1px 7px',
                   borderRadius: '5px',
                   fontFamily: 'monospace',
@@ -161,7 +161,7 @@ export default function LiveDutyRosterDrawer({
               >
                 {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
               </span>
-              <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+              <span style={{ fontSize: '11px', color: 'var(--pa-text-4, #94a3b8)' }}>
                 ({currentTime.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })})
               </span>
             </div>
@@ -174,7 +174,7 @@ export default function LiveDutyRosterDrawer({
             style={{
               background: 'none',
               border: 'none',
-              color: '#64748b',
+              color: 'var(--pa-text-3, #64748b)',
               cursor: 'pointer',
               padding: '6px',
               borderRadius: '6px',
@@ -194,38 +194,38 @@ export default function LiveDutyRosterDrawer({
             gridTemplateColumns: '1fr 1fr 1fr',
             gap: '10px',
             padding: '14px 24px',
-            borderBottom: '1px solid #f1f5f9',
-            background: '#ffffff',
+            borderBottom: '1px solid var(--pa-line-1, #f1f5f9)',
+            background: 'var(--pa-surface-1, #ffffff)',
           }}
         >
           <div
             style={{
               padding: '10px 12px',
               borderRadius: '8px',
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
+              background: 'var(--pa-fill-1, #f8fafc)',
+              border: '1px solid var(--pa-line-2, #e2e8f0)',
               textAlign: 'center',
             }}
           >
-            <div style={{ fontSize: '11.5px', color: '#64748b', fontWeight: '600', textTransform: 'uppercase' }}>
+            <div style={{ fontSize: '11.5px', color: 'var(--pa-text-3, #64748b)', fontWeight: '600', textTransform: 'uppercase' }}>
               Total Agents
             </div>
-            <div style={{ fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>{stats.total}</div>
+            <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)' }}>{stats.total}</div>
           </div>
 
           <div
             style={{
               padding: '10px 12px',
               borderRadius: '8px',
-              background: '#ecfdf5',
-              border: '1px solid #a7f3d0',
+              background: 'var(--pa-ok-bg, #ecfdf5)',
+              border: '1px solid var(--pa-ok-line, #a7f3d0)',
               textAlign: 'center',
             }}
           >
-            <div style={{ fontSize: '11.5px', color: '#059669', fontWeight: '600', textTransform: 'uppercase' }}>
+            <div style={{ fontSize: '11.5px', color: 'var(--pa-ok, #059669)', fontWeight: '600', textTransform: 'uppercase' }}>
               On Duty
             </div>
-            <div style={{ fontSize: '18px', fontWeight: '800', color: '#047857' }}>
+            <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--pa-ok, #047857)' }}>
               ● {stats.onDuty}
             </div>
           </div>
@@ -234,15 +234,15 @@ export default function LiveDutyRosterDrawer({
             style={{
               padding: '10px 12px',
               borderRadius: '8px',
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
+              background: 'var(--pa-fill-1, #f8fafc)',
+              border: '1px solid var(--pa-line-2, #e2e8f0)',
               textAlign: 'center',
             }}
           >
-            <div style={{ fontSize: '11.5px', color: '#64748b', fontWeight: '600', textTransform: 'uppercase' }}>
+            <div style={{ fontSize: '11.5px', color: 'var(--pa-text-3, #64748b)', fontWeight: '600', textTransform: 'uppercase' }}>
               Off Duty
             </div>
-            <div style={{ fontSize: '18px', fontWeight: '800', color: '#64748b' }}>
+            <div style={{ fontSize: '18px', fontWeight: '800', color: 'var(--pa-text-3, #64748b)' }}>
               ○ {stats.offDuty}
             </div>
           </div>
@@ -252,8 +252,8 @@ export default function LiveDutyRosterDrawer({
         <div
           style={{
             padding: '14px 24px',
-            borderBottom: '1px solid #e2e8f0',
-            background: '#ffffff',
+            borderBottom: '1px solid var(--pa-line-2, #e2e8f0)',
+            background: 'var(--pa-surface-1, #ffffff)',
             display: 'flex',
             flexDirection: 'column',
             gap: '10px',
@@ -275,11 +275,11 @@ export default function LiveDutyRosterDrawer({
                 width: '100%',
                 height: '36px',
                 borderRadius: '8px',
-                border: '1px solid #cbd5e1',
+                border: '1px solid var(--pa-line-3, #cbd5e1)',
                 padding: '0 12px 0 34px',
                 fontSize: '13px',
                 outline: 'none',
-                background: '#f8fafc',
+                background: 'var(--pa-fill-1, #f8fafc)',
               }}
             />
             {searchQuery && (
@@ -293,7 +293,7 @@ export default function LiveDutyRosterDrawer({
                   transform: 'translateY(-50%)',
                   background: 'none',
                   border: 'none',
-                  color: '#94a3b8',
+                  color: 'var(--pa-text-4, #94a3b8)',
                   cursor: 'pointer',
                 }}
               >
@@ -310,12 +310,12 @@ export default function LiveDutyRosterDrawer({
               style={{
                 height: '32px',
                 borderRadius: '6px',
-                border: '1px solid #cbd5e1',
+                border: '1px solid var(--pa-line-3, #cbd5e1)',
                 padding: '0 8px',
                 fontSize: '12.5px',
                 fontWeight: '600',
-                color: '#334155',
-                background: '#ffffff',
+                color: 'var(--pa-text-2, #334155)',
+                background: 'var(--pa-surface-1, #ffffff)',
                 cursor: 'pointer',
                 flex: 1,
               }}
@@ -332,7 +332,7 @@ export default function LiveDutyRosterDrawer({
             <div
               style={{
                 display: 'inline-flex',
-                background: '#f1f5f9',
+                background: 'var(--pa-fill-2, #f1f5f9)',
                 padding: '2px',
                 borderRadius: '7px',
                 gap: '2px',
@@ -352,8 +352,8 @@ export default function LiveDutyRosterDrawer({
                     borderRadius: '5px',
                     fontSize: '12px',
                     fontWeight: dutyFilter === tab.key ? '700' : '500',
-                    background: dutyFilter === tab.key ? '#ffffff' : 'transparent',
-                    color: dutyFilter === tab.key ? '#0f172a' : '#64748b',
+                    background: dutyFilter === tab.key ? 'var(--pa-surface-1, #ffffff)' : 'transparent',
+                    color: dutyFilter === tab.key ? 'var(--pa-text-1, #0f172a)' : 'var(--pa-text-3, #64748b)',
                     border: 'none',
                     cursor: 'pointer',
                     boxShadow: dutyFilter === tab.key ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
@@ -376,9 +376,9 @@ export default function LiveDutyRosterDrawer({
                 width: '32px',
                 height: '32px',
                 borderRadius: '6px',
-                border: '1px solid #cbd5e1',
-                background: '#ffffff',
-                color: '#475569',
+                border: '1px solid var(--pa-line-3, #cbd5e1)',
+                background: 'var(--pa-surface-1, #ffffff)',
+                color: 'var(--pa-text-2, #475569)',
                 cursor: isLoading ? 'not-allowed' : 'pointer',
               }}
             >
@@ -396,12 +396,12 @@ export default function LiveDutyRosterDrawer({
             display: 'flex',
             flexDirection: 'column',
             gap: '12px',
-            background: '#f8fafc',
+            background: 'var(--pa-fill-1, #f8fafc)',
           }}
         >
           {isLoading && roster.length === 0 ? (
-            <div style={{ padding: '60px 20px', textAlign: 'center', color: '#64748b' }}>
-              <Loader2 size={28} className="spin" style={{ margin: '0 auto 10px', color: '#2563eb' }} />
+            <div style={{ padding: '60px 20px', textAlign: 'center', color: 'var(--pa-text-3, #64748b)' }}>
+              <Loader2 size={28} className="spin" style={{ margin: '0 auto 10px', color: 'var(--pa-accent-fg, #2563eb)' }} />
               <p style={{ margin: 0, fontSize: '13.5px' }}>Loading live duty roster...</p>
             </div>
           ) : filteredRoster.length === 0 ? (
@@ -409,16 +409,16 @@ export default function LiveDutyRosterDrawer({
               style={{
                 padding: '48px 20px',
                 textAlign: 'center',
-                background: '#ffffff',
+                background: 'var(--pa-surface-1, #ffffff)',
                 borderRadius: '10px',
-                border: '1px solid #e2e8f0',
+                border: '1px solid var(--pa-line-2, #e2e8f0)',
               }}
             >
               <Users size={36} color="#94a3b8" style={{ margin: '0 auto 12px' }} />
-              <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: '700', color: '#0f172a' }}>
+              <h4 style={{ margin: '0 0 6px', fontSize: '15px', fontWeight: '700', color: 'var(--pa-text-1, #0f172a)' }}>
                 No agents match filters
               </h4>
-              <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>
+              <p style={{ margin: 0, fontSize: '13px', color: 'var(--pa-text-3, #64748b)' }}>
                 Try adjusting your department, duty status, or search query.
               </p>
             </div>
@@ -431,9 +431,9 @@ export default function LiveDutyRosterDrawer({
                 <div
                   key={agent.platform_user_id}
                   style={{
-                    background: '#ffffff',
+                    background: 'var(--pa-surface-1, #ffffff)',
                     borderRadius: '10px',
-                    border: isOnDuty ? '1px solid #a7f3d0' : '1px solid #e2e8f0',
+                    border: isOnDuty ? '1px solid var(--pa-ok-line, #a7f3d0)' : '1px solid var(--pa-line-2, #e2e8f0)',
                     padding: '14px 16px',
                     boxShadow: isOnDuty ? '0 2px 8px rgba(16, 185, 129, 0.08)' : '0 1px 3px rgba(0,0,0,0.02)',
                     display: 'flex',
@@ -449,14 +449,14 @@ export default function LiveDutyRosterDrawer({
                           width: '34px',
                           height: '34px',
                           borderRadius: '50%',
-                          background: isOnDuty ? '#ecfdf5' : '#f1f5f9',
-                          color: isOnDuty ? '#059669' : '#64748b',
+                          background: isOnDuty ? 'var(--pa-ok-bg, #ecfdf5)' : 'var(--pa-fill-2, #f1f5f9)',
+                          color: isOnDuty ? 'var(--pa-ok, #059669)' : 'var(--pa-text-3, #64748b)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                           fontWeight: '800',
                           fontSize: '13px',
-                          border: isOnDuty ? '1px solid #a7f3d0' : '1px solid #cbd5e1',
+                          border: isOnDuty ? '1px solid var(--pa-ok-line, #a7f3d0)' : '1px solid var(--pa-line-3, #cbd5e1)',
                           flexShrink: 0,
                         }}
                       >
@@ -465,7 +465,7 @@ export default function LiveDutyRosterDrawer({
 
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontSize: '14px', fontWeight: '800', color: '#0f172a' }}>
+                          <span style={{ fontSize: '14px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)' }}>
                             {agent.name || agent.platform_user_name}
                           </span>
                           <span
@@ -474,16 +474,16 @@ export default function LiveDutyRosterDrawer({
                               fontWeight: '700',
                               padding: '1px 6px',
                               borderRadius: '4px',
-                              background: isManager ? '#fef3c7' : '#eff6ff',
-                              color: isManager ? '#b45309' : '#2563eb',
-                              border: isManager ? '1px solid #fde68a' : '1px solid #bfdbfe',
+                              background: isManager ? 'var(--pa-warn-bg, #fef3c7)' : 'var(--pa-accent-tint, #eff6ff)',
+                              color: isManager ? 'var(--pa-warn, #b45309)' : 'var(--pa-accent-fg, #2563eb)',
+                              border: isManager ? '1px solid var(--pa-warn-line, #fde68a)' : '1px solid var(--pa-accent-line, #bfdbfe)',
                               textTransform: 'uppercase',
                             }}
                           >
                             {agent.role}
                           </span>
                         </div>
-                        <div style={{ fontSize: '12px', color: '#64748b' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)' }}>
                           {agent.email || agent.platform_user_email}
                         </div>
                       </div>
@@ -499,9 +499,9 @@ export default function LiveDutyRosterDrawer({
                         borderRadius: '999px',
                         fontSize: '11.5px',
                         fontWeight: '800',
-                        backgroundColor: isOnDuty ? '#ecfdf5' : '#f1f5f9',
-                        color: isOnDuty ? '#047857' : '#64748b',
-                        border: isOnDuty ? '1px solid #a7f3d0' : '1px solid #cbd5e1',
+                        backgroundColor: isOnDuty ? 'var(--pa-ok-bg, #ecfdf5)' : 'var(--pa-fill-2, #f1f5f9)',
+                        color: isOnDuty ? 'var(--pa-ok, #047857)' : 'var(--pa-text-3, #64748b)',
+                        border: isOnDuty ? '1px solid var(--pa-ok-line, #a7f3d0)' : '1px solid var(--pa-line-3, #cbd5e1)',
                         letterSpacing: '0.02em',
                       }}
                     >
@@ -510,7 +510,7 @@ export default function LiveDutyRosterDrawer({
                           width: '6px',
                           height: '6px',
                           borderRadius: '50%',
-                          backgroundColor: isOnDuty ? '#10b981' : '#94a3b8',
+                          backgroundColor: isOnDuty ? '#10b981' : 'var(--pa-fill-3, #94a3b8)',
                           boxShadow: isOnDuty ? '0 0 5px rgba(16, 185, 129, 0.7)' : 'none',
                         }}
                       />
@@ -527,30 +527,30 @@ export default function LiveDutyRosterDrawer({
                       flexWrap: 'wrap',
                       gap: '8px',
                       paddingTop: '8px',
-                      borderTop: '1px solid #f1f5f9',
+                      borderTop: '1px solid var(--pa-line-1, #f1f5f9)',
                       fontSize: '12px',
                     }}
                   >
                     {/* Shift Pill */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: '#334155' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: 'var(--pa-text-2, #334155)' }}>
                       <Clock size={13} color="#64748b" />
                       {agent.shift_name ? (
                         <span>
-                          <strong style={{ color: '#0f172a' }}>{agent.shift_name}</strong>
+                          <strong style={{ color: 'var(--pa-text-1, #0f172a)' }}>{agent.shift_name}</strong>
                           {agent.start_time && agent.end_time ? (
-                            <span style={{ color: '#64748b' }}>
+                            <span style={{ color: 'var(--pa-text-3, #64748b)' }}>
                               {' '}
                               ({agent.start_time.slice(0, 5)} – {agent.end_time.slice(0, 5)})
                             </span>
                           ) : null}
                         </span>
                       ) : (
-                        <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>No shift assigned</span>
+                        <span style={{ color: 'var(--pa-text-4, #94a3b8)', fontStyle: 'italic' }}>No shift assigned</span>
                       )}
                     </div>
 
                     {/* Department Tag */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#64748b' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--pa-text-3, #64748b)' }}>
                       <Building2 size={13} color="#94a3b8" />
                       <span style={{ fontWeight: '600' }}>{agent.department_names || 'General'}</span>
                     </div>

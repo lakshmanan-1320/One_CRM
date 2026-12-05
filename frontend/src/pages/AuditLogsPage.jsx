@@ -1,6 +1,32 @@
 import { useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  Box,
+  CalendarDays,
+  ChevronRight,
+  Globe,
+  ListTree,
+  PencilLine,
+  PlusCircle,
+  RefreshCw,
+  Rows3,
+  ScrollText,
+  Search,
+  ShieldAlert,
+  Trash2,
+  X,
+} from 'lucide-react';
 import api from '../services/api';
 import Pagination from '../components/ui/Pagination';
+import PageHeader from '../components/ui/PageHeader';
+import SegmentedTabs from '../components/ui/SegmentedTabs';
+import StatusChip from '../components/ui/StatusChip';
+import UiEmpty from '../components/ui/UiEmpty';
+import Modal from '../components/ui/Modal';
+import Avatar from '../components/ui/Avatar';
+import './audit-logs.css';
 
 const formatDate = (value) => {
   if (!value) return '—';
@@ -47,25 +73,6 @@ const formatEntity = (entity) => {
     .toLowerCase()
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (char) => char.toUpperCase());
-};
-
-const getActionStyle = (category) => {
-  switch (category) {
-    case 'CREATE':
-      return 'bg-green-50 text-green-700 border-green-200';
-
-    case 'UPDATE':
-      return 'bg-blue-50 text-blue-700 border-blue-200';
-
-    case 'DELETE':
-      return 'bg-red-50 text-red-700 border-red-200';
-
-    case 'SECURITY':
-      return 'bg-purple-50 text-purple-700 border-purple-200';
-
-    default:
-      return 'bg-gray-50 text-gray-700 border-gray-200';
-  }
 };
 
 const getTarget = (log) => {
@@ -200,6 +207,34 @@ const buildChanges = (log) => {
     }));
 };
 
+const CATEGORY_META = {
+  CREATE: { label: 'Create', tone: 'ok', icon: PlusCircle },
+  UPDATE: { label: 'Update', tone: 'info', icon: PencilLine },
+  DELETE: { label: 'Delete', tone: 'bad', icon: Trash2 },
+  SECURITY: { label: 'Security', tone: 'violet', icon: ShieldAlert },
+};
+const categoryMeta = (category) => CATEGORY_META[category] || { label: formatModule(category) === '—' ? 'Activity' : formatModule(category), tone: 'muted', icon: Activity };
+
+const dayKey = (value) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'unknown' : date.toDateString();
+};
+
+const dayLabel = (key) => {
+  if (key === 'unknown') return 'Undated';
+  const today = new Date();
+  const yesterday = new Date(Date.now() - 86400000);
+  if (key === today.toDateString()) return 'Today';
+  if (key === yesterday.toDateString()) return 'Yesterday';
+  return new Date(key).toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const timeOnly = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+};
+
 export default function AuditLogsPage() {
   const [logs, setLogs] = useState([]);
   const [search, setSearch] = useState('');
@@ -209,6 +244,10 @@ export default function AuditLogsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedLog, setSelectedLog] = useState(null);
+  const [category, setCategory] = useState('all');
+  const [moduleFilter, setModuleFilter] = useState('all');
+  const [view, setView] = useState('stream');
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Reset page to 1 when search query changes
   useEffect(() => {
@@ -263,579 +302,343 @@ export default function AuditLogsPage() {
     return () => {
       mounted = false;
     };
-  }, [currentPage, pageSize, search]);
+  }, [currentPage, pageSize, search, reloadKey]);
 
-  const filteredLogs = useMemo(() => {
-    const query = search.trim().toLowerCase();
+  // Search is applied by the API; category and module refine the loaded page.
+  const visibleLogs = useMemo(
+    () => logs.filter((log) => (category === 'all' || log.category === category) && (moduleFilter === 'all' || log.module === moduleFilter)),
+    [logs, category, moduleFilter]
+  );
 
-    if (!query) {
-      return logs;
-    }
+  const categoryCounts = useMemo(
+    () => logs.reduce((acc, log) => ({ ...acc, [log.category || 'OTHER']: (acc[log.category || 'OTHER'] || 0) + 1 }), {}),
+    [logs]
+  );
+  const modules = useMemo(() => Array.from(new Set(logs.map((log) => log.module).filter(Boolean))).sort(), [logs]);
 
-    return logs.filter((log) => {
-      const target = getTarget(log);
-
-      const values = [
-        log.action,
-        log.message,
-        log.module,
-        log.entity_type,
-        log.entity_id,
-        log.platform_user_id,
-        log.ip_address,
-
-        log.performedBy?.name,
-        log.performedBy?.email,
-
-        target?.name,
-        target?.email,
-      ];
-
-      return values
-        .filter(Boolean)
-        .some((value) =>
-          String(value).toLowerCase().includes(query)
-        );
+  const groups = useMemo(() => {
+    const map = new Map();
+    visibleLogs.forEach((log) => {
+      const key = dayKey(log.createdAt || log.created_at);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(log);
     });
-  }, [logs, search]);
+    return Array.from(map.entries());
+  }, [visibleLogs]);
+
+  const activeFilters = [
+    search.trim() && { key: 'search', label: `“${search.trim()}”`, clear: () => setSearch('') },
+    category !== 'all' && { key: 'category', label: categoryMeta(category).label, clear: () => setCategory('all') },
+    moduleFilter !== 'all' && { key: 'module', label: formatModule(moduleFilter), clear: () => setModuleFilter('all') },
+  ].filter(Boolean);
+
+  const clearAll = () => {
+    setSearch('');
+    setCategory('all');
+    setModuleFilter('all');
+  };
+
+  const securityCount = categoryCounts.SECURITY || 0;
+  const changes = selectedLog ? buildChanges(selectedLog) : [];
+  const selectedMeta = selectedLog ? categoryMeta(selectedLog.category) : null;
 
   return (
-    <div className="space-y-6 p-6">
-      {/* Header */}
-      <div>
-        <div className="flex items-center gap-2 text-xs text-gray-400">
-          <span>Workspace</span>
-          <span>/</span>
-          <span>Super Admin</span>
-        </div>
+    <div className="ui-page al-page">
+      <PageHeader
+        icon={ScrollText}
+        crumbs={['Platform', 'Audit logs']}
+        title="Audit logs"
+        subtitle="Review important activity performed across the platform."
+        actions={(
+          <button type="button" className="ui-btn ui-btn--secondary" onClick={() => setReloadKey((k) => k + 1)} disabled={loading}>
+            <RefreshCw size={15} className={loading ? 'spin' : ''} />
+            Refresh
+          </button>
+        )}
+      />
 
-        <h1 className="mt-2 text-2xl font-semibold text-gray-900">
-          Audit Logs
-        </h1>
-
-        <p className="mt-1 text-sm text-gray-500">
-          Review important activity performed across the platform.
-        </p>
-      </div>
-
-      {/* Main card */}
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
-        {/* Search */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-4">
-          <div className="relative w-full max-w-md">
+      {/* Advanced filters */}
+      <section className="ui-card al-filters" aria-label="Filters">
+        <div className="al-filters-row">
+          <div className="ui-search al-search">
+            <Search size={15} />
             <input
               type="search"
               value={search}
-              onChange={(event) =>
-                setSearch(event.target.value)
-              }
+              onChange={(event) => setSearch(event.target.value)}
               placeholder="Search action, user, module, target, or IP..."
-              className="w-full rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+              aria-label="Search audit logs"
             />
           </div>
+          <select className="ui-select al-module" value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value)} aria-label="Module">
+            <option value="all">All modules</option>
+            {modules.map((m) => <option key={m} value={m}>{formatModule(m)}</option>)}
+          </select>
+          <SegmentedTabs
+            size="sm"
+            label="View"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: 'stream', label: 'Stream', icon: ListTree },
+              { value: 'table', label: 'Table', icon: Rows3 },
+            ]}
+          />
+        </div>
 
-          <span className="text-sm text-gray-500">
-            {pagination.total ?? logs.length} records
+        <div className="al-cats" role="group" aria-label="Category">
+          <button type="button" className={`al-cat ${category === 'all' ? 'is-on' : ''}`} onClick={() => setCategory('all')} aria-pressed={category === 'all'}>
+            <Activity size={14} /> All <b>{logs.length}</b>
+          </button>
+          {Object.entries(CATEGORY_META).map(([key, meta]) => (
+            <button
+              type="button"
+              key={key}
+              className={`al-cat al-tone--${meta.tone} ${category === key ? 'is-on' : ''}`}
+              onClick={() => setCategory(category === key ? 'all' : key)}
+              aria-pressed={category === key}
+            >
+              <meta.icon size={14} /> {meta.label} <b>{categoryCounts[key] || 0}</b>
+            </button>
+          ))}
+          <span className="al-total">
+            {securityCount > 0 && <span className="al-sec-flag"><ShieldAlert size={13} /> {securityCount} security events on this page</span>}
+            <b>{pagination.total ?? logs.length}</b> records
           </span>
         </div>
 
-        {/* Loading */}
+        {activeFilters.length > 0 && (
+          <div className="al-active">
+            <span>Active filters ({activeFilters.length})</span>
+            {activeFilters.map((f) => (
+              <button type="button" key={f.key} className="al-active-chip" onClick={f.clear} aria-label={`Remove filter ${f.label}`}>
+                {f.label} <X size={12} />
+              </button>
+            ))}
+            <button type="button" className="al-clear" onClick={clearAll}>Clear all</button>
+          </div>
+        )}
+      </section>
+
+      <section className="ui-card ui-card--flush al-body">
         {loading && (
-          <div className="py-16 text-center">
-            <p className="text-sm text-gray-500">
-              Loading audit logs...
-            </p>
+          <div className="al-skeleton" aria-busy="true">
+            {[0, 1, 2, 3, 4].map((i) => <span key={i} />)}
           </div>
         )}
 
-        {/* Error */}
         {!loading && error && (
-          <div className="py-16 text-center">
-            <p className="text-sm text-red-600">
-              {error}
-            </p>
+          <div className="al-error" role="alert">
+            <AlertTriangle size={18} />
+            <span>{error}</span>
+            <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => setReloadKey((k) => k + 1)}>Try again</button>
           </div>
         )}
 
-        {/* Empty */}
-        {!loading &&
-          !error &&
-          logs.length === 0 && (
-            <div className="py-16 text-center">
-              <p className="text-sm font-medium text-gray-700">
-                No audit logs found
-              </p>
+        {!loading && !error && visibleLogs.length === 0 && (
+          <UiEmpty
+            icon={ScrollText}
+            title="No audit logs found"
+            text={logs.length ? 'No events on this page match the selected filters.' : 'Try changing your search.'}
+            action={activeFilters.length ? <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={clearAll}>Clear filters</button> : null}
+          />
+        )}
 
-              <p className="mt-1 text-sm text-gray-400">
-                Try changing your search.
-              </p>
-            </div>
-          )}
-
-        {/* Table */}
-        {!loading &&
-          !error &&
-          logs.length > 0 && (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[950px] border-collapse text-left">
-                <thead>
-                  <tr className="border-b border-gray-100 bg-gray-50/80 text-xs uppercase tracking-wide text-gray-500">
-                    <th className="px-5 py-3 font-medium">
-                      Date & Time
-                    </th>
-
-                    <th className="px-5 py-3 font-medium">
-                      Activity
-                    </th>
-
-                    <th className="px-5 py-3 font-medium">
-                      Performed By
-                    </th>
-
-                    <th className="px-5 py-3 font-medium">
-                      Module
-                    </th>
-
-                    <th className="px-5 py-3 font-medium">
-                      Target
-                    </th>
-
-                    <th className="px-5 py-3 font-medium">
-                      IP Address
-                    </th>
-
-                    <th className="px-5 py-3 text-right font-medium">
-                      Details
-                    </th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {logs.map((log) => {
+        {!loading && !error && visibleLogs.length > 0 && view === 'stream' && (
+          <div className="al-stream">
+            {groups.map(([key, items]) => (
+              <div key={key} className="al-day">
+                <h3 className="al-day-head">
+                  <CalendarDays size={14} />
+                  {dayLabel(key)}
+                  <small>{items.length} events</small>
+                </h3>
+                <ol>
+                  {items.map((log) => {
+                    const meta = categoryMeta(log.category);
                     const target = getTarget(log);
-
                     return (
-                      <tr
-                        key={log.platform_audit_log_id || log.id}
-                        className="border-b border-gray-100 transition last:border-0 hover:bg-gray-50"
-                      >
-                        {/* Date */}
-                        <td className="whitespace-nowrap px-5 py-4 text-sm text-gray-600">
-                          {formatDate(
-                            log.createdAt ||
-                              log.created_at
-                          )}
-                        </td>
-
-                        {/* Activity */}
-                        <td className="px-5 py-4">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className={`rounded-full border px-2.5 py-1 text-xs font-medium ${getActionStyle(
-                                log.category
-                              )}`}
-                            >
-                              {log.category ||
-                                'ACTIVITY'}
+                      <li key={log.platform_audit_log_id || log.id} className={`al-event al-tone--${meta.tone}`}>
+                        <time>{timeOnly(log.createdAt || log.created_at)}</time>
+                        <span className="al-node" aria-hidden="true"><meta.icon size={14} /></span>
+                        <button type="button" className="al-event-card" onClick={() => setSelectedLog(log)}>
+                          <span className="al-event-main">
+                            <b>{formatAction(log)}</b>
+                            <span className="al-event-line">
+                              <Avatar name={getPerformedBy(log)} />
+                              <span><em>{getPerformedBy(log)}</em> on <em>{getTargetName(log)}</em>{target?.email ? ` · ${target.email}` : ''}</span>
                             </span>
-                          </div>
-
-                          <p className="mt-1 font-medium text-gray-900">
-                            {formatAction(log)}
-                          </p>
-                        </td>
-
-                        {/* Performed By */}
-                        <td className="px-5 py-4">
-                          <p className="font-medium text-gray-900">
-                            {getPerformedBy(log)}
-                          </p>
-
-                          {getPerformedByEmail(
-                            log
-                          ) && (
-                            <p className="mt-0.5 text-xs text-gray-500">
-                              {getPerformedByEmail(
-                                log
-                              )}
-                            </p>
-                          )}
-
-                          {!log.performedBy?.name &&
-                            log.platform_user_id && (
-                              <p className="mt-0.5 max-w-[150px] truncate text-xs text-gray-400">
-                                {log.platform_user_id}
-                              </p>
-                            )}
-                        </td>
-
-                        {/* Module */}
-                        <td className="px-5 py-4 text-sm text-gray-700">
-                          {formatModule(log.module)}
-                        </td>
-
-                        {/* Target */}
-                        <td className="px-5 py-4">
-                          <p className="font-medium text-gray-900">
-                            {getTargetName(log)}
-                          </p>
-
-                          {target?.email ? (
-                            <p className="mt-0.5 text-xs text-gray-500">
-                              {target.email}
-                            </p>
-                          ) : log.entity_id ? (
-                            <p className="mt-0.5 max-w-[150px] truncate text-xs text-gray-400">
-                              {log.entity_id}
-                            </p>
-                          ) : null}
-                        </td>
-
-                        {/* IP */}
-                        <td className="px-5 py-4 text-sm text-gray-500">
-                          {log.ipAddress ||
-                            log.ip_address ||
-                            '—'}
-                        </td>
-
-                        {/* Details */}
-                        <td className="px-5 py-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setSelectedLog(log)
-                            }
-                            className="font-medium text-blue-600 transition hover:text-blue-800 hover:underline"
-                          >
-                            View
-                          </button>
-                        </td>
-                      </tr>
+                          </span>
+                          <span className="al-event-meta">
+                            <span className="al-module">{formatModule(log.module)}</span>
+                            <span className="al-ip"><Globe size={12} /> {log.ipAddress || log.ip_address || '—'}</span>
+                            <ChevronRight size={16} className="al-chev" />
+                          </span>
+                        </button>
+                      </li>
                     );
                   })}
-                </tbody>
-              </table>
-
-              {/* Reusable Pagination */}
-              <Pagination
-                page={currentPage}
-                totalPages={pagination.totalPages || 1}
-                totalItems={pagination.total}
-                limit={pageSize}
-                onPageChange={(page) => setCurrentPage(page)}
-                onLimitChange={(newLimit) => {
-                  setPageSize(newLimit);
-                  setCurrentPage(1);
-                }}
-              />
-            </div>
-          )}
-      </div>
-
-      {/* Details Modal */}
-      {selectedLog && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          onClick={() => setSelectedLog(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="audit-log-title"
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
-            onClick={(event) =>
-              event.stopPropagation()
-            }
-          >
-            {/* Modal header */}
-            <div className="flex items-start justify-between border-b border-gray-100 px-6 py-5">
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-gray-400">
-                  Audit Event
-                </p>
-
-                <h2
-                  id="audit-log-title"
-                  className="mt-1 text-xl font-semibold text-gray-900"
-                >
-                  {formatAction(selectedLog)}
-                </h2>
-
-                <p className="mt-1 text-sm text-gray-500">
-                  {formatModule(
-                    selectedLog.module
-                  )}
-                </p>
+                </ol>
               </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setSelectedLog(null)
-                }
-                className="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
-                aria-label="Close details"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Modal body */}
-            <div className="space-y-6 p-6">
-              {/* Performed By */}
-              <section>
-                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-400">
-                  Performed By
-                </h3>
-
-                <div className="rounded-xl border border-gray-100 bg-gray-50 p-4">
-                  <p className="font-medium text-gray-900">
-                    {getPerformedBy(
-                      selectedLog
-                    )}
-                  </p>
-
-                  {getPerformedByEmail(
-                    selectedLog
-                  ) && (
-                    <p className="mt-1 text-sm text-gray-500">
-                      {getPerformedByEmail(
-                        selectedLog
-                      )}
-                    </p>
-                  )}
-                </div>
-              </section>
-
-              {/* Target */}
-              <section>
-                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-400">
-                  Target
-                </h3>
-
-                <div className="rounded-xl border border-gray-100 bg-gray-50 p-4">
-                  <p className="font-medium text-gray-900">
-                    {getTargetName(
-                      selectedLog
-                    )}
-                  </p>
-
-                  {getTargetSecondary(
-                    selectedLog
-                  ) && (
-                    <p className="mt-1 text-sm text-gray-500">
-                      {getTargetSecondary(
-                        selectedLog
-                      )}
-                    </p>
-                  )}
-                </div>
-              </section>
-
-              {/* Activity information */}
-              <section>
-                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-400">
-                  Activity Information
-                </h3>
-
-                <div className="grid grid-cols-1 gap-3 rounded-xl border border-gray-100 p-4 sm:grid-cols-2">
-                  <div>
-                    <p className="text-xs text-gray-400">
-                      Action
-                    </p>
-                    <p className="mt-1 text-sm font-medium text-gray-900">
-                      {selectedLog.action ||
-                        '—'}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-gray-400">
-                      Module
-                    </p>
-                    <p className="mt-1 text-sm font-medium text-gray-900">
-                      {formatModule(
-                        selectedLog.module
-                      )}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-gray-400">
-                      Date & Time
-                    </p>
-                    <p className="mt-1 text-sm font-medium text-gray-900">
-                      {formatDate(
-                        selectedLog.createdAt ||
-                          selectedLog.created_at
-                      )}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-gray-400">
-                      IP Address
-                    </p>
-                    <p className="mt-1 text-sm font-medium text-gray-900">
-                      {selectedLog.ipAddress ||
-                        selectedLog.ip_address ||
-                        '—'}
-                    </p>
-                  </div>
-                </div>
-              </section>
-
-              {/* Changes */}
-              <section>
-                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-400">
-                  Changes
-                </h3>
-
-                {buildChanges(
-                  selectedLog
-                ).length > 0 ? (
-                  <div className="overflow-hidden rounded-xl border border-gray-100">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-gray-100 bg-gray-50">
-                          <th className="px-4 py-3 text-left font-medium text-gray-500">
-                            Field
-                          </th>
-
-                          <th className="px-4 py-3 text-left font-medium text-gray-500">
-                            Previous
-                          </th>
-
-                          <th className="px-4 py-3 text-left font-medium text-gray-500">
-                            New
-                          </th>
-                        </tr>
-                      </thead>
-
-                      <tbody>
-                        {buildChanges(
-                          selectedLog
-                        ).map((change) => (
-                          <tr
-                            key={change.key}
-                            className="border-b border-gray-100 last:border-0"
-                          >
-                            <td className="px-4 py-3 font-medium text-gray-700">
-                              {prettyKey(
-                                change.key
-                              )}
-                            </td>
-
-                            <td className="px-4 py-3 text-gray-500">
-                              {renderChangeValue(
-                                change.oldValue
-                              )}
-                            </td>
-
-                            <td className="px-4 py-3 text-gray-900">
-                              {renderChangeValue(
-                                change.newValue
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <div className="rounded-xl border border-gray-100 bg-gray-50 p-4 text-sm text-gray-500">
-                    No field-level changes available.
-                  </div>
-                )}
-              </section>
-
-              {/* Technical details */}
-              <details className="rounded-xl border border-gray-100">
-                <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-gray-700">
-                  Technical details
-                </summary>
-
-                <div className="space-y-4 border-t border-gray-100 p-4">
-                  <div>
-                    <p className="text-xs text-gray-400">
-                      Event ID
-                    </p>
-
-                    <p className="mt-1 break-all font-mono text-xs text-gray-600">
-                      {selectedLog.platform_audit_log_id ||
-                        selectedLog.id ||
-                        '—'}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-gray-400">
-                      Entity ID
-                    </p>
-
-                    <p className="mt-1 break-all font-mono text-xs text-gray-600">
-                      {selectedLog.entity_id ||
-                        '—'}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-gray-400">
-                      Platform User ID
-                    </p>
-
-                    <p className="mt-1 break-all font-mono text-xs text-gray-600">
-                      {selectedLog.platform_user_id ||
-                        '—'}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-gray-400">
-                      User Agent
-                    </p>
-
-                    <p className="mt-1 break-words text-xs text-gray-600">
-                      {selectedLog.userAgent ||
-                        selectedLog.user_agent ||
-                        '—'}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className="text-xs text-gray-400">
-                      Raw New Data
-                    </p>
-
-                    <pre className="mt-1 overflow-x-auto rounded-lg bg-gray-50 p-3 text-xs text-gray-600">
-                      {JSON.stringify(
-                        selectedLog.newData ??
-                          selectedLog.new_data ??
-                          null,
-                        null,
-                        2
-                      )}
-                    </pre>
-                  </div>
-                </div>
-              </details>
-            </div>
-
-            {/* Modal footer */}
-            <div className="flex justify-end border-t border-gray-100 px-6 py-4">
-              <button
-                type="button"
-                onClick={() =>
-                  setSelectedLog(null)
-                }
-                className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
-              >
-                Close
-              </button>
-            </div>
+            ))}
           </div>
-        </div>
-      )}
+        )}
+
+        {!loading && !error && visibleLogs.length > 0 && view === 'table' && (
+          <div className="al-table-wrap">
+            <table className="ui-table al-table">
+              <thead>
+                <tr>
+                  <th>Date & time</th>
+                  <th>Activity</th>
+                  <th>Performed by</th>
+                  <th>Module</th>
+                  <th>Target</th>
+                  <th>IP address</th>
+                  <th className="al-right">Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleLogs.map((log) => {
+                  const meta = categoryMeta(log.category);
+                  const target = getTarget(log);
+                  return (
+                    <tr key={log.platform_audit_log_id || log.id}>
+                      <td className="al-nowrap">{formatDate(log.createdAt || log.created_at)}</td>
+                      <td>
+                        <StatusChip tone={meta.tone === 'violet' ? 'accent' : meta.tone} label={log.category || 'ACTIVITY'} dot={false} />
+                        <div className="al-cell-main">{formatAction(log)}</div>
+                      </td>
+                      <td>
+                        <div className="al-cell-main">{getPerformedBy(log)}</div>
+                        {getPerformedByEmail(log) && <div className="al-cell-sub">{getPerformedByEmail(log)}</div>}
+                        {!log.performedBy?.name && log.platform_user_id && <div className="al-cell-sub al-trunc">{log.platform_user_id}</div>}
+                      </td>
+                      <td>{formatModule(log.module)}</td>
+                      <td>
+                        <div className="al-cell-main">{getTargetName(log)}</div>
+                        {target?.email ? (
+                          <div className="al-cell-sub">{target.email}</div>
+                        ) : log.entity_id ? (
+                          <div className="al-cell-sub al-trunc">{log.entity_id}</div>
+                        ) : null}
+                      </td>
+                      <td className="al-mono">{log.ipAddress || log.ip_address || '—'}</td>
+                      <td className="al-right">
+                        <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => setSelectedLog(log)}>
+                          View
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {!loading && !error && logs.length > 0 && (
+          <Pagination
+            currentPage={currentPage}
+            totalPages={pagination.totalPages || 1}
+            totalItems={pagination.total}
+            limit={pageSize}
+            onPageChange={(page) => setCurrentPage(page)}
+            onLimitChange={(newLimit) => {
+              setPageSize(newLimit);
+              setCurrentPage(1);
+            }}
+          />
+        )}
+      </section>
+
+      {/* Details drawer */}
+      <Modal
+        open={Boolean(selectedLog)}
+        onClose={() => setSelectedLog(null)}
+        drawer
+        size="lg"
+        title={selectedLog ? formatAction(selectedLog) : ''}
+        subtitle={selectedLog ? `${formatModule(selectedLog.module)} · ${formatDate(selectedLog.createdAt || selectedLog.created_at)}` : ''}
+        footer={<button type="button" className="ui-btn ui-btn--secondary" onClick={() => setSelectedLog(null)}>Close</button>}
+      >
+        {selectedLog && (
+          <div className="al-detail">
+            <div className={`al-detail-banner al-tone--${selectedMeta.tone}`}>
+              <span className="al-node"><selectedMeta.icon size={16} /></span>
+              <div>
+                <small>Audit event</small>
+                <b>{selectedLog.action || '—'}</b>
+              </div>
+              <StatusChip tone={selectedMeta.tone === 'violet' ? 'accent' : selectedMeta.tone} label={selectedMeta.label} />
+            </div>
+
+            <div className="al-parties">
+              <div>
+                <small>Performed by</small>
+                <div className="al-party">
+                  <Avatar name={getPerformedBy(selectedLog)} />
+                  <span>
+                    <b>{getPerformedBy(selectedLog)}</b>
+                    {getPerformedByEmail(selectedLog) && <em>{getPerformedByEmail(selectedLog)}</em>}
+                  </span>
+                </div>
+              </div>
+              <ArrowRight size={16} className="al-parties-arrow" aria-hidden="true" />
+              <div>
+                <small>Target</small>
+                <div className="al-party">
+                  <span className="al-target-icon"><Box size={15} /></span>
+                  <span>
+                    <b>{getTargetName(selectedLog)}</b>
+                    {getTargetSecondary(selectedLog) && <em>{getTargetSecondary(selectedLog)}</em>}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <dl className="al-facts">
+              <div><dt>Action</dt><dd>{selectedLog.action || '—'}</dd></div>
+              <div><dt>Module</dt><dd>{formatModule(selectedLog.module)}</dd></div>
+              <div><dt>Date & time</dt><dd>{formatDate(selectedLog.createdAt || selectedLog.created_at)}</dd></div>
+              <div><dt>IP address</dt><dd>{selectedLog.ipAddress || selectedLog.ip_address || '—'}</dd></div>
+            </dl>
+
+            <section>
+              <h3 className="al-detail-h">Changes</h3>
+              {changes.length > 0 ? (
+                <div className="al-diff">
+                  {changes.map((change) => {
+                    const same = renderChangeValue(change.oldValue) === renderChangeValue(change.newValue);
+                    return (
+                      <div key={change.key} className={`al-diff-row ${same ? 'is-same' : ''}`}>
+                        <span className="al-diff-key">{prettyKey(change.key)}</span>
+                        <span className={`al-diff-old ${change.oldValue == null ? 'is-empty' : ''}`}>{renderChangeValue(change.oldValue)}</span>
+                        <ArrowRight size={13} aria-hidden="true" />
+                        <span className={`al-diff-new ${change.newValue == null ? 'is-empty' : ''}`}>{renderChangeValue(change.newValue)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="al-none">No field-level changes available.</p>
+              )}
+            </section>
+
+            <details className="al-tech">
+              <summary>Technical details</summary>
+              <dl>
+                <div><dt>Event ID</dt><dd>{selectedLog.platform_audit_log_id || selectedLog.id || '—'}</dd></div>
+                <div><dt>Entity ID</dt><dd>{selectedLog.entity_id || '—'}</dd></div>
+                <div><dt>Platform user ID</dt><dd>{selectedLog.platform_user_id || '—'}</dd></div>
+                <div><dt>User agent</dt><dd>{selectedLog.userAgent || selectedLog.user_agent || '—'}</dd></div>
+              </dl>
+              <small>Raw new data</small>
+              <pre>{JSON.stringify(selectedLog.newData ?? selectedLog.new_data ?? null, null, 2)}</pre>
+            </details>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

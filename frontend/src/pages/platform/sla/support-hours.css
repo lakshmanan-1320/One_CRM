@@ -1,0 +1,436 @@
+/*
+ * Super Admin support hours: hours-plan cards with a 7 × 24h band chart,
+ * plan editor, and the per-department coverage table.
+ */
+
+.sh-section {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.sh-section + .sh-section {
+    margin-top: 12px;
+}
+
+.sh-section-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.sh-section-head > div {
+    flex: 1 1 420px;
+    min-width: 0;
+}
+
+.sh-section-head h2 {
+    margin: 2px 0 0;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-1);
+}
+
+.sh-section-head p {
+    margin: 4px 0 0;
+    max-width: 760px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--text-3);
+}
+
+.sh-section-head strong,
+.sh-section-head em {
+    color: var(--text-2);
+}
+
+.sh-step {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--invert-bg);
+    color: var(--invert-fg);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+/* ── Plan cards ─────────────────────────────────────────────────────────── */
+.sh-plans {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+    gap: 16px;
+}
+
+.sh-plan {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.sh-plan.is-default {
+    box-shadow: var(--shadow-card), 0 0 0 1px var(--orange-tint-line);
+}
+
+.sh-plan.is-off {
+    opacity: .62;
+}
+
+.sh-plan-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.sh-plan-title {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.sh-plan-title b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-1);
+}
+
+.sh-plan-title small {
+    font-size: 12px;
+    color: var(--text-4);
+}
+
+.sh-plan-chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+.sh-plan-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 22px;
+    font-size: 12.5px;
+    color: var(--text-4);
+}
+
+.sh-plan-meta b {
+    color: var(--text-1);
+    font-weight: 700;
+}
+
+.sh-plan-desc {
+    margin: -6px 0 0;
+    font-size: 12.5px;
+    color: var(--text-3);
+}
+
+.sh-plan-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line-1);
+}
+
+.sh-danger:not(:disabled) {
+    color: var(--bad);
+}
+
+/* ── Week band chart ────────────────────────────────────────────────────── */
+.sh-week {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.sh-week-scale,
+.sh-week-row {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+}
+
+.sh-week-scale > div {
+    position: relative;
+    height: 14px;
+}
+
+.sh-week-scale i {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    font-style: normal;
+    font-size: 10.5px;
+    color: var(--text-4);
+    font-variant-numeric: tabular-nums;
+}
+
+.sh-week-scale i:first-child { transform: none; }
+.sh-week-scale i:last-child { transform: translateX(-100%); }
+
+.sh-week-day {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-3);
+}
+
+.sh-week-track {
+    position: relative;
+    height: 18px;
+    border-radius: 7px;
+    background:
+        linear-gradient(90deg, transparent calc(25% - .5px), var(--line-1) calc(25% - .5px) calc(25% + .5px), transparent calc(25% + .5px) calc(50% - .5px), var(--line-1) calc(50% - .5px) calc(50% + .5px), transparent calc(50% + .5px) calc(75% - .5px), var(--line-1) calc(75% - .5px) calc(75% + .5px), transparent calc(75% + .5px)),
+        var(--fill-1);
+    box-shadow: inset 0 0 0 1px var(--line-1);
+}
+
+.sh-week-track em {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-style: normal;
+    font-size: 10.5px;
+    color: var(--text-4);
+}
+
+.sh-week-band {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    min-width: 3px;
+    border-radius: 5px;
+    background: var(--orange-gradient);
+    box-shadow: 0 0 10px rgba(240, 110, 50, .25);
+}
+
+.sh-week--compact {
+    gap: 4px;
+}
+
+.sh-week--compact .sh-week-track {
+    height: 14px;
+}
+
+.sh-week--compact .sh-week-band {
+    top: 2px;
+    bottom: 2px;
+}
+
+/* ── Plan editor ────────────────────────────────────────────────────────── */
+.sh-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.sh-editor-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+}
+
+.sh-toggle {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 16px;
+    border: 1px solid var(--line-2);
+    background: var(--fill-1);
+    cursor: pointer;
+}
+
+.sh-toggle.is-on {
+    border-color: var(--orange-tint-line);
+    background: var(--orange-tint);
+}
+
+.sh-toggle input {
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+}
+
+.sh-toggle span {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.sh-toggle b {
+    font-size: 14px;
+    color: var(--text-1);
+}
+
+.sh-toggle small {
+    font-size: 12px;
+    color: var(--text-3);
+}
+
+.sh-preview {
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: var(--fill-1);
+    border: 1px dashed var(--line-2);
+}
+
+.sh-editor-section h4 {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text-1);
+}
+
+.sh-editor-section p {
+    margin: 3px 0 0;
+    font-size: 12px;
+    color: var(--text-4);
+}
+
+.sh-days {
+    display: flex;
+    flex-direction: column;
+}
+
+.sh-day {
+    display: grid;
+    grid-template-columns: 100px minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line-1);
+}
+
+.sh-day-name {
+    padding-top: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-2);
+}
+
+.sh-day-ranges {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.sh-range {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    color: var(--text-4);
+}
+
+.sh-range .ui-input {
+    width: 128px;
+    height: 38px;
+}
+
+.sh-closed {
+    padding-top: 10px;
+    font-size: 12px;
+    color: var(--text-4);
+}
+
+.sh-day > .ui-btn {
+    margin-top: 3px;
+}
+
+.sh-holiday-add {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.sh-holiday-add .ui-input {
+    width: 180px;
+}
+
+.sh-holidays {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: -6px;
+}
+
+.sh-holidays .ui-chip button {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+.sh-editor-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line-1);
+}
+
+.sh-editor-foot > div {
+    display: flex;
+    gap: 8px;
+}
+
+.sh-active {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-2);
+}
+
+/* ── Department table ───────────────────────────────────────────────────── */
+.sh-table {
+    min-width: 860px;
+}
+
+.sh-table .ui-select {
+    min-width: 260px;
+}
+
+.sh-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.sh-grace {
+    width: 84px !important;
+}
+
+.sh-grace:disabled {
+    opacity: .45;
+}
+
+@media (max-width: 640px) {
+    .sh-day {
+        grid-template-columns: 1fr auto;
+    }
+
+    .sh-day-ranges {
+        grid-column: 1 / -1;
+        order: 3;
+    }
+
+    .sh-day-name {
+        padding-top: 6px;
+    }
+}

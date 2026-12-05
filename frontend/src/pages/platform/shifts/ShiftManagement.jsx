@@ -41,6 +41,10 @@ import CreateEditShiftModal, { formatTime12h } from './CreateEditShiftModal';
 import ShiftMembersModal from './ShiftMembersModal';
 import DistributeShiftsModal from './DistributeShiftsModal';
 import BulkAssignShiftModal from './BulkAssignShiftModal';
+import PageHeader from '../../../components/ui/PageHeader';
+import SegmentedTabs from '../../../components/ui/SegmentedTabs';
+import StatusChip from '../../../components/ui/StatusChip';
+import './shifts.css';
 
 export default function ShiftManagement() {
   const {
@@ -284,1383 +288,495 @@ export default function ShiftManagement() {
     const x = new Date(d);
     return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
   };
+  // ── 24h timeline helpers (presentation only) ───────────────────────────────
+  const toMinutes = (t) => {
+    if (!t) return 0;
+    const [h, m] = String(t).split(':').map(Number);
+    return (h || 0) * 60 + (m || 0);
+  };
+  const bandSegments = (start, end) => {
+    const a = toMinutes(start);
+    const b = toMinutes(end);
+    if (b > a) return [[a, b]];
+    return [[a, 1440], [0, b]].filter(([x, y]) => y > x);
+  };
+  const pct = (minutes) => `${(minutes / 1440) * 100}%`;
+  const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const WEEK = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+
+  // Coverage: how many active shifts run in each hour of the day.
+  const coverage = Array.from({ length: 24 }, (_, hour) => {
+    const minute = hour * 60 + 30;
+    return shifts.filter((s) => s.is_active && bandSegments(s.start_time, s.end_time).some(([a, b]) => minute >= a && minute < b)).length;
+  });
+  const maxCoverage = Math.max(1, ...coverage);
+  const uncoveredHours = coverage.filter((c) => c === 0).length;
+
+  const openAssignStaff = () => {
+    if (shifts.length > 0) {
+      const firstActive = shifts.find((s) => s.is_active) || shifts[0];
+      openMemberModal(firstActive);
+    } else {
+      toast.info('Create a shift first.');
+    }
+  };
+
+  const dutySplit = [
+    { key: 'on', value: rosterMetrics.onDuty, label: 'On duty' },
+    { key: 'off', value: rosterMetrics.offDuty, label: 'Off duty' },
+    { key: 'none', value: rosterMetrics.unassigned, label: 'Unassigned' },
+  ];
 
   return (
-    <div
-      style={{
-        width: '100%',
-        margin: 0,
-        padding: '0 0 60px 0',
-        boxSizing: 'border-box',
-        minHeight: '100vh',
-      }}
-    >
-      {/* ─────────────────────────────────────────────────────────────────
-          HEADER & TOP TABS
-         ───────────────────────────────────────────────────────────────── */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'flex-start',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '16px',
-          marginBottom: '20px',
-        }}
-      >
-        <div>
-          <h1
-            style={{
-              margin: '0 0 6px 0',
-              fontSize: '28px',
-              fontWeight: '800',
-              color: '#0f172a',
-              letterSpacing: '-0.02em',
-            }}
-          >
-            Shift Management
-          </h1>
-          <p style={{ margin: 0, color: '#64748b', fontSize: '14px' }}>
-            Configure dynamic operating schedules, assign staff solo or by department, and track real-time duty status.
-          </p>
-        </div>
+    <div className="ui-page sm-page">
+      <PageHeader
+        icon={Clock}
+        crumbs={['Platform', 'Shift management']}
+        title="Shift management"
+        subtitle="Configure operating schedules, assign staff solo or by department, and track real-time duty status."
+        actions={activeTab === 'shifts' ? (
+          <button type="button" className="ui-btn ui-btn--primary" onClick={handleOpenCreate}>
+            <Plus size={16} />
+            New shift
+          </button>
+        ) : (
+          <button type="button" className="ui-btn ui-btn--primary" onClick={openAssignStaff}>
+            <UserCheck size={16} />
+            Assign staff to shift
+          </button>
+        )}
+      />
 
-        {/* Top Action Buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          {activeTab === 'shifts' ? (
-            <button
-              type="button"
-              onClick={handleOpenCreate}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '10px 20px',
-                borderRadius: '10px',
-                background: 'var(--accent, #f26b38)',
-                color: '#ffffff',
-                fontSize: '14px',
-                fontWeight: '700',
-                border: 'none',
-                boxShadow: '0 4px 14px rgba(242, 107, 56, 0.25)',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              <Plus size={18} />
-              <span>New Shift</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                if (shifts.length > 0) {
-                  const firstActive = shifts.find((s) => s.is_active) || shifts[0];
-                  openMemberModal(firstActive);
-                } else {
-                  toast.info('Create a shift first.');
-                }
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '10px 20px',
-                borderRadius: '10px',
-                background: '#2563eb',
-                color: '#ffffff',
-                fontSize: '14px',
-                fontWeight: '700',
-                border: 'none',
-                boxShadow: '0 4px 14px rgba(37, 99, 235, 0.25)',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              <UserCheck size={18} />
-              <span>Assign Staff to Shift</span>
-            </button>
-          )}
-        </div>
-      </div>
+      <SegmentedTabs
+        label="Shift views"
+        value={activeTab}
+        onChange={setActiveTab}
+        options={[
+          { value: 'shifts', label: 'Shift master', icon: Calendar, count: shiftMetrics.total },
+          { value: 'roster', label: 'Staff roster', icon: Users, count: rosterMetrics.totalStaff },
+        ]}
+      />
 
-      {/* Top Tab Bar Navigation */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          borderBottom: '2px solid #e2e8f0',
-          marginBottom: '24px',
-          background: 'transparent',
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => setActiveTab('shifts')}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '12px 18px',
-            border: 'none',
-            borderBottom: activeTab === 'shifts' ? '3px solid #2563eb' : '3px solid transparent',
-            marginBottom: '-2px',
-            background: 'transparent',
-            color: activeTab === 'shifts' ? '#2563eb' : '#64748b',
-            fontSize: '15px',
-            fontWeight: activeTab === 'shifts' ? '700' : '600',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-          }}
-        >
-          <Clock size={18} />
-          <span>Shift Master</span>
-          <span
-            style={{
-              fontSize: '12px',
-              padding: '2px 8px',
-              borderRadius: '10px',
-              background: activeTab === 'shifts' ? '#eff6ff' : '#f1f5f9',
-              color: activeTab === 'shifts' ? '#2563eb' : '#64748b',
-              fontWeight: '700',
-            }}
-          >
-            {shifts.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('roster')}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '12px 18px',
-            border: 'none',
-            borderBottom: activeTab === 'roster' ? '3px solid #2563eb' : '3px solid transparent',
-            marginBottom: '-2px',
-            background: 'transparent',
-            color: activeTab === 'roster' ? '#2563eb' : '#64748b',
-            fontSize: '15px',
-            fontWeight: activeTab === 'roster' ? '700' : '600',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-          }}
-        >
-          <Users size={18} />
-          <span>Staff Roster & Assignments</span>
-          <span
-            style={{
-              fontSize: '12px',
-              padding: '2px 8px',
-              borderRadius: '10px',
-              background: activeTab === 'roster' ? '#eff6ff' : '#f1f5f9',
-              color: activeTab === 'roster' ? '#2563eb' : '#64748b',
-              fontWeight: '700',
-            }}
-          >
-            {roster.length}
-          </span>
-        </button>
-
-      </div>
-
-
-      {/* ─────────────────────────────────────────────────────────────────
-          TAB 1: SHIFT MASTER VIEW
-         ───────────────────────────────────────────────────────────────── */}
+      {/* ── TAB 1: SHIFT MASTER — 24h timeline board ─────────────────────── */}
       {activeTab === 'shifts' && (
         <>
-          {/* Metric Stat Cards */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-              gap: '16px',
-              marginBottom: '24px',
-            }}
-          >
-            {/* Total Shifts */}
-            <div
-              style={{
-                background: '#ffffff',
-                borderRadius: '12px',
-                padding: '18px 20px',
-                border: '1px solid #e2e8f0',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '14px',
-              }}
-            >
-              <div
-                style={{
-                  width: '42px',
-                  height: '42px',
-                  borderRadius: '10px',
-                  background: '#eff6ff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#2563eb',
-                }}
-              >
-                <Clock size={22} />
-              </div>
+          <section className="ui-card sm-coverage" aria-label="24 hour coverage">
+            <div className="sm-coverage-head">
               <div>
-                <div style={{ fontSize: '13px', color: '#64748b', fontWeight: '600' }}>Total Shifts</div>
-                <div style={{ fontSize: '22px', fontWeight: '800', color: '#0f172a' }}>{shiftMetrics.total}</div>
+                <span className="sm-eyebrow">Today&apos;s coverage</span>
+                <h2>
+                  {uncoveredHours === 0 ? 'Covered around the clock' : `${uncoveredHours}h without an active shift`}
+                </h2>
+              </div>
+              <div className="ui-stats sm-stats">
+                <div className="ui-stat"><span>Active shifts</span><b>{shiftMetrics.active}<small>/{shiftMetrics.total}</small></b></div>
+                <div className="ui-stat"><span>Overnight</span><b>{shiftMetrics.overnight}</b></div>
+                <div className="ui-stat"><span>Assigned staff</span><b>{shiftMetrics.totalAssigned}</b></div>
               </div>
             </div>
-
-            {/* Active Shifts */}
-            <div
-              style={{
-                background: '#ffffff',
-                borderRadius: '12px',
-                padding: '18px 20px',
-                border: '1px solid #e2e8f0',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '14px',
-              }}
-            >
-              <div
-                style={{
-                  width: '42px',
-                  height: '42px',
-                  borderRadius: '10px',
-                  background: '#ecfdf5',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#059669',
-                }}
-              >
-                <CheckCircle2 size={22} />
-              </div>
-              <div>
-                <div style={{ fontSize: '13px', color: '#64748b', fontWeight: '600' }}>Active Shifts</div>
-                <div style={{ fontSize: '22px', fontWeight: '800', color: '#0f172a' }}>{shiftMetrics.active}</div>
-              </div>
+            <div className="sm-histogram" role="img" aria-label="Active shifts per hour">
+              {coverage.map((count, hour) => (
+                <span
+                  key={hour}
+                  className={`${count === 0 ? 'is-gap' : ''} ${hour === now.getHours() ? 'is-now' : ''}`}
+                  style={{ '--h': `${Math.max(8, (count / maxCoverage) * 100)}%` }}
+                  title={`${String(hour).padStart(2, '0')}:00 — ${count} active shift${count === 1 ? '' : 's'}`}
+                />
+              ))}
             </div>
-
-            {/* Overnight Shifts */}
-            <div
-              style={{
-                background: '#ffffff',
-                borderRadius: '12px',
-                padding: '18px 20px',
-                border: '1px solid #e2e8f0',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '14px',
-              }}
-            >
-              <div
-                style={{
-                  width: '42px',
-                  height: '42px',
-                  borderRadius: '10px',
-                  background: '#f5f3ff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#7c3aed',
-                }}
-              >
-                <Moon size={22} />
-              </div>
-              <div>
-                <div style={{ fontSize: '13px', color: '#64748b', fontWeight: '600' }}>Overnight Shifts</div>
-                <div style={{ fontSize: '22px', fontWeight: '800', color: '#0f172a' }}>{shiftMetrics.overnight}</div>
-              </div>
+            <div className="sm-axis" aria-hidden="true">
+              {[0, 3, 6, 9, 12, 15, 18, 21, 24].map((h) => (
+                <span key={h} style={{ left: pct(h * 60) }}>{String(h % 24).padStart(2, '0')}</span>
+              ))}
             </div>
+          </section>
 
-            {/* Total Assigned Staff */}
-            <div
-              style={{
-                background: '#ffffff',
-                borderRadius: '12px',
-                padding: '18px 20px',
-                border: '1px solid #e2e8f0',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '14px',
-              }}
-            >
-              <div
-                style={{
-                  width: '42px',
-                  height: '42px',
-                  borderRadius: '10px',
-                  background: '#fff7ed',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#ea580c',
-                }}
-              >
-                <Users size={22} />
-              </div>
-              <div>
-                <div style={{ fontSize: '13px', color: '#64748b', fontWeight: '600' }}>Assigned Staff</div>
-                <div style={{ fontSize: '22px', fontWeight: '800', color: '#0f172a' }}>{shiftMetrics.totalAssigned}</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Filter and Search Bar */}
-          <div
-            style={{
-              background: '#ffffff',
-              borderRadius: '12px',
-              padding: '14px 18px',
-              border: '1px solid #e2e8f0',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '14px',
-              marginBottom: '20px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: '260px' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  background: '#f8fafc',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: '8px',
-                  padding: '8px 12px',
-                  flex: 1,
-                  maxWidth: '380px',
-                }}
-              >
-                <Search size={16} color="#94a3b8" />
+          <section className="ui-card ui-card--flush sm-board">
+            <div className="sm-toolbar">
+              <div className="ui-search">
+                <Search size={16} />
                 <input
                   type="text"
-                  placeholder="Search shifts or code..."
+                  placeholder="Search shifts or code…"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  style={{
-                    border: 'none',
-                    background: 'transparent',
-                    outline: 'none',
-                    fontSize: '13px',
-                    width: '100%',
-                  }}
+                  aria-label="Search shifts"
                 />
               </div>
-
-              {/* Status Filter Buttons */}
-              <div style={{ display: 'flex', gap: '4px', background: '#f1f5f9', padding: '3px', borderRadius: '8px' }}>
-                {['ALL', 'ACTIVE', 'INACTIVE'].map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setStatusFilter(st)}
-                    style={{
-                      padding: '5px 12px',
-                      borderRadius: '6px',
-                      border: 'none',
-                      fontSize: '12px',
-                      fontWeight: '700',
-                      cursor: 'pointer',
-                      background: statusFilter === st ? '#ffffff' : 'transparent',
-                      color: statusFilter === st ? '#1e293b' : '#64748b',
-                      boxShadow: statusFilter === st ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                      transition: 'all 0.15s ease',
-                    }}
-                  >
-                    {st === 'ALL' ? 'All' : st === 'ACTIVE' ? 'Active' : 'Inactive'}
-                  </button>
-                ))}
-              </div>
+              <SegmentedTabs
+                size="sm"
+                label="Status"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={[
+                  { value: 'ALL', label: 'All' },
+                  { value: 'ACTIVE', label: 'Active' },
+                  { value: 'INACTIVE', label: 'Inactive' },
+                ]}
+              />
+              <button type="button" className="ui-btn ui-btn--secondary sm-push" onClick={() => fetchShifts(true)}>
+                <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+                Refresh
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => fetchShifts(true)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '8px 14px',
-                borderRadius: '8px',
-                border: '1px solid #e2e8f0',
-                background: '#ffffff',
-                color: '#475569',
-                fontSize: '13px',
-                fontWeight: '600',
-                cursor: 'pointer',
-              }}
-            >
-              <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
-              <span>Refresh</span>
-            </button>
-          </div>
-
-          {/* Shifts Master Table */}
-          <div
-            style={{
-              background: '#ffffff',
-              borderRadius: '12px',
-              border: '1px solid #e2e8f0',
-              boxShadow: '0 2px 10px rgba(0,0,0,0.02)',
-              overflow: 'hidden',
-            }}
-          >
             {isLoading ? (
-              <div style={{ padding: '60px', textAlign: 'center', color: '#64748b' }}>
-                <Loader2 size={32} className="animate-spin" style={{ margin: '0 auto 12px' }} />
-                <div style={{ fontSize: '14px', fontWeight: '600' }}>Loading shift master...</div>
+              <div className="ui-empty">
+                <Loader2 size={28} className="animate-spin" color="var(--orange-soft)" />
+                <span>Loading shift master…</span>
               </div>
             ) : filteredShifts.length === 0 ? (
-              <div style={{ padding: '60px', textAlign: 'center', color: '#64748b' }}>
-                <Clock size={40} color="#94a3b8" style={{ margin: '0 auto 12px' }} />
-                <div style={{ fontSize: '16px', fontWeight: '700', color: '#1e293b' }}>
-                  No shifts found
-                </div>
-                <div style={{ fontSize: '13px', marginTop: '4px' }}>
-                  Create your organization's first dynamic shift to get started.
-                </div>
+              <div className="ui-empty">
+                <span className="ui-empty-icon"><Clock size={22} /></span>
+                <b>No shifts found</b>
+                <span>Create your organization&apos;s first dynamic shift to get started.</span>
               </div>
             ) : (
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-                <thead>
-                  <tr
-                    style={{
-                      background: '#f8fafc',
-                      borderBottom: '1px solid #e2e8f0',
-                      color: '#475569',
-                      fontSize: '11px',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
-                      fontWeight: '700',
-                    }}
-                  >
-                    <th style={{ padding: '14px 20px' }}>Shift Details</th>
-                    <th style={{ padding: '14px 16px' }}>Schedule Window</th>
-                    <th style={{ padding: '14px 16px' }}>Working Days</th>
-                    <th style={{ padding: '14px 16px' }}>Timezone</th>
-                    <th style={{ padding: '14px 16px' }}>Assigned Staff</th>
-                    <th style={{ padding: '14px 16px' }}>Status</th>
-                    <th style={{ padding: '14px 20px', textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <>
+                <div className="sm-row sm-row--head" aria-hidden="true">
+                  <span>Shift</span>
+                  <span className="sm-track-head">
+                    {[0, 6, 12, 18].map((h) => (
+                      <i key={h} style={{ left: pct(h * 60) }}>{String(h).padStart(2, '0')}:00</i>
+                    ))}
+                  </span>
+                  <span>Days</span>
+                  <span>Staff</span>
+                  <span />
+                </div>
+                <ul className="sm-rows">
                   {filteredShifts.map((shift) => {
                     const isOvernight = shift.start_time > shift.end_time;
                     const isToggling = togglingId === shift.shift_id;
                     const duration = getDurationString(shift.start_time, shift.end_time);
+                    const days = Array.isArray(shift.working_days) ? shift.working_days.map((d) => String(d).toUpperCase()) : [];
 
                     return (
-                      <tr
-                        key={shift.shift_id}
-                        style={{
-                          borderBottom: '1px solid #f1f5f9',
-                          transition: 'background 0.15s ease',
-                        }}
-                        onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
-                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                      >
-                        {/* Shift Name & Code */}
-                        <td style={{ padding: '16px 20px' }}>
-                          <div style={{ fontWeight: '700', fontSize: '14px', color: '#0f172a' }}>
-                            {shift.shift_name}
-                          </div>
-                          <div
-                            style={{
-                              fontSize: '12px',
-                              color: '#64748b',
-                              fontFamily: 'monospace',
-                              marginTop: '2px',
-                            }}
-                          >
-                            {shift.shift_code}
-                          </div>
-                        </td>
+                      <li key={shift.shift_id} className={`sm-row ${shift.is_active ? '' : 'is-inactive'}`}>
+                        <div className="sm-shift">
+                          <span className={`sm-shift-icon ${isOvernight ? 'is-night' : ''}`}>
+                            {isOvernight ? <Moon size={16} /> : <Sun size={16} />}
+                          </span>
+                          <span className="sm-shift-text">
+                            <b>{shift.shift_name}</b>
+                            <small>
+                              <span className="sm-mono">{shift.shift_code}</span>
+                              <span className="sm-sep">·</span>
+                              <Globe size={11} /> {shift.timezone || 'Asia/Kolkata'}
+                            </small>
+                          </span>
+                        </div>
 
-                        {/* Schedule Window */}
-                        <td style={{ padding: '16px 16px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span style={{ fontWeight: '700', fontSize: '13px', color: '#1e293b' }}>
-                              {formatTime12h(shift.start_time)} – {formatTime12h(shift.end_time)}
-                            </span>
+                        <div className="sm-track" title={`${formatTime12h(shift.start_time)} – ${formatTime12h(shift.end_time)} (${duration})`}>
+                          {[6, 12, 18].map((h) => <i key={h} className="sm-grid" style={{ left: pct(h * 60) }} />)}
+                          {bandSegments(shift.start_time, shift.end_time).map(([a, b]) => (
                             <span
-                              style={{
-                                fontSize: '11px',
-                                padding: '2px 6px',
-                                borderRadius: '4px',
-                                background: '#f1f5f9',
-                                color: '#64748b',
-                                fontWeight: '600',
-                              }}
-                            >
-                              {duration}
+                              key={a}
+                              className={`sm-band ${isOvernight ? 'is-night' : ''}`}
+                              style={{ left: pct(a), width: pct(b - a) }}
+                            />
+                          ))}
+                          <i className="sm-now" style={{ left: pct(nowMinutes) }} />
+                          <span className="sm-track-label">
+                            {formatTime12h(shift.start_time)} – {formatTime12h(shift.end_time)}
+                            <em>{duration}</em>
+                            {isOvernight && <em className="sm-night-tag">Overnight</em>}
+                          </span>
+                        </div>
+
+                        <div className="sm-days" aria-label={days.length ? `Works ${days.join(', ').toLowerCase()}` : 'No working days'}>
+                          {WEEK.map((day) => (
+                            <span key={day} className={days.includes(day) ? 'is-on' : ''} title={day.charAt(0) + day.slice(1).toLowerCase()}>
+                              {day.charAt(0)}
                             </span>
-                          </div>
+                          ))}
+                        </div>
 
-                          {isOvernight && (
-                            <div
-                              style={{
-                                marginTop: '4px',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                fontSize: '11px',
-                                fontWeight: '700',
-                                color: '#7c3aed',
-                                background: '#f5f3ff',
-                                padding: '2px 6px',
-                                borderRadius: '4px',
-                              }}
-                            >
-                              <Moon size={11} />
-                              <span>Overnight Shift</span>
-                            </div>
-                          )}
-                        </td>
+                        <button
+                          type="button"
+                          className={`sm-staff ${shift.active_member_count > 0 ? 'has-staff' : ''}`}
+                          onClick={() => viewShiftRoster(shift)}
+                          title="View assigned staff in the Roster"
+                        >
+                          <Users size={13} />
+                          {shift.active_member_count || 0} active
+                        </button>
 
-                        {/* Working Days */}
-                        <td style={{ padding: '16px 16px' }}>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', maxWidth: '240px' }}>
-                            {Array.isArray(shift.working_days) && shift.working_days.length > 0 ? (
-                              shift.working_days.map((day) => (
-                                <span
-                                  key={day}
-                                  style={{
-                                    fontSize: '11px',
-                                    fontWeight: '600',
-                                    padding: '2px 6px',
-                                    borderRadius: '4px',
-                                    background: '#eff6ff',
-                                    color: '#1d4ed8',
-                                  }}
-                                >
-                                  {day.substring(0, 3)}
-                                </span>
-                              ))
-                            ) : (
-                              <span style={{ fontSize: '12px', color: '#94a3b8' }}>None</span>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* Timezone */}
-                        <td style={{ padding: '16px 16px' }}>
-                          <div
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                              fontSize: '12px',
-                              color: '#475569',
-                            }}
-                          >
-                            <Globe size={13} color="#94a3b8" />
-                            <span>{shift.timezone || 'Asia/Kolkata'}</span>
-                          </div>
-                        </td>
-
-                        {/* Assigned Staff */}
-                        <td style={{ padding: '16px 16px' }}>
+                        <div className="sm-actions">
                           <button
                             type="button"
-                            onClick={() => viewShiftRoster(shift)}
-                            title="View assigned staff in the Roster"
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '6px',
-                              padding: '5px 12px',
-                              borderRadius: '20px',
-                              background: shift.active_member_count > 0 ? '#ecfdf5' : '#f1f5f9',
-                              color: shift.active_member_count > 0 ? '#059669' : '#64748b',
-                              border: `1px solid ${shift.active_member_count > 0 ? '#a7f3d0' : '#e2e8f0'}`,
-                              fontSize: '12px',
-                              fontWeight: '700',
-                              cursor: 'pointer',
-                              transition: 'all 0.15s ease',
-                            }}
+                            role="switch"
+                            aria-checked={Boolean(shift.is_active)}
+                            className={`sm-switch ${shift.is_active ? 'is-on' : ''}`}
+                            onClick={() => handleToggleStatus(shift)}
+                            disabled={isToggling}
+                            aria-label={`Toggle active status for ${shift.shift_name}`}
+                            title={shift.is_active ? 'Active — click to deactivate' : 'Inactive — click to activate'}
                           >
-                            <Users size={13} />
-                            <span>{shift.active_member_count || 0} active</span>
+                            <span />
                           </button>
-                        </td>
-
-                        {/* Status Toggle Switch */}
-                        <td style={{ padding: '16px 16px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <button
-                              type="button"
-                              onClick={() => handleToggleStatus(shift)}
-                              disabled={isToggling}
-                              aria-label={`Toggle active status for ${shift.shift_name}`}
-                              style={{
-                                width: '40px',
-                                height: '22px',
-                                borderRadius: '12px',
-                                background: shift.is_active ? '#10b981' : '#cbd5e1',
-                                border: 'none',
-                                position: 'relative',
-                                cursor: isToggling ? 'not-allowed' : 'pointer',
-                                transition: 'background 0.2s ease',
-                                padding: 0,
-                                flexShrink: 0,
-                              }}
-                            >
-                              <div
-                                style={{
-                                  width: '16px',
-                                  height: '16px',
-                                  borderRadius: '50%',
-                                  background: '#ffffff',
-                                  position: 'absolute',
-                                  top: '3px',
-                                  left: shift.is_active ? '21px' : '3px',
-                                  transition: 'left 0.2s ease',
-                                  boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                                }}
-                              />
-                            </button>
-
-                            <span
-                              style={{
-                                fontSize: '12px',
-                                fontWeight: '700',
-                                color: shift.is_active ? '#059669' : '#94a3b8',
-                              }}
-                            >
-                              {shift.is_active ? 'Active' : 'Inactive'}
-                            </span>
-                          </div>
-                        </td>
-
-                        {/* Actions */}
-                        <td style={{ padding: '16px 20px', textAlign: 'right' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }}>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEdit(shift)}
-                              title="Edit shift"
-                              style={{
-                                padding: '6px',
-                                background: 'transparent',
-                                border: 'none',
-                                color: '#64748b',
-                                cursor: 'pointer',
-                                borderRadius: '6px',
-                              }}
-                            >
-                              <Edit2 size={16} />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteShift(shift)}
-                              title="Delete shift"
-                              style={{
-                                padding: '6px',
-                                background: 'transparent',
-                                border: 'none',
-                                color: '#ef4444',
-                                cursor: 'pointer',
-                                borderRadius: '6px',
-                              }}
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
+                          <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" onClick={() => handleOpenEdit(shift)} title="Edit shift" aria-label={`Edit ${shift.shift_name}`}>
+                            <Edit2 size={15} />
+                          </button>
+                          <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm sm-danger" onClick={() => handleDeleteShift(shift)} title="Delete shift" aria-label={`Delete ${shift.shift_name}`}>
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </li>
                     );
                   })}
-                </tbody>
-              </table>
+                </ul>
+              </>
             )}
-          </div>
+          </section>
         </>
       )}
 
-      {/* ─────────────────────────────────────────────────────────────────
-          TAB 2: STAFF ROSTER & ASSIGNMENTS VIEW
-         ───────────────────────────────────────────────────────────────── */}
+      {/* ── TAB 2: STAFF ROSTER & ASSIGNMENTS ─────────────────────────────── */}
       {activeTab === 'roster' && (
         <>
-          {/* Roster Stat Cards */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-              gap: '16px',
-              marginBottom: '24px',
-            }}
-          >
-            {/* Total Staff */}
-            <div
-              style={{
-                background: '#ffffff',
-                borderRadius: '12px',
-                padding: '18px 20px',
-                border: '1px solid #e2e8f0',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '14px',
-              }}
-            >
-              <div
-                style={{
-                  width: '42px',
-                  height: '42px',
-                  borderRadius: '10px',
-                  background: '#eff6ff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#2563eb',
-                }}
-              >
-                <Users size={22} />
-              </div>
-              <div>
-                <div style={{ fontSize: '13px', color: '#64748b', fontWeight: '600' }}>Total Staff Members</div>
-                <div style={{ fontSize: '22px', fontWeight: '800', color: '#0f172a' }}>{rosterMetrics.totalStaff}</div>
-              </div>
+          <section className="ui-card ui-card--tight sm-duty">
+            <div className="sm-duty-total">
+              <span className="sm-eyebrow">Live duty</span>
+              <b>{rosterMetrics.onDuty}<small> of {rosterMetrics.totalStaff} on duty</small></b>
             </div>
-
-            {/* Live ON DUTY */}
-            <div
-              style={{
-                background: '#ffffff',
-                borderRadius: '12px',
-                padding: '18px 20px',
-                border: '1px solid #a7f3d0',
-                boxShadow: '0 2px 8px rgba(16, 185, 129, 0.08)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '14px',
-              }}
-            >
-              <div
-                style={{
-                  width: '42px',
-                  height: '42px',
-                  borderRadius: '10px',
-                  background: '#ecfdf5',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#059669',
-                }}
-              >
-                <CheckCircle2 size={22} />
-              </div>
-              <div>
-                <div style={{ fontSize: '13px', color: '#059669', fontWeight: '700' }}>Currently ON DUTY</div>
-                <div style={{ fontSize: '22px', fontWeight: '800', color: '#065f46' }}>{rosterMetrics.onDuty}</div>
-              </div>
+            <div className="sm-duty-bar" aria-hidden="true">
+              {dutySplit.map((part) => (
+                <span key={part.key} className={`sm-duty-${part.key}`} style={{ flex: Math.max(part.value, 0.0001) }} />
+              ))}
             </div>
-
-            {/* Currently OFF DUTY */}
-            <div
-              style={{
-                background: '#ffffff',
-                borderRadius: '12px',
-                padding: '18px 20px',
-                border: '1px solid #e2e8f0',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '14px',
-              }}
-            >
-              <div
-                style={{
-                  width: '42px',
-                  height: '42px',
-                  borderRadius: '10px',
-                  background: '#f8fafc',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#64748b',
-                }}
-              >
-                <Moon size={22} />
-              </div>
-              <div>
-                <div style={{ fontSize: '13px', color: '#64748b', fontWeight: '600' }}>Currently OFF DUTY</div>
-                <div style={{ fontSize: '22px', fontWeight: '800', color: '#0f172a' }}>{rosterMetrics.offDuty}</div>
-              </div>
+            <div className="sm-duty-legend">
+              {dutySplit.map((part) => (
+                <button
+                  key={part.key}
+                  type="button"
+                  className={`sm-duty-key sm-duty-key--${part.key}`}
+                  onClick={() => setRosterDutyFilter({ on: 'ON_DUTY', off: 'OFF_DUTY', none: 'UNASSIGNED' }[part.key])}
+                >
+                  <i /> {part.label} <b>{part.value}</b>
+                </button>
+              ))}
             </div>
+          </section>
 
-            {/* Unassigned Staff */}
-            <div
-              style={{
-                background: '#ffffff',
-                borderRadius: '12px',
-                padding: '18px 20px',
-                border: '1px solid #e2e8f0',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '14px',
-              }}
-            >
-              <div
-                style={{
-                  width: '42px',
-                  height: '42px',
-                  borderRadius: '10px',
-                  background: '#fff1f2',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#e11d48',
-                }}
-              >
-                <UserX size={22} />
-              </div>
-              <div>
-                <div style={{ fontSize: '13px', color: '#64748b', fontWeight: '600' }}>No Shift Assigned</div>
-                <div style={{ fontSize: '22px', fontWeight: '800', color: '#0f172a' }}>{rosterMetrics.unassigned}</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Roster Filters Toolbar */}
-          <div
-            style={{
-              background: '#ffffff',
-              borderRadius: '12px',
-              padding: '14px 18px',
-              border: '1px solid #e2e8f0',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '14px',
-              marginBottom: '20px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, flexWrap: 'wrap' }}>
-              {/* Search */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  background: '#f8fafc',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: '8px',
-                  padding: '8px 12px',
-                  minWidth: '240px',
-                }}
-              >
-                <Search size={16} color="#94a3b8" />
+          <section className="ui-card ui-card--flush sm-roster">
+            <div className="sm-toolbar">
+              <div className="ui-search">
+                <Search size={16} />
                 <input
                   type="text"
-                  placeholder="Search staff by name or email..."
+                  placeholder="Search staff by name or email…"
                   value={rosterSearch}
                   onChange={(e) => setRosterSearch(e.target.value)}
-                  style={{
-                    border: 'none',
-                    background: 'transparent',
-                    outline: 'none',
-                    fontSize: '13px',
-                    width: '100%',
-                  }}
+                  aria-label="Search staff"
                 />
               </div>
-
-              {/* Department Filter Dropdown */}
-              <select
-                value={rosterDeptFilter}
-                onChange={(e) => setRosterDeptFilter(e.target.value)}
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid #cbd5e1',
-                  background: '#ffffff',
-                  fontSize: '13px',
-                  outline: 'none',
-                  color: '#334155',
-                }}
-              >
-                <option value="">All Departments</option>
+              <select className="ui-select sm-select" value={rosterDeptFilter} onChange={(e) => setRosterDeptFilter(e.target.value)} aria-label="Department">
+                <option value="">All departments</option>
                 {departments.map((d) => (
-                  <option key={d.department_id} value={d.department_id}>
-                    {d.department_name}
-                  </option>
+                  <option key={d.department_id} value={d.department_id}>{d.department_name}</option>
                 ))}
               </select>
-
-              {/* Shift Filter Dropdown */}
-              <select
-                value={rosterShiftFilter}
-                onChange={(e) => setRosterShiftFilter(e.target.value)}
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid #cbd5e1',
-                  background: '#ffffff',
-                  fontSize: '13px',
-                  outline: 'none',
-                  color: '#334155',
-                }}
-              >
-                <option value="ALL">All Shifts</option>
-                <option value="UNASSIGNED">Unassigned Only</option>
+              <select className="ui-select sm-select" value={rosterShiftFilter} onChange={(e) => setRosterShiftFilter(e.target.value)} aria-label="Shift">
+                <option value="ALL">All shifts</option>
+                <option value="UNASSIGNED">Unassigned only</option>
                 {shifts.map((s) => (
-                  <option key={s.shift_id} value={s.shift_id}>
-                    {s.shift_name}
-                  </option>
+                  <option key={s.shift_id} value={s.shift_id}>{s.shift_name}</option>
                 ))}
               </select>
+              <SegmentedTabs
+                size="sm"
+                label="Duty"
+                value={rosterDutyFilter}
+                onChange={setRosterDutyFilter}
+                options={[
+                  { value: 'ALL', label: 'All' },
+                  { value: 'ON_DUTY', label: 'On duty' },
+                  { value: 'OFF_DUTY', label: 'Off duty' },
+                  { value: 'UNASSIGNED', label: 'Unassigned' },
+                ]}
+              />
+              <div className="sm-push sm-toolbar-actions">
+                <button type="button" className="ui-btn ui-btn--secondary" onClick={() => setIsDistributeOpen(true)} title="Split a department across shifts in one step">
+                  <Shuffle size={14} />
+                  Distribute department
+                </button>
+                <button type="button" className="ui-btn ui-btn--secondary ui-btn--icon" onClick={() => fetchRoster()} title="Refresh roster" aria-label="Refresh roster">
+                  <RefreshCw size={14} className={isLoadingRoster ? 'animate-spin' : ''} />
+                </button>
+              </div>
+            </div>
 
-              {/* Duty Filter Pills */}
-              <div style={{ display: 'flex', gap: '4px', background: '#f1f5f9', padding: '3px', borderRadius: '8px' }}>
-                {[
-                  { key: 'ALL', label: 'All' },
-                  { key: 'ON_DUTY', label: '● On Duty' },
-                  { key: 'OFF_DUTY', label: '○ Off Duty' },
-                  { key: 'UNASSIGNED', label: 'Unassigned' },
-                ].map(({ key, label }) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setRosterDutyFilter(key)}
-                    style={{
-                      padding: '5px 12px',
-                      borderRadius: '6px',
-                      border: 'none',
-                      fontSize: '12px',
-                      fontWeight: '700',
-                      cursor: 'pointer',
-                      background: rosterDutyFilter === key ? '#ffffff' : 'transparent',
-                      color:
-                        rosterDutyFilter === key
-                          ? key === 'ON_DUTY'
-                            ? '#059669'
-                            : '#1e293b'
-                          : '#64748b',
-                      boxShadow: rosterDutyFilter === key ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                      transition: 'all 0.15s ease',
-                    }}
-                  >
-                    {label}
+            {selectedUsers.length > 0 && (
+              <div className="sm-bulk">
+                <strong>{selectedUsers.length} selected</strong>
+                <div>
+                  <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={() => setIsBulkAssignOpen(true)}>
+                    Assign shift
                   </button>
-                ))}
+                  <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => setSelectedUserIds(new Set())}>
+                    Clear
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => setIsDistributeOpen(true)}
-              title="Split a department across shifts in one step"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '8px 14px',
-                borderRadius: '8px',
-                border: 'none',
-                background: '#2563eb',
-                color: '#ffffff',
-                fontSize: '13px',
-                fontWeight: '700',
-                cursor: 'pointer',
-              }}
-            >
-              <Shuffle size={14} />
-              <span>Distribute department</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => fetchRoster()}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '8px 14px',
-                borderRadius: '8px',
-                border: '1px solid #e2e8f0',
-                background: '#ffffff',
-                color: '#475569',
-                fontSize: '13px',
-                fontWeight: '600',
-                cursor: 'pointer',
-              }}
-            >
-              <RefreshCw size={14} className={isLoadingRoster ? 'animate-spin' : ''} />
-              <span>Refresh Roster</span>
-            </button>
-            </div>
-          </div>
-
-          {selectedUsers.length > 0 && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '12px',
-                flexWrap: 'wrap',
-                padding: '10px 16px',
-                marginBottom: '12px',
-                borderRadius: '10px',
-                background: '#eff6ff',
-                border: '1px solid #bfdbfe',
-                fontSize: '13px',
-                color: '#1e3a8a',
-              }}
-            >
-              <strong>{selectedUsers.length} selected</strong>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button
-                  type="button"
-                  onClick={() => setIsBulkAssignOpen(true)}
-                  style={{ padding: '6px 14px', borderRadius: '8px', border: 'none', background: '#2563eb', color: '#ffffff', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}
-                >
-                  Assign shift
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedUserIds(new Set())}
-                  style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #bfdbfe', background: '#ffffff', color: '#1d4ed8', fontSize: '12px', fontWeight: '600', cursor: 'pointer' }}
-                >
-                  Clear
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Roster Table */}
-          <div
-            style={{
-              background: '#ffffff',
-              borderRadius: '12px',
-              border: '1px solid #e2e8f0',
-              boxShadow: '0 2px 10px rgba(0,0,0,0.02)',
-              overflow: 'hidden',
-            }}
-          >
             {isLoadingRoster ? (
-              <div style={{ padding: '60px', textAlign: 'center', color: '#64748b' }}>
-                <Loader2 size={32} className="animate-spin" style={{ margin: '0 auto 12px' }} />
-                <div style={{ fontSize: '14px', fontWeight: '600' }}>Evaluating live staff duty roster...</div>
+              <div className="ui-empty">
+                <Loader2 size={28} className="animate-spin" color="var(--orange-soft)" />
+                <span>Evaluating live staff duty roster…</span>
               </div>
             ) : filteredRoster.length === 0 ? (
-              <div style={{ padding: '60px', textAlign: 'center', color: '#64748b' }}>
-                <Users size={40} color="#94a3b8" style={{ margin: '0 auto 12px' }} />
-                <div style={{ fontSize: '16px', fontWeight: '700', color: '#1e293b' }}>
-                  No matching employees found
-                </div>
-                <div style={{ fontSize: '13px', marginTop: '4px' }}>
-                  Adjust your search or filter settings to view staff assignments.
-                </div>
+              <div className="ui-empty">
+                <span className="ui-empty-icon"><Users size={22} /></span>
+                <b>No matching employees found</b>
+                <span>Adjust your search or filter settings to view staff assignments.</span>
               </div>
             ) : (
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-                <thead>
-                  <tr
-                    style={{
-                      background: '#f8fafc',
-                      borderBottom: '1px solid #e2e8f0',
-                      color: '#475569',
-                      fontSize: '11px',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
-                      fontWeight: '700',
-                    }}
-                  >
-                    <th style={{ padding: '14px 0 14px 20px', width: '32px' }}>
-                      <input
-                        type="checkbox"
-                        aria-label="Select all shown"
-                        checked={allFilteredSelected}
-                        onChange={toggleAllFiltered}
-                        style={{ cursor: 'pointer' }}
-                      />
-                    </th>
-                    <th style={{ padding: '14px 20px' }}>Employee</th>
-                    <th style={{ padding: '14px 16px' }}>Department</th>
-                    <th style={{ padding: '14px 16px' }}>Assigned Shift</th>
-                    <th style={{ padding: '14px 16px' }}>Schedule Window</th>
-                    <th style={{ padding: '14px 16px' }}>Live Duty Status</th>
-                    <th style={{ padding: '14px 16px' }}>Effective Dates</th>
-                    <th style={{ padding: '14px 20px', textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredRoster.map((user) => {
-                    const isDutyActive = user.is_on_duty;
-                    const hasShift = !!user.shift_id;
-                    const isOvernight = user.start_time && user.end_time && user.start_time > user.end_time;
+              <div className="ui-table-wrap">
+                <table className="ui-table sm-table">
+                  <thead>
+                    <tr>
+                      <th className="sm-check">
+                        <input type="checkbox" aria-label="Select all shown" checked={allFilteredSelected} onChange={toggleAllFiltered} />
+                      </th>
+                      <th>Employee</th>
+                      <th>Department</th>
+                      <th>Assigned shift</th>
+                      <th>Schedule</th>
+                      <th>Duty</th>
+                      <th>Effective</th>
+                      <th aria-label="Actions" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredRoster.map((user) => {
+                      const isDutyActive = user.is_on_duty;
+                      const hasShift = !!user.shift_id;
+                      const isOvernight = user.start_time && user.end_time && user.start_time > user.end_time;
+                      const displayName = user.name || user.platform_user_name;
 
-                    return (
-                      <tr
-                        key={user.platform_user_id}
-                        style={{
-                          borderBottom: '1px solid #f1f5f9',
-                          transition: 'background 0.15s ease',
-                        }}
-                        onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
-                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                      >
-                        <td style={{ padding: '14px 0 14px 20px' }}>
-                          <input
-                            type="checkbox"
-                            aria-label={`Select ${user.name || user.platform_user_name}`}
-                            checked={selectedUserIds.has(user.platform_user_id)}
-                            onChange={() => toggleUserSelected(user.platform_user_id)}
-                            style={{ cursor: 'pointer' }}
-                          />
-                        </td>
-
-                        {/* Employee Details with Avatar */}
-                        <td style={{ padding: '14px 20px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                            <div
-                              style={{
-                                width: '36px',
-                                height: '36px',
-                                borderRadius: '50%',
-                                background: hasShift ? '#3b82f6' : '#94a3b8',
-                                color: '#ffffff',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontWeight: '700',
-                                fontSize: '13px',
-                                flexShrink: 0,
-                              }}
-                            >
-                              {getInitials(user.name || user.platform_user_name)}
+                      return (
+                        <tr key={user.platform_user_id} className={selectedUserIds.has(user.platform_user_id) ? 'is-selected' : ''}>
+                          <td className="sm-check">
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${displayName}`}
+                              checked={selectedUserIds.has(user.platform_user_id)}
+                              onChange={() => toggleUserSelected(user.platform_user_id)}
+                            />
+                          </td>
+                          <td>
+                            <div className="ui-cell-main">
+                              <span className={`sm-avatar ${hasShift ? '' : 'is-idle'}`}>{getInitials(displayName)}</span>
+                              <span className="ui-cell-text">
+                                <b>{displayName}</b>
+                                <small>{user.email || user.platform_user_email}</small>
+                              </span>
                             </div>
-                            <div>
-                              <div style={{ fontWeight: '700', fontSize: '14px', color: '#0f172a' }}>
-                                {user.name || user.platform_user_name}
+                          </td>
+                          <td>
+                            {user.department_names && user.department_names !== 'Unassigned' ? (
+                              <div className="sm-chips">
+                                {user.department_names.split(', ').map((deptName) => (
+                                  <span key={deptName} className="ui-chip ui-chip--muted">{deptName}</span>
+                                ))}
                               </div>
-                              <div style={{ fontSize: '12px', color: '#64748b' }}>
-                                {user.email || user.platform_user_email}
+                            ) : (
+                              <span className="ui-muted">Unassigned</span>
+                            )}
+                          </td>
+                          <td>
+                            {hasShift ? (
+                              <div className="sm-assigned">
+                                <b>{user.shift_name}</b>
+                                <small className="sm-mono">{user.shift_code}</small>
+                                {user.in_rotation && (
+                                  <span className="ui-chip ui-chip--violet" title="Moves to the next shift every week">
+                                    <RotateCw size={10} /> weekly
+                                  </span>
+                                )}
+                                {user.next_shift_name && (
+                                  <small className="sm-next">Next: {user.next_shift_name} from {formatDisplayDate(user.next_effective_from)}</small>
+                                )}
                               </div>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Department */}
-                        <td style={{ padding: '14px 16px' }}>
-                          {user.department_names && user.department_names !== 'Unassigned' ? (
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                              {user.department_names.split(', ').map((deptName) => (
-                                <span
-                                  key={deptName}
-                                  style={{
-                                    fontSize: '11px',
-                                    fontWeight: '600',
-                                    padding: '2px 8px',
-                                    borderRadius: '5px',
-                                    background: '#f1f5f9',
-                                    color: '#334155',
-                                  }}
-                                >
-                                  {deptName}
+                            ) : user.next_shift_name ? (
+                              <small className="sm-next">
+                                {user.next_shift_name} from {formatDisplayDate(user.next_effective_from)}
+                                {user.in_rotation && ' ↻'}
+                              </small>
+                            ) : (
+                              <span className="ui-chip ui-chip--bad">No shift assigned</span>
+                            )}
+                          </td>
+                          <td>
+                            {hasShift ? (
+                              <div className="sm-schedule">
+                                <span>{formatTime12h(user.start_time)} – {formatTime12h(user.end_time)}</span>
+                                <span className="sm-mini-track" aria-hidden="true">
+                                  {bandSegments(user.start_time, user.end_time).map(([a, b]) => (
+                                    <i key={a} className={isOvernight ? 'is-night' : ''} style={{ left: pct(a), width: pct(b - a) }} />
+                                  ))}
                                 </span>
-                              ))}
-                            </div>
-                          ) : (
-                            <span style={{ fontSize: '12px', color: '#94a3b8' }}>Unassigned</span>
-                          )}
-                        </td>
-
-                        {/* Assigned Shift */}
-                        <td style={{ padding: '14px 16px' }}>
-                          {hasShift ? (
-                            <div>
-                              <div style={{ fontWeight: '700', fontSize: '13px', color: '#1e293b' }}>
-                                {user.shift_name}
                               </div>
-                              <div style={{ fontSize: '11px', color: '#64748b', fontFamily: 'monospace' }}>
-                                {user.shift_code}
-                              </div>
-                              {user.in_rotation && (
-                                <span
-                                  title="Moves to the next shift every week"
-                                  style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', marginTop: '3px', fontSize: '10px', fontWeight: '700', color: '#6d28d9', background: '#f5f3ff', padding: '1px 6px', borderRadius: '4px' }}
-                                >
-                                  <RotateCw size={10} /> weekly
-                                </span>
-                              )}
-                              {user.next_shift_name && (
-                                <div style={{ fontSize: '11px', color: '#2563eb', marginTop: '2px' }}>
-                                  Next: {user.next_shift_name} from {formatDisplayDate(user.next_effective_from)}
-                                </div>
-                              )}
-                            </div>
-                          ) : user.next_shift_name ? (
-                            <div style={{ fontSize: '12px', color: '#2563eb', fontWeight: '600' }}>
-                              {user.next_shift_name} from {formatDisplayDate(user.next_effective_from)}
-                              {user.in_rotation && <span style={{ marginLeft: '4px', color: '#6d28d9' }}>↻</span>}
-                            </div>
-                          ) : (
-                            <span
-                              style={{
-                                display: 'inline-block',
-                                fontSize: '11px',
-                                fontWeight: '600',
-                                padding: '2px 8px',
-                                borderRadius: '4px',
-                                background: '#fef2f2',
-                                color: '#b91c1c',
-                              }}
-                            >
-                              No Shift Assigned
-                            </span>
-                          )}
-                        </td>
-
-                        {/* Schedule Window */}
-                        <td style={{ padding: '14px 16px' }}>
-                          {hasShift ? (
-                            <div>
-                              <div style={{ fontSize: '13px', fontWeight: '600', color: '#1e293b' }}>
-                                {formatTime12h(user.start_time)} – {formatTime12h(user.end_time)}
-                              </div>
-                              {isOvernight && (
-                                <span
-                                  style={{
-                                    fontSize: '10px',
-                                    fontWeight: '700',
-                                    color: '#7c3aed',
-                                    background: '#f5f3ff',
-                                    padding: '1px 5px',
-                                    borderRadius: '4px',
-                                  }}
-                                >
-                                  🌙 Overnight
-                                </span>
-                              )}
-                            </div>
-                          ) : (
-                            <span style={{ fontSize: '12px', color: '#94a3b8' }}>—</span>
-                          )}
-                        </td>
-
-                        {/* Live Duty Status Badge */}
-                        <td style={{ padding: '14px 16px' }}>
-                          {hasShift ? (
-                            <span
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                                fontSize: '12px',
-                                fontWeight: '700',
-                                padding: '4px 10px',
-                                borderRadius: '12px',
-                                background: isDutyActive ? '#ecfdf5' : '#f8fafc',
-                                color: isDutyActive ? '#059669' : '#64748b',
-                                border: `1px solid ${isDutyActive ? '#a7f3d0' : '#e2e8f0'}`,
-                              }}
-                            >
-                              <span
-                                style={{
-                                  width: '7px',
-                                  height: '7px',
-                                  borderRadius: '50%',
-                                  background: isDutyActive ? '#10b981' : '#94a3b8',
-                                }}
-                              />
-                              {isDutyActive ? 'ON DUTY' : 'OFF DUTY'}
-                            </span>
-                          ) : (
-                            <span style={{ fontSize: '12px', color: '#94a3b8' }}>—</span>
-                          )}
-                        </td>
-
-                        {/* Effective Dates */}
-                        <td style={{ padding: '14px 16px' }}>
-                          {hasShift ? (
-                            <div style={{ fontSize: '12px', color: '#475569' }}>
-                              <span>{formatDisplayDate(user.effective_from)}</span>
-                              <span style={{ color: '#94a3b8', margin: '0 4px' }}>to</span>
-                              <span>{formatDisplayDate(user.effective_to)}</span>
-                            </div>
-                          ) : (
-                            <span style={{ fontSize: '12px', color: '#94a3b8' }}>—</span>
-                          )}
-                        </td>
-
-                        {/* Actions */}
-                        <td style={{ padding: '14px 20px', textAlign: 'right' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px' }}>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenShiftDrawerForUser(user)}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                padding: '5px 10px',
-                                borderRadius: '6px',
-                                background: hasShift ? '#f1f5f9' : '#eff6ff',
-                                border: `1px solid ${hasShift ? '#cbd5e1' : '#bfdbfe'}`,
-                                color: hasShift ? '#334155' : '#1d4ed8',
-                                fontSize: '12px',
-                                fontWeight: '600',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              <span>{hasShift ? 'Manage Shift' : 'Assign Shift'}</span>
-                              <ChevronRight size={13} />
-                            </button>
-
-                            {hasShift && (
+                            ) : (
+                              <span className="ui-muted">—</span>
+                            )}
+                          </td>
+                          <td>
+                            {hasShift ? (
+                              <StatusChip status={isDutyActive ? 'On duty' : 'Off duty'} tone={isDutyActive ? 'ok' : 'muted'} />
+                            ) : (
+                              <span className="ui-muted">—</span>
+                            )}
+                          </td>
+                          <td className="sm-dates">
+                            {hasShift ? (
+                              <>
+                                {formatDisplayDate(user.effective_from)}
+                                <span className="ui-muted"> → </span>
+                                {formatDisplayDate(user.effective_to)}
+                              </>
+                            ) : (
+                              <span className="ui-muted">—</span>
+                            )}
+                          </td>
+                          <td>
+                            <div className="sm-actions">
                               <button
                                 type="button"
-                                onClick={() => handleRemoveRosterAssignment(user)}
-                                title="Remove shift assignment"
-                                style={{
-                                  padding: '5px 8px',
-                                  background: 'transparent',
-                                  border: 'none',
-                                  color: '#ef4444',
-                                  cursor: 'pointer',
-                                  borderRadius: '6px',
-                                }}
+                                className={`ui-btn ui-btn--sm ${hasShift ? 'ui-btn--secondary' : 'ui-btn--primary'}`}
+                                onClick={() => handleOpenShiftDrawerForUser(user)}
                               >
-                                <Trash2 size={15} />
+                                {hasShift ? 'Manage' : 'Assign'}
+                                <ChevronRight size={13} />
                               </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                              {hasShift && (
+                                <button
+                                  type="button"
+                                  className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm sm-danger"
+                                  onClick={() => handleRemoveRosterAssignment(user)}
+                                  title="Remove shift assignment"
+                                  aria-label={`Remove shift assignment for ${displayName}`}
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
-          </div>
+          </section>
         </>
       )}
 
-      {/* ─────────────────────────────────────────────────────────────────
-          MODALS & DRAWERS
-         ───────────────────────────────────────────────────────────────── */}
+      {/* ── MODALS & DRAWERS ──────────────────────────────────────────────── */}
       <CreateEditShiftModal
         isOpen={isCreateModalOpen}
         editingShift={editingShift}

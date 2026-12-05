@@ -1,15 +1,10 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'react-toastify';
+import { AlertTriangle, Link2, Loader2, PlugZap, RefreshCw, Save, Send, Server, ShieldCheck } from 'lucide-react';
 import axiosClient from '../../api/axiosClient';
 import useAuthStore from '../../store/useAuthStore';
 
 const ENDPOINT = '/platform/settings/email';
-
-const STATUS_STYLES = {
-  SENDING: 'border-green-200 bg-green-50 text-green-700',
-  DISABLED: 'border-gray-200 bg-gray-50 text-gray-600',
-  BLOCKED: 'border-amber-200 bg-amber-50 text-amber-800',
-};
 
 const STATUS_TEXT = {
   SENDING: 'Sending ticket emails',
@@ -26,18 +21,19 @@ const errorMessage = (error, fallback) => {
 
 function Field({ id, label, hint, children, required }) {
   return (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-sm font-medium">
+    <div className="ui-field">
+      <label htmlFor={id} className="ui-label">
         {label}
-        {required && <span className="ml-0.5 text-red-600">*</span>}
+        {required && <span className="es-req" aria-hidden="true">*</span>}
       </label>
       {children}
-      {hint && <p className="mt-1 text-xs text-gray-500">{hint}</p>}
+      {hint && <small>{hint}</small>}
     </div>
   );
 }
 
-const inputClass = 'w-full rounded-md border px-3 py-2 text-sm';
+const inputClass = 'ui-input';
+const selectClass = 'ui-select';
 
 /**
  * Super Admin → System Settings → Email.
@@ -81,8 +77,8 @@ export default function EmailSettingsCard() {
 
   if (!form) {
     return (
-      <section className="rounded-lg border bg-white p-5 text-sm text-gray-500">
-        {loadError || 'Loading email settings...'}
+      <section className="ui-card st-section es-loading">
+        {loadError ? <span className="es-load-error"><AlertTriangle size={16} /> {loadError}</span> : <span><Loader2 size={16} className="spin" /> Loading email settings...</span>}
       </section>
     );
   }
@@ -135,45 +131,52 @@ export default function EmailSettingsCard() {
       ? 'Using server .env value — type to override'
       : 'Not set';
 
+  const statusTone = status.state === 'SENDING' ? 'ok' : status.state === 'BLOCKED' ? 'warn' : 'muted';
+  const sent = stats?.last_24h?.SENT || 0;
+  const failed = stats?.last_24h?.FAILED || 0;
+  const suppressed = stats?.last_24h?.SUPPRESSED || 0;
+  const queued = stats?.queued || 0;
+  const flowTotal = sent + failed + suppressed + queued || 1;
+
   return (
-    <form onSubmit={save} className="space-y-5 rounded-lg border bg-white p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <form onSubmit={save} className="ui-card st-section es-card">
+      <header className="st-section-head">
         <div>
-          <h2 className="text-lg font-semibold">Email</h2>
-          <p className="mt-1 text-sm text-gray-500">
+          <h2>Email</h2>
+          <p>
             SMTP server and delivery rules for ticket notification emails. Saved values override the server
             configuration and take effect without a restart.
           </p>
         </div>
-        <span className={`rounded-full border px-3 py-1 text-xs font-medium ${STATUS_STYLES[status.state] || STATUS_STYLES.DISABLED}`}>
+        <span className={`ui-chip ui-chip--${statusTone} es-status`}>
+          <span className="ui-chip-dot" aria-hidden="true" />
           {status.state === 'SENDING' ? STATUS_TEXT.SENDING : STATUS_TEXT[status.reason] || status.reason}
         </span>
-      </div>
+      </header>
 
       {!meta.encryption_key_configured && (
-        <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+        <div className="st-flash st-flash--warn">
           The server has no <code>SETTINGS_ENCRYPTION_KEY</code>, so an SMTP password cannot be saved here yet.
         </div>
       )}
       {meta.password_unreadable && (
-        <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div className="st-flash st-flash--bad">
           The saved SMTP password can no longer be decrypted (the server encryption key changed). Enter the password again.
         </div>
       )}
 
-      <div className="flex items-center justify-between rounded-md border p-4">
+      <div className={`st-danger es-toggle ${form.enabled ? 'is-live' : ''}`}>
+        <span className="st-danger-icon"><Send size={18} /></span>
         <div>
-          <label htmlFor="email-enabled" className="block text-sm font-medium">Send ticket emails</label>
-          <p className="mt-1 text-xs text-gray-500">
-            While off, ticket emails are recorded but never sent, even after turning this on later.
-          </p>
+          <label htmlFor="email-enabled">Send ticket emails</label>
+          <p>While off, ticket emails are recorded but never sent, even after turning this on later.</p>
         </div>
-        <input id="email-enabled" type="checkbox" className="h-4 w-4" checked={form.enabled} onChange={(e) => update('enabled', e.target.checked)} />
+        <input id="email-enabled" type="checkbox" role="switch" className="st-switch" checked={form.enabled} onChange={(e) => update('enabled', e.target.checked)} />
       </div>
 
-      <fieldset className="space-y-4">
-        <legend className="text-sm font-semibold text-gray-700">SMTP server</legend>
-        <div className="grid gap-4 md:grid-cols-3">
+      <fieldset className="es-group">
+        <legend><Server size={14} /> SMTP server</legend>
+        <div className="es-grid es-grid--3">
           <Field id="smtp-host" label="Host" required>
             <input id="smtp-host" className={inputClass} value={form.host} placeholder="smtp.hostinger.com" onChange={(e) => update('host', e.target.value)} />
           </Field>
@@ -183,7 +186,7 @@ export default function EmailSettingsCard() {
           <Field id="smtp-encryption" label="Encryption" hint="SSL is usually port 465; STARTTLS port 587.">
             <select
               id="smtp-encryption"
-              className={inputClass}
+              className={selectClass}
               value={form.encryption}
               onChange={(e) => {
                 const encryption = e.target.value;
@@ -210,13 +213,13 @@ export default function EmailSettingsCard() {
               onChange={(e) => setPassword(e.target.value)}
             />
             {meta.password_source === 'portal' && (
-              <label className="mt-1 flex items-center gap-2 text-xs text-gray-600">
+              <label className="es-inline-check">
                 <input type="checkbox" checked={clearPassword} onChange={(e) => setClearPassword(e.target.checked)} />
                 Remove saved password (fall back to server .env)
               </label>
             )}
           </Field>
-          <div />
+          <div className="es-spacer" />
           <Field id="smtp-from" label="From address" required>
             <input id="smtp-from" type="email" className={inputClass} value={form.from_address} onChange={(e) => update('from_address', e.target.value)} />
           </Field>
@@ -226,9 +229,9 @@ export default function EmailSettingsCard() {
         </div>
       </fieldset>
 
-      <fieldset className="space-y-4">
-        <legend className="text-sm font-semibold text-gray-700">Safety</legend>
-        <div className="grid gap-4 md:grid-cols-2">
+      <div className="es-split">
+        <fieldset className="es-group">
+          <legend><ShieldCheck size={14} /> Safety</legend>
           <Field
             id="smtp-redirect"
             label="Redirect inbox"
@@ -239,84 +242,94 @@ export default function EmailSettingsCard() {
           >
             <input id="smtp-redirect" type="email" className={inputClass} value={form.redirect_to} placeholder="qa-inbox@yourcompany.com" onChange={(e) => update('redirect_to', e.target.value)} />
           </Field>
-        </div>
-      </fieldset>
+        </fieldset>
 
-      <fieldset className="space-y-4">
-        <legend className="text-sm font-semibold text-gray-700">Links in emails</legend>
-        <div className="grid gap-4 md:grid-cols-3">
+        <fieldset className="es-group">
+          <legend><Link2 size={14} /> Links in emails</legend>
           <Field id="link-platform" label="Platform portal URL" required hint={`Staff link: ${form.platform_app_url || '…'}/platform/tickets`}>
             <input id="link-platform" type="url" className={inputClass} value={form.platform_app_url} placeholder="https://admin.yourcompany.com" onChange={(e) => update('platform_app_url', e.target.value)} />
           </Field>
-          <Field id="link-protocol" label="Client portal protocol">
-            <select id="link-protocol" className={inputClass} value={form.client_portal_protocol} onChange={(e) => update('client_portal_protocol', e.target.value)}>
-              <option value="https">https</option>
-              <option value="http">http</option>
-            </select>
-          </Field>
-          <Field id="link-port" label="Client portal port" hint="Leave empty for the standard port.">
-            <input id="link-port" inputMode="numeric" className={inputClass} value={form.client_portal_port} placeholder="(standard)" onChange={(e) => update('client_portal_port', e.target.value.replace(/\D/g, '').slice(0, 5))} />
-          </Field>
-        </div>
-        <p className="text-xs text-gray-500">
-          Client link preview: <code>{form.client_portal_protocol}://&lt;tenant-domain&gt;{portSuffix}/support/tickets</code>. The domain
-          always comes from each tenant&apos;s own domain record.
-        </p>
-      </fieldset>
+          <div className="es-grid es-grid--2">
+            <Field id="link-protocol" label="Client portal protocol">
+              <select id="link-protocol" className={selectClass} value={form.client_portal_protocol} onChange={(e) => update('client_portal_protocol', e.target.value)}>
+                <option value="https">https</option>
+                <option value="http">http</option>
+              </select>
+            </Field>
+            <Field id="link-port" label="Client portal port" hint="Leave empty for the standard port.">
+              <input id="link-port" inputMode="numeric" className={inputClass} value={form.client_portal_port} placeholder="(standard)" onChange={(e) => update('client_portal_port', e.target.value.replace(/\D/g, '').slice(0, 5))} />
+            </Field>
+          </div>
+          <p className="es-preview">
+            Client link preview: <code>{form.client_portal_protocol}://&lt;tenant-domain&gt;{portSuffix}/support/tickets</code>. The domain
+            always comes from each tenant&apos;s own domain record.
+          </p>
+        </fieldset>
+      </div>
 
-      <div className="flex flex-wrap items-end justify-between gap-3 border-t pt-4">
-        <div className="flex flex-wrap items-end gap-2">
+      <div className="es-console">
+        <div className="es-console-tests">
           <button
             type="button"
             onClick={() => runTest('connection')}
             disabled={Boolean(busy)}
-            className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-60"
+            className="ui-btn ui-btn--secondary"
           >
+            {busy === 'connection' ? <Loader2 size={15} className="spin" /> : <PlugZap size={15} />}
             {busy === 'connection' ? 'Testing...' : 'Test connection'}
           </button>
-          <input
-            type="email"
-            aria-label="Test email recipient"
-            className="w-56 rounded-md border px-3 py-2 text-sm"
-            value={testTo}
-            placeholder="recipient@example.com"
-            onChange={(e) => setTestTo(e.target.value)}
-          />
-          <button
-            type="button"
-            onClick={() => runTest('email')}
-            disabled={Boolean(busy) || !testTo}
-            className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-60"
-          >
-            {busy === 'email' ? 'Sending...' : 'Send test email'}
-          </button>
+          <div className="es-send">
+            <input
+              type="email"
+              aria-label="Test email recipient"
+              className="ui-input"
+              value={testTo}
+              placeholder="recipient@example.com"
+              onChange={(e) => setTestTo(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={() => runTest('email')}
+              disabled={Boolean(busy) || !testTo}
+              className="ui-btn ui-btn--secondary"
+            >
+              {busy === 'email' ? <Loader2 size={15} className="spin" /> : <Send size={15} />}
+              {busy === 'email' ? 'Sending...' : 'Send test email'}
+            </button>
+          </div>
         </div>
-        <button
-          type="submit"
-          disabled={Boolean(busy)}
-          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {busy === 'save' ? 'Saving...' : 'Save Email Settings'}
+        <button type="submit" disabled={Boolean(busy)} className="ui-btn ui-btn--primary">
+          {busy === 'save' ? <Loader2 size={15} className="spin" /> : <Save size={15} />}
+          {busy === 'save' ? 'Saving...' : 'Save email settings'}
         </button>
       </div>
-      <p className="text-xs text-gray-500">Tests use the values on screen, including unsaved changes. Test emails are limited to 5 per 10 minutes.</p>
+      <p className="es-note">Tests use the values on screen, including unsaved changes. Test emails are limited to 5 per 10 minutes.</p>
 
       {stats?.available && (
-        <div className="rounded-md border bg-gray-50 p-4 text-sm">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="font-medium">Delivery (last 24 hours)</span>
-            <button type="button" className="text-xs text-blue-600 hover:underline" onClick={loadStats}>Refresh</button>
+        <div className="es-stats">
+          <div className="es-stats-head">
+            <b>Delivery (last 24 hours)</b>
+            <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={loadStats}><RefreshCw size={13} /> Refresh</button>
           </div>
-          <div className="flex flex-wrap gap-4 text-gray-700">
-            <span>Sent: <strong>{stats.last_24h.SENT || 0}</strong></span>
-            <span>Queued: <strong>{stats.queued}</strong></span>
-            <span>Failed: <strong>{stats.last_24h.FAILED || 0}</strong></span>
-            <span>Suppressed: <strong>{stats.last_24h.SUPPRESSED || 0}</strong></span>
+          <div className="es-flow" aria-hidden="true">
+            <i className="es-flow--ok" style={{ flexGrow: sent / flowTotal }} />
+            <i className="es-flow--info" style={{ flexGrow: queued / flowTotal }} />
+            <i className="es-flow--muted" style={{ flexGrow: suppressed / flowTotal }} />
+            <i className="es-flow--bad" style={{ flexGrow: failed / flowTotal }} />
           </div>
+          <dl className="es-tiles">
+            <div className="es-flow--ok"><dt>Sent</dt><dd>{sent}</dd></div>
+            <div className="es-flow--info"><dt>Queued</dt><dd>{queued}</dd></div>
+            <div className="es-flow--muted"><dt>Suppressed</dt><dd>{suppressed}</dd></div>
+            <div className="es-flow--bad"><dt>Failed</dt><dd>{failed}</dd></div>
+          </dl>
           {stats.last_problem && (
-            <p className="mt-2 text-xs text-red-700">
-              Latest problem ({new Date(stats.last_problem.updated_at).toLocaleString()}, {stats.last_problem.event_type} to {stats.last_problem.to_email}):{' '}
-              {stats.last_problem.last_error || stats.last_problem.status_reason}
+            <p className="es-problem">
+              <AlertTriangle size={14} />
+              <span>
+                Latest problem ({new Date(stats.last_problem.updated_at).toLocaleString()}, {stats.last_problem.event_type} to {stats.last_problem.to_email}):{' '}
+                {stats.last_problem.last_error || stats.last_problem.status_reason}
+              </span>
             </p>
           )}
         </div>

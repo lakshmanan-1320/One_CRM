@@ -19,13 +19,13 @@ const input = {
   width: '100%',
   padding: '9px 12px',
   borderRadius: '8px',
-  border: '1px solid #cbd5e1',
+  border: '1px solid var(--pa-line-3, #cbd5e1)',
   fontSize: '13px',
-  background: '#ffffff',
-  color: '#0f172a',
+  background: 'var(--pa-surface-1, #ffffff)',
+  color: 'var(--pa-text-1, #0f172a)',
   outline: 'none',
 };
-const label = { display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '6px' };
+const label = { display: 'block', fontSize: '12px', fontWeight: '700', color: 'var(--pa-text-2, #334155)', marginBottom: '6px' };
 
 export default function BulkAssignShiftModal({ isOpen, onClose, onApplied, shifts = [], users = [] }) {
   const activeShifts = useMemo(
@@ -81,18 +81,18 @@ export default function BulkAssignShiftModal({ isOpen, onClose, onApplied, shift
     >
       <form
         onSubmit={handleSubmit}
-        style={{ width: '100%', maxWidth: '480px', background: '#ffffff', borderRadius: '14px', boxShadow: '0 20px 50px rgba(0,0,0,0.25)', overflow: 'hidden' }}
+        style={{ width: '100%', maxWidth: '480px', background: 'var(--pa-surface-1, #ffffff)', borderRadius: '14px', boxShadow: '0 20px 50px rgba(0,0,0,0.25)', overflow: 'hidden' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div style={{ padding: '18px 22px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <div style={{ padding: '18px 22px', borderBottom: '1px solid var(--pa-line-2, #e2e8f0)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>Assign shift to {users.length} {users.length === 1 ? 'person' : 'people'}</h2>
-            <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#64748b' }}>
+            <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)' }}>Assign shift to {users.length} {users.length === 1 ? 'person' : 'people'}</h2>
+            <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--pa-text-3, #64748b)' }}>
               {users.slice(0, 4).map((u) => u.name || u.platform_user_name).join(', ')}
               {users.length > 4 ? ` and ${users.length - 4} more` : ''}
             </p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748b' }}>
+          <button type="button" onClick={onClose} aria-label="Close" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--pa-text-3, #64748b)' }}>
             <X size={20} />
           </button>
         </div>
@@ -118,28 +118,28 @@ export default function BulkAssignShiftModal({ isOpen, onClose, onApplied, shift
               <input id="bulk-to" type="date" min={from} value={to} onChange={(e) => setTo(e.target.value)} style={input} />
             </div>
           </div>
-          <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', fontSize: '13px', color: '#1e293b', cursor: 'pointer' }}>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', fontSize: '13px', color: 'var(--pa-text-1, #1e293b)', cursor: 'pointer' }}>
             <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} style={{ marginTop: '2px' }} />
             <span>
               <strong>Replace their current shift</strong>
-              <span style={{ display: 'block', color: '#64748b' }}>Off: people who already have a shift in this period are skipped.</span>
+              <span style={{ display: 'block', color: 'var(--pa-text-3, #64748b)' }}>Off: people who already have a shift in this period are skipped.</span>
             </span>
           </label>
           {inRotation > 0 && (
-            <div style={{ fontSize: '12px', color: '#5b21b6', background: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: '8px', padding: '8px 10px' }}>
+            <div style={{ fontSize: '12px', color: 'var(--pa-violet, #5b21b6)', background: 'var(--pa-violet-bg, #f5f3ff)', border: '1px solid var(--pa-violet-line, #ddd6fe)', borderRadius: '8px', padding: '8px 10px' }}>
               {inRotation} of them {inRotation === 1 ? 'is' : 'are'} on a weekly rotation and will leave it.
             </div>
           )}
         </div>
 
-        <div style={{ padding: '14px 22px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', gap: '10px', background: '#f8fafc' }}>
-          <button type="button" onClick={onClose} style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#334155', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>
+        <div style={{ padding: '14px 22px', borderTop: '1px solid var(--pa-line-2, #e2e8f0)', display: 'flex', justifyContent: 'flex-end', gap: '10px', background: 'var(--pa-fill-1, #f8fafc)' }}>
+          <button type="button" onClick={onClose} style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid var(--pa-line-3, #cbd5e1)', background: 'var(--pa-surface-1, #ffffff)', color: 'var(--pa-text-2, #334155)', fontSize: '13px', fontWeight: '600', cursor: 'pointer' }}>
             Cancel
           </button>
           <button
             type="submit"
             disabled={saving}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 18px', borderRadius: '8px', border: 'none', background: '#2563eb', color: '#ffffff', fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 18px', borderRadius: '8px', border: 'none', background: 'var(--pa-accent, #2563eb)', color: '#ffffff', fontSize: '13px', fontWeight: '700', cursor: 'pointer' }}
           >
             {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
             Assign

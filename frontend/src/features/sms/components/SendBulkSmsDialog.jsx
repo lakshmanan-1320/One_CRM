@@ -363,7 +363,7 @@ export default function SendBulkSmsDialog({
         <header>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Users size={18} style={{ color: '#0284c7' }} />
+              <Users size={18} style={{ color: 'var(--pa-accent-fg, #0284c7)' }} />
               <h2 id="send-bulk-sms-title" style={{ margin: 0 }}>Send Bulk SMS Campaign</h2>
             </div>
             <p style={{ marginTop: 4 }}>
@@ -385,10 +385,10 @@ export default function SendBulkSmsDialog({
           {/* 1. Country & Gateway Filter Chips */}
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-              <span style={{ fontSize: 12.5, fontWeight: 600, color: '#334155' }}>
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--pa-text-2, #334155)' }}>
                 Filter by Destination Country:
               </span>
-              <span style={{ fontSize: 11.5, color: '#64748b' }}>
+              <span style={{ fontSize: 11.5, color: 'var(--pa-text-3, #64748b)' }}>
                 Selected: <strong>{activeRecipientsCount}</strong> of {selectedLeads.length} leads
               </span>
             </div>
@@ -403,9 +403,9 @@ export default function SendBulkSmsDialog({
                   borderRadius: 20,
                   fontSize: 12,
                   fontWeight: 600,
-                  border: countryFilter === 'all' ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
-                  background: countryFilter === 'all' ? '#e0f2fe' : '#ffffff',
-                  color: countryFilter === 'all' ? '#0369a1' : '#475569',
+                  border: countryFilter === 'all' ? '1.5px solid var(--pa-accent, #0284c7)' : '1px solid var(--pa-line-3, #cbd5e1)',
+                  background: countryFilter === 'all' ? 'var(--pa-accent-tint, #e0f2fe)' : 'var(--pa-surface-1, #ffffff)',
+                  color: countryFilter === 'all' ? 'var(--pa-accent-fg, #0369a1)' : 'var(--pa-text-2, #475569)',
                   cursor: 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -417,8 +417,8 @@ export default function SendBulkSmsDialog({
                 <span
                   style={{
                     fontSize: 11,
-                    background: countryFilter === 'all' ? '#0284c7' : '#e2e8f0',
-                    color: countryFilter === 'all' ? '#ffffff' : '#475569',
+                    background: countryFilter === 'all' ? 'var(--pa-accent, #0284c7)' : 'var(--pa-fill-3, #e2e8f0)',
+                    color: countryFilter === 'all' ? '#ffffff' : 'var(--pa-text-2, #475569)',
                     padding: '1px 6px',
                     borderRadius: 10,
                   }}
@@ -440,9 +440,9 @@ export default function SendBulkSmsDialog({
                       borderRadius: 20,
                       fontSize: 12,
                       fontWeight: 600,
-                      border: isSelected ? '1.5px solid #0284c7' : '1px solid #cbd5e1',
-                      background: isSelected ? '#e0f2fe' : '#ffffff',
-                      color: isSelected ? '#0369a1' : '#475569',
+                      border: isSelected ? '1.5px solid var(--pa-accent, #0284c7)' : '1px solid var(--pa-line-3, #cbd5e1)',
+                      background: isSelected ? 'var(--pa-accent-tint, #e0f2fe)' : 'var(--pa-surface-1, #ffffff)',
+                      color: isSelected ? 'var(--pa-accent-fg, #0369a1)' : 'var(--pa-text-2, #475569)',
                       cursor: 'pointer',
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -454,8 +454,8 @@ export default function SendBulkSmsDialog({
                     <span
                       style={{
                         fontSize: 11,
-                        background: isSelected ? '#0284c7' : '#e2e8f0',
-                        color: isSelected ? '#ffffff' : '#475569',
+                        background: isSelected ? 'var(--pa-accent, #0284c7)' : 'var(--pa-fill-3, #e2e8f0)',
+                        color: isSelected ? '#ffffff' : 'var(--pa-text-2, #475569)',
                         padding: '1px 6px',
                         borderRadius: 10,
                       }}
@@ -471,9 +471,9 @@ export default function SendBulkSmsDialog({
           {/* 2. Expandable Recipient Checklist */}
           <div
             style={{
-              border: '1px solid #e2e8f0',
+              border: '1px solid var(--pa-line-2, #e2e8f0)',
               borderRadius: 8,
-              background: '#f8fafc',
+              background: 'var(--pa-fill-1, #f8fafc)',
               overflow: 'hidden',
             }}
           >
@@ -484,15 +484,15 @@ export default function SendBulkSmsDialog({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 padding: '8px 12px',
-                background: '#f1f5f9',
+                background: 'var(--pa-fill-2, #f1f5f9)',
                 cursor: 'pointer',
                 fontSize: 12.5,
                 fontWeight: 600,
-                color: '#334155',
+                color: 'var(--pa-text-2, #334155)',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <CheckCircle2 size={15} style={{ color: '#16a34a' }} />
+                <CheckCircle2 size={15} style={{ color: 'var(--pa-ok, #16a34a)' }} />
                 <span>
                   Recipients Checklist ({activeRecipientsCount} of {displayedLeads.length} selected)
                 </span>
@@ -500,13 +500,13 @@ export default function SendBulkSmsDialog({
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span
                   onClick={(e) => { e.stopPropagation(); selectAllFiltered(); }}
-                  style={{ color: '#0284c7', fontSize: 11, cursor: 'pointer', textDecoration: 'underline' }}
+                  style={{ color: 'var(--pa-accent-fg, #0284c7)', fontSize: 11, cursor: 'pointer', textDecoration: 'underline' }}
                 >
                   Select All
                 </span>
                 <span
                   onClick={(e) => { e.stopPropagation(); deselectAllFiltered(); }}
-                  style={{ color: '#64748b', fontSize: 11, cursor: 'pointer', textDecoration: 'underline' }}
+                  style={{ color: 'var(--pa-text-3, #64748b)', fontSize: 11, cursor: 'pointer', textDecoration: 'underline' }}
                 >
                   Clear
                 </span>
@@ -528,8 +528,8 @@ export default function SendBulkSmsDialog({
                           justifyContent: 'space-between',
                           padding: '6px 8px',
                           borderRadius: 6,
-                          background: isChecked ? '#ffffff' : '#f8fafc',
-                          border: isChecked ? '1px solid #bae6fd' : '1px solid #e2e8f0',
+                          background: isChecked ? 'var(--pa-surface-1, #ffffff)' : 'var(--pa-fill-1, #f8fafc)',
+                          border: isChecked ? '1px solid var(--pa-accent-line, #bae6fd)' : '1px solid var(--pa-line-2, #e2e8f0)',
                           opacity: lead.hasPhone ? 1 : 0.6,
                           cursor: lead.hasPhone ? 'pointer' : 'not-allowed',
                           fontSize: 12,
@@ -543,11 +543,11 @@ export default function SendBulkSmsDialog({
                             onChange={() => toggleLeadInclusion(lead.id)}
                             style={{ cursor: lead.hasPhone ? 'pointer' : 'not-allowed' }}
                           />
-                          <span style={{ fontWeight: 600, color: '#0f172a' }}>
+                          <span style={{ fontWeight: 600, color: 'var(--pa-text-1, #0f172a)' }}>
                             {lead.name}
                           </span>
                           {lead.business_type && (
-                            <span style={{ fontSize: 10, background: '#e2e8f0', padding: '1px 4px', borderRadius: 4 }}>
+                            <span style={{ fontSize: 10, background: 'var(--pa-fill-3, #e2e8f0)', padding: '1px 4px', borderRadius: 4 }}>
                               {lead.business_type}
                             </span>
                           )}
@@ -555,15 +555,15 @@ export default function SendBulkSmsDialog({
 
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           {lead.hasPhone ? (
-                            <span style={{ color: '#334155', fontFamily: 'monospace', fontSize: 11.5 }}>
+                            <span style={{ color: 'var(--pa-text-2, #334155)', fontFamily: 'monospace', fontSize: 11.5 }}>
                               {lead.phone}
                             </span>
                           ) : (
-                            <span style={{ color: '#dc2626', fontSize: 11 }}>
+                            <span style={{ color: 'var(--pa-bad, #dc2626)', fontSize: 11 }}>
                               No phone
                             </span>
                           )}
-                          <span style={{ fontSize: 11, background: '#e0f2fe', padding: '2px 6px', borderRadius: 4, color: '#0369a1' }}>
+                          <span style={{ fontSize: 11, background: 'var(--pa-accent-tint, #e0f2fe)', padding: '2px 6px', borderRadius: 4, color: 'var(--pa-accent-fg, #0369a1)' }}>
                             {lead.country.flag} {lead.country.label}
                           </span>
                         </div>
@@ -628,8 +628,8 @@ export default function SendBulkSmsDialog({
 
               {/* Dynamic Campaign Variables (for template placeholders not auto-mapped from lead profile) */}
               {customVarFields.length > 0 && (
-                <div style={{ display: 'grid', gap: 8, background: '#f8fafc', padding: '10px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: '#334155' }}>
+                <div style={{ display: 'grid', gap: 8, background: 'var(--pa-fill-1, #f8fafc)', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--pa-line-2, #e2e8f0)' }}>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--pa-text-2, #334155)' }}>
                     Campaign Variables (shared across leads):
                   </span>
                   {customVarFields.map((v) => (
@@ -654,11 +654,11 @@ export default function SendBulkSmsDialog({
                   <span className="sms-field" style={{ display: 'block' }}>
                     Sample Preview {firstIncludedLead?.name ? `(for ${firstIncludedLead.name})` : ''}
                   </span>
-                  <div className="sms-preview" style={{ background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                  <div className="sms-preview" style={{ background: 'var(--pa-fill-1, #f8fafc)', border: '1px solid var(--pa-line-2, #e2e8f0)' }}>
                     {preview}
                   </div>
                   <div className="sms-preview-meta">
-                    <span style={{ color: '#64748b' }}>
+                    <span style={{ color: 'var(--pa-text-3, #64748b)' }}>
                       Placeholders like <code>##name##</code> and <code>##company##</code> are personalized automatically for each lead.
                     </span>
                     <span>

@@ -1,10 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pencil, Plus, Trash2, X, Eye, EyeOff, GitFork } from 'lucide-react';
+import { Pencil, Plus, Trash2, Eye, EyeOff, GitFork, Search, Loader2, AlertTriangle, Users as UsersIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import axiosClient from '../../../api/axiosClient';
 import useAuthStore from '../../../store/useAuthStore';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
+import PageHeader from '../../../components/ui/PageHeader';
+import SegmentedTabs from '../../../components/ui/SegmentedTabs';
+import Modal from '../../../components/ui/Modal';
+import Avatar from '../../../components/ui/Avatar';
+import Pagination from '../../../components/ui/Pagination';
+import './users.css';
 import {
   SUPER_ADMIN_ROLE,
   assignableRoles,
@@ -66,8 +72,24 @@ export default function CreateUser() {
     });
   }, [users]);
 
-  const pageCount = Math.max(1, Math.ceil(visibleUsers.length / pageSize));
-  const pageUsers = visibleUsers.slice((page - 1) * pageSize, page * pageSize);
+  // Directory search / status filter (client-side, over the loaded list).
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const filteredUsers = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return visibleUsers.filter((user) => {
+      if (statusFilter !== 'all' && (user.platform_user_status === 'active') !== (statusFilter === 'active')) return false;
+      if (!q) return true;
+      return `${user.platform_user_name} ${user.platform_user_email} ${user.role_name || user.role}`.toLowerCase().includes(q);
+    });
+  }, [visibleUsers, query, statusFilter]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, statusFilter]);
+
+  const pageCount = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
+  const pageUsers = filteredUsers.slice((page - 1) * pageSize, page * pageSize);
 
   const load = async () => {
     setLoading(true);
@@ -492,425 +514,335 @@ export default function CreateUser() {
         ?.subItems.find((subItem) => subItem.key === submenuKey)?.label || submenuKey
     );
   };
+  const activeCount = visibleUsers.filter((u) => u.platform_user_status === 'active').length;
+  const inDepartments = visibleUsers.filter((u) => (u.departments || []).some((d) => d.is_active !== false)).length;
+  const withoutAccess = visibleUsers.filter((u) => !(grantsByUser[u.platform_user_id] || u.menu_access || []).length).length;
+  const selectedMenuCount = Object.keys(form.selections).length;
+
+  const groupGrants = (user) => {
+    const grants = grantsByUser[user.platform_user_id] || user.menu_access || [];
+    return Object.values(grants.reduce((items, grant) => {
+      const key = `${grant.menu_key}.${grant.submenu_key || ''}`;
+      (items[key] ||= {
+        menu: grant.menu_label || hierarchy.find((item) => item.key === grant.menu_key)?.label || grant.menu_key,
+        submenu: grant.submenu_label || labelFor(grant.menu_key, grant.submenu_key),
+        actions: [],
+      }).actions.push(grant.action_code);
+      return items;
+    }, {}));
+  };
 
   return (
-    <div style={{ maxWidth: 1440, margin: '0 auto' }}>
-      {/* Top Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, gap: 16 }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, color: '#0f172a' }}>Platform Users</h1>
-          <p className="muted" style={{ margin: '4px 0 0', fontSize: 13.5, color: '#64748b' }}>
-            Manage Super Admin platform users, portal roles, reporting hierarchy, and menu action access.
-          </p>
+    <div className="ui-page pu-page">
+      <PageHeader
+        variant="banner"
+        icon={UsersIcon}
+        crumbs={['Platform', 'User management']}
+        title="Platform people"
+        subtitle="Super Admin team accounts: roles, reporting lines, department routing and menu access."
+        actions={(
+          <>
+            <Link to="/platform/hierarchy/tree" className="ui-btn ui-btn--secondary pu-banner-link">
+              <GitFork size={16} />
+              Organization hierarchy
+            </Link>
+            <button type="button" className="ui-btn ui-btn--invert" onClick={startNew}>
+              <Plus size={17} /> Add user
+            </button>
+          </>
+        )}
+      />
+
+      <div className="pu-stats">
+        <div className="ui-card ui-card--tight pu-stat">
+          <span>People</span>
+          <b>{visibleUsers.length}</b>
+          <small>excluding Super Admins</small>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <Link
-            to="/platform/hierarchy/tree"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 7,
-              padding: '8px 14px',
-              borderRadius: 8,
-              border: '1px solid #cbd5e1',
-              background: '#ffffff',
-              color: '#0f172a',
-              textDecoration: 'none',
-              fontSize: 13.5,
-              fontWeight: 600,
-            }}
-          >
-            <GitFork size={16} color="#f26b38" />
-            <span>Organization Hierarchy</span>
-          </Link>
-          <button
-            className="primary"
-            onClick={startNew}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <Plus size={17} /> Add User
-          </button>
+        <div className="ui-card ui-card--tight pu-stat">
+          <span>Active</span>
+          <b className="pu-ok">{activeCount}</b>
+          <div className="ui-progress"><span style={{ width: `${visibleUsers.length ? (activeCount / visibleUsers.length) * 100 : 0}%` }} /></div>
+        </div>
+        <div className="ui-card ui-card--tight pu-stat">
+          <span>In a department queue</span>
+          <b>{inDepartments}</b>
+          <small>{visibleUsers.length - inDepartments} general accounts</small>
+        </div>
+        <div className="ui-card ui-card--tight pu-stat">
+          <span>Without menu access</span>
+          <b className={withoutAccess ? 'pu-warn' : ''}>{withoutAccess}</b>
+          <small>{withoutAccess ? 'Assign access to let them sign in usefully' : 'Everyone has access'}</small>
         </div>
       </div>
 
-      {/* Users Table */}
-      <div className="card" style={{ padding: 0, overflow: 'hidden', border: '1px solid #e2e8f0', borderRadius: 12 }}>
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1180 }}>
-            <thead>
-              <tr style={{ textAlign: 'left', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', fontSize: 12, textTransform: 'uppercase', color: '#64748b', letterSpacing: '0.05em' }}>
-                <th style={{ padding: 14 }}>Name</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Department Assignment</th>
-                <th>Reports To</th>
-                <th>Menu and Submenu Access</th>
-                <th style={{ padding: 14, textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={8} className="muted" style={{ padding: 36, textAlign: 'center', color: '#94a3b8' }}>
-                    Loading platform users...
-                  </td>
-                </tr>
-              ) : visibleUsers.length ? (
-                pageUsers.map((user) => {
-                  const grants = grantsByUser[user.platform_user_id] || user.menu_access || [];
-                  const group = grants.reduce((items, grant) => {
-                    const key = `${grant.menu_key}.${grant.submenu_key || ''}`;
-                    (items[key] ||= {
-                      menu: grant.menu_label || hierarchy.find((item) => item.key === grant.menu_key)?.label || grant.menu_key,
-                      submenu: grant.submenu_label || labelFor(grant.menu_key, grant.submenu_key),
-                      actions: [],
-                    }).actions.push(grant.action_code);
-                    return items;
-                  }, {});
+      <section className="ui-card ui-card--flush pu-directory">
+        <div className="pu-toolbar">
+          <div className="ui-search">
+            <Search size={16} />
+            <input
+              type="text"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search name, email or role…"
+              aria-label="Search platform users"
+            />
+          </div>
+          <SegmentedTabs
+            size="sm"
+            label="Status"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { value: 'all', label: 'All', count: visibleUsers.length },
+              { value: 'active', label: 'Active', count: activeCount },
+              { value: 'inactive', label: 'Inactive', count: visibleUsers.length - activeCount },
+            ]}
+          />
+        </div>
 
+        {loading ? (
+          <div className="ui-empty">
+            <Loader2 size={28} className="animate-spin" color="var(--orange-soft)" />
+            <span>Loading platform users…</span>
+          </div>
+        ) : !filteredUsers.length ? (
+          <div className="ui-empty">
+            <span className="ui-empty-icon"><UsersIcon size={22} /></span>
+            <b>{visibleUsers.length ? 'No people match your filter' : 'No platform users yet.'}</b>
+            {!visibleUsers.length && (
+              <button type="button" className="ui-btn ui-btn--primary" style={{ marginTop: 12 }} onClick={startNew}>
+                <Plus size={16} /> Add user
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="ui-table-wrap">
+            <table className="ui-table pu-table">
+              <thead>
+                <tr>
+                  <th>Person</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Department routing</th>
+                  <th>Reports to</th>
+                  <th>Menu access</th>
+                  <th aria-label="Actions" />
+                </tr>
+              </thead>
+              <tbody>
+                {pageUsers.map((user) => {
+                  const groups = groupGrants(user);
                   const userDepts = Array.isArray(user.departments) ? user.departments : [];
                   const activeDept = userDepts.find((d) => d.is_active !== false);
+                  const isActive = user.platform_user_status === 'active';
+                  const accessTitle = groups
+                    .map((item) => `${item.menu}${item.submenu ? ` / ${item.submenu}` : ''}: ${item.actions.map((a) => a[0].toUpperCase() + a.slice(1)).join(', ')}`)
+                    .join('\n');
 
                   return (
-                    <tr key={user.platform_user_id} style={{ borderTop: '1px solid #f1f5f9', fontSize: 13.5 }}>
-                      <td style={{ padding: 14, fontWeight: 600, color: '#0f172a' }}>{user.platform_user_name}</td>
-                      <td style={{ color: '#475569' }}>{user.platform_user_email}</td>
+                    <tr key={user.platform_user_id} className={isActive ? '' : 'is-inactive'}>
                       <td>
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            padding: '3px 8px',
-                            borderRadius: 6,
-                            fontSize: 12,
-                            fontWeight: 600,
-                            background: user.role === 'super_admin' ? '#fdf2f8' : '#f1f5f9',
-                            color: user.role === 'super_admin' ? '#be185d' : '#334155',
-                            border: user.role === 'super_admin' ? '1px solid #fbcfe8' : '1px solid #e2e8f0',
-                          }}
-                        >
-                          {Number(user.hierarchy_level) > 0 ? `${levelLabel(user.hierarchy_level)} · ` : ''}
-                          {user.role_name || user.role}
-                        </span>
+                        <div className="ui-cell-main">
+                          <Avatar name={user.platform_user_name} />
+                          <span className="ui-cell-text">
+                            <b>{user.platform_user_name}</b>
+                            <small>{user.platform_user_email}</small>
+                          </span>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="pu-role">
+                          {Number(user.hierarchy_level) > 0 && <span className="pu-level">{levelLabel(user.hierarchy_level)}</span>}
+                          <span>{user.role_name || user.role}</span>
+                        </div>
                         {user.reporting_violation && (
-                          <span
-                            title="Existing reporting line where the manager is not more senior. Preserved; reassign to resolve."
-                            style={{ marginLeft: 6, fontSize: 11, fontWeight: 700, color: '#b91c1c' }}
-                          >
-                            ⚠ Seniority
+                          <span className="ui-chip ui-chip--bad pu-violation" title="Existing reporting line where the manager is not more senior. Preserved; reassign to resolve.">
+                            <AlertTriangle size={11} /> Seniority
                           </span>
                         )}
                       </td>
                       <td>
                         <button
                           type="button"
+                          className={`pu-status ${isActive ? 'is-active' : ''}`}
                           onClick={() => toggleStatus(user)}
-                          style={{
-                            border: 'none',
-                            background: 'transparent',
-                            cursor: 'pointer',
-                            color: user.platform_user_status === 'active' ? '#15803d' : '#6b7280',
-                            fontWeight: 700,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 5,
-                          }}
+                          title={isActive ? 'Click to deactivate' : 'Click to activate'}
                         >
-                          <span
-                            style={{
-                              width: 7,
-                              height: 7,
-                              borderRadius: '50%',
-                              background: user.platform_user_status === 'active' ? '#16a34a' : '#9ca3af',
-                            }}
-                          />
-                          {user.platform_user_status === 'active' ? 'Active' : 'Inactive'}
+                          <i />
+                          {isActive ? 'Active' : 'Inactive'}
                         </button>
                       </td>
                       <td>
                         {activeDept ? (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <span style={{ fontWeight: 600, color: '#0f172a' }}>{activeDept.department_name}</span>
+                          <div className="pu-dept">
+                            <b>{activeDept.department_name}</b>
                             {activeDept.is_eligible_for_assignment === false || user.role === 'manager' ? (
-                              <span
-                                style={{
-                                  fontSize: 11,
-                                  padding: '2px 8px',
-                                  borderRadius: 4,
-                                  background: '#f3e8ff',
-                                  color: '#7e22ce',
-                                  border: '1px solid #e9d5ff',
-                                  fontWeight: 700,
-                                }}
-                                title="Supervisory role — tickets assigned manually or via escalation"
-                              >
-                                Supervisor (Manual Only)
+                              <span className="ui-chip ui-chip--violet" title="Supervisory role — tickets assigned manually or via escalation">
+                                Supervisor · manual
                               </span>
                             ) : (
-                              <span
-                                style={{
-                                  fontSize: 11,
-                                  padding: '2px 8px',
-                                  borderRadius: 4,
-                                  background: '#ecfdf5',
-                                  color: '#047857',
-                                  border: '1px solid #a7f3d0',
-                                  fontWeight: 700,
-                                }}
-                                title="Active queue participant — receives tickets in automatic Round Robin rotation"
-                              >
-                                Round Robin Active
+                              <span className="ui-chip ui-chip--ok" title="Active queue participant — receives tickets in automatic Round Robin rotation">
+                                Round robin
                               </span>
                             )}
                           </div>
                         ) : (
-                          <span
-                            style={{
-                              fontSize: 11,
-                              padding: '2px 8px',
-                              borderRadius: 4,
-                              background: '#f1f5f9',
-                              color: '#64748b',
-                              border: '1px solid #e2e8f0',
-                              fontWeight: 600,
-                            }}
-                            title="General platform account without department queue routing"
-                          >
-                            No Department
+                          <span className="ui-chip ui-chip--muted" title="General platform account without department queue routing">
+                            No department
                           </span>
                         )}
                       </td>
                       <td>
                         {user.reports_to_name ? (
-                          <span style={{ color: '#0f172a', fontWeight: 500 }}>{user.reports_to_name}</span>
+                          <span className="pu-manager">
+                            <Avatar name={user.reports_to_name} size="sm" />
+                            {user.reports_to_name}
+                          </span>
                         ) : (
-                          <span className="muted">—</span>
+                          <span className="ui-muted">—</span>
                         )}
                       </td>
-                      <td style={{ padding: 10, maxWidth: 300 }}>
-                        {Object.values(group).length ? (
-                          Object.values(group).map((item, index) => (
-                            <div key={index} style={{ marginBottom: 4, fontSize: 12 }}>
-                              <strong>
-                                {item.menu}
-                                {item.submenu ? ` / ${item.submenu}` : ''}
-                              </strong>
-                              : {item.actions.map((action) => action[0].toUpperCase() + action.slice(1)).join(', ')}
-                            </div>
-                          ))
+                      <td>
+                        {groups.length ? (
+                          <div className="pu-access" title={accessTitle}>
+                            {groups.slice(0, 2).map((item) => (
+                              <span key={`${item.menu}-${item.submenu}`} className="pu-access-pill">
+                                {item.submenu || item.menu}
+                                <em>{item.actions.length}</em>
+                              </span>
+                            ))}
+                            {groups.length > 2 && <span className="pu-access-more">+{groups.length - 2}</span>}
+                          </div>
                         ) : (
-                          <span className="muted" style={{ fontSize: 12 }}>No access assigned</span>
+                          <span className="ui-muted pu-small">No access assigned</span>
                         )}
                       </td>
-                      <td style={{ padding: 14, whiteSpace: 'nowrap', textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          title="Edit user"
-                          aria-label={`Edit ${user.platform_user_name}`}
-                          onClick={() => startEdit(user)}
-                          style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#334155' }}
-                        >
-                          <Pencil size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          title="Remove all menu access"
-                          aria-label={`Remove access for ${user.platform_user_name}`}
-                          onClick={() => removeAccess(user)}
-                          style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#dc2626', marginLeft: 10 }}
-                        >
-                          <Trash2 size={16} />
-                        </button>
+                      <td>
+                        <div className="pu-actions">
+                          <button
+                            type="button"
+                            className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm"
+                            title="Edit user"
+                            aria-label={`Edit ${user.platform_user_name}`}
+                            onClick={() => startEdit(user)}
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm pu-danger"
+                            title="Remove all menu access"
+                            aria-label={`Remove access for ${user.platform_user_name}`}
+                            onClick={() => removeAccess(user)}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
-                })
-              ) : (
-                <tr>
-                  <td colSpan={8} className="muted" style={{ padding: 28, textAlign: 'center' }}>
-                    No platform users yet.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Pagination Bar */}
-        {!loading && (
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'flex-end',
-              alignItems: 'center',
-              gap: 6,
-              padding: '12px 16px',
-              borderTop: '1px solid #e2e8f0',
-              background: '#f8fafc',
-            }}
-          >
-            <span className="muted" style={{ marginRight: 8, fontSize: 13 }}>
-              Page {page} of {pageCount} ({visibleUsers.length} total)
-            </span>
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-              style={{
-                padding: '5px 12px',
-                borderRadius: 6,
-                border: '1px solid #cbd5e1',
-                background: '#ffffff',
-                cursor: page <= 1 ? 'not-allowed' : 'pointer',
-                opacity: page <= 1 ? 0.5 : 1,
-                fontSize: 13,
-              }}
-            >
-              Previous
-            </button>
-            {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => (
-              <button
-                key={number}
-                type="button"
-                aria-current={page === number ? 'page' : undefined}
-                onClick={() => setPage(number)}
-                style={{
-                  padding: '5px 10px',
-                  borderRadius: 6,
-                  border: page === number ? '1px solid #f26b38' : '1px solid #cbd5e1',
-                  background: page === number ? '#fff7ed' : '#ffffff',
-                  fontWeight: page === number ? 700 : 500,
-                  color: page === number ? '#f26b38' : '#334155',
-                  cursor: 'pointer',
-                  fontSize: 13,
-                }}
-              >
-                {number}
-              </button>
-            ))}
-            <button
-              type="button"
-              disabled={page >= pageCount}
-              onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
-              style={{
-                padding: '5px 12px',
-                borderRadius: 6,
-                border: '1px solid #cbd5e1',
-                background: '#ffffff',
-                cursor: page >= pageCount ? 'not-allowed' : 'pointer',
-                opacity: page >= pageCount ? 0.5 : 1,
-                fontSize: 13,
-              }}
-            >
-              Next
-            </button>
+                })}
+              </tbody>
+            </table>
           </div>
         )}
-      </div>
 
-      {/* Modal Dialog */}
-      {open && (
-        <div
-          role="presentation"
-          onMouseDown={(event) => event.target === event.currentTarget && close()}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 50,
-            display: 'grid',
-            placeItems: 'center',
-            padding: 20,
-            background: 'rgba(13, 18, 28, 0.55)',
-            backdropFilter: 'blur(2px)',
-          }}
-        >
-          <form
-            onSubmit={save}
-            className="card"
-            style={{
-              width: 'min(100%, 900px)',
-              maxHeight: '92vh',
-              overflowY: 'auto',
-              padding: 28,
-              background: '#ffffff',
-              borderRadius: 14,
-              boxShadow: '0 20px 40px rgba(0, 0, 0, 0.15)',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: 16 }}>
+        {!loading && filteredUsers.length > 0 && (
+          <Pagination
+            currentPage={page}
+            totalPages={pageCount}
+            totalItems={filteredUsers.length}
+            limit={pageSize}
+            onPageChange={(number) => setPage(number)}
+          />
+        )}
+      </section>
+
+      {/* Create / edit drawer */}
+      <Modal
+        open={open}
+        drawer
+        onClose={() => close()}
+        title={editing ? 'Edit user and access' : 'Add platform user'}
+        subtitle="Account details, reporting structure, department ticket routing and module permissions."
+        footer={(
+          <>
+            <button type="button" className="ui-btn ui-btn--ghost" onClick={() => close()}>
+              Cancel
+            </button>
+            <button type="submit" form="pu-form" className="ui-btn ui-btn--primary" disabled={saving}>
+              {saving && <Loader2 size={15} className="animate-spin" />}
+              {saving ? 'Saving…' : editing ? 'Save user and access' : 'Create user and save access'}
+            </button>
+          </>
+        )}
+      >
+        <form id="pu-form" onSubmit={save} className="pu-form">
+          <section className="pu-section">
+            <header>
+              <span className="pu-step">1</span>
               <div>
-                <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#0f172a' }}>
-                  {editing ? 'Edit User and Access' : 'Add Platform User'}
-                </h2>
-                <p className="muted" style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
-                  Set account details, reporting structure, department ticket routing, and module permissions.
-                </p>
+                <h3>Account</h3>
+                <p>Sign-in details for this person.</p>
               </div>
-              <button
-                type="button"
-                onClick={() => close()}
-                aria-label="Close"
-                style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#64748b' }}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* Account Details */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14, marginTop: 20 }}>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                Full Name
+            </header>
+            <div className="pu-grid">
+              <label className="ui-field">
+                <span>Full name</span>
                 <input
+                  className="ui-input"
                   required
                   minLength={2}
                   value={form.name}
                   onChange={(event) => setForm({ ...form, name: event.target.value })}
-                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5 }}
                 />
               </label>
-
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                Email Address
+              <label className="ui-field">
+                <span>Email address</span>
                 <input
+                  className="ui-input"
                   required
                   type="email"
                   value={form.email}
                   onChange={(event) => setForm({ ...form, email: event.target.value })}
-                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5 }}
                 />
               </label>
-
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                {editing ? 'New Password (leave blank to keep current)' : 'Password'}
-                <div style={{ position: 'relative' }}>
+              <label className="ui-field pu-span">
+                <span>{editing ? 'New password (leave blank to keep current)' : 'Password'}</span>
+                <div className="pu-password">
                   <input
+                    className="ui-input"
                     required={!editing}
                     minLength={8}
                     type={showPassword ? 'text' : 'password'}
                     value={form.password}
                     onChange={(event) => setForm({ ...form, password: event.target.value })}
-                    style={{ width: '100%', padding: '8px 36px 8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, boxSizing: 'border-box' }}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((p) => !p)}
-                    style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'transparent', cursor: 'pointer', color: '#94a3b8' }}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </label>
+            </div>
+          </section>
 
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                Platform Role
-                <select
-                  required
-                  value={form.role}
-                  onChange={(event) => changeRole(event.target.value)}
-                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, background: '#ffffff' }}
-                >
+          <section className="pu-section">
+            <header>
+              <span className="pu-step">2</span>
+              <div>
+                <h3>Role &amp; reporting</h3>
+                <p>Seniority decides who they can report to.</p>
+              </div>
+            </header>
+            <div className="pu-grid">
+              <label className="ui-field">
+                <span>Platform role</span>
+                <select className="ui-select" required value={form.role} onChange={(event) => changeRole(event.target.value)}>
                   {!form.role && <option value="">— Select a role —</option>}
                   {groupRolesByLevel(roleOptions.filter((role) => !role.isCurrentOnly)).map(([level, levelRoles]) => (
                     <optgroup key={level} label={levelLabel(level)}>
@@ -930,20 +862,21 @@ export default function CreateUser() {
                     ))}
                 </select>
                 {roleOptions.length === 0 && (
-                  <span style={{ fontSize: 11.5, fontWeight: 400, color: '#b91c1c' }}>
+                  <small className="ui-field-error">
                     No assignable roles. Place a role in Organization Hierarchy → Role Hierarchy first.
-                  </span>
+                  </small>
                 )}
               </label>
 
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                Reports To (Direct Manager)
+              <label className="ui-field">
+                <span>Reports to (direct manager)</span>
                 {isSuperAdminRole ? (
-                  <span style={{ padding: '8px 12px', borderRadius: 8, border: '1px dashed #cbd5e1', fontSize: 13, fontWeight: 400, color: '#64748b' }}>
+                  <span className="pu-root-note">
                     Super Admin is the root of the hierarchy and does not report to anyone.
                   </span>
                 ) : (
                   <select
+                    className="ui-select"
                     value={form.reports_to_id || form.reports_to_platform_user_id}
                     onChange={(event) => {
                       setManagerNotice('');
@@ -953,7 +886,6 @@ export default function CreateUser() {
                         reports_to_platform_user_id: event.target.value,
                       });
                     }}
-                    style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, background: '#ffffff' }}
                   >
                     <option value="">— Super Admin (Platform Root Executive) —</option>
                     {managerCandidates.map((user) => (
@@ -965,103 +897,97 @@ export default function CreateUser() {
                   </select>
                 )}
                 {!isSuperAdminRole && selectedRole && (
-                  <span style={{ fontSize: 11.5, fontWeight: 400, color: '#64748b' }}>
-                    Only active users more senior than {levelLabel(selectedLevel)} are listed.
-                  </span>
-                )}
-                {managerNotice && (
-                  <span role="status" style={{ fontSize: 12, fontWeight: 500, color: '#b45309', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '6px 8px' }}>
-                    {managerNotice}
-                  </span>
+                  <small>Only active users more senior than {levelLabel(selectedLevel)} are listed.</small>
                 )}
               </label>
+
+              {managerNotice && (
+                <div role="status" className="pu-notice pu-notice--warn pu-span">{managerNotice}</div>
+              )}
               {directReportConflicts.length > 0 && (
-                <div role="alert" style={{ gridColumn: '1 / -1', fontSize: 12.5, color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '8px 12px' }}>
+                <div role="alert" className="pu-notice pu-notice--bad pu-span">
                   {directReportConflicts.length} direct report(s) would no longer be junior to {selectedRole?.role_name} ({levelLabel(selectedLevel)}):{' '}
                   {directReportConflicts.map((u) => u.platform_user_name).join(', ')}. Reassign them before changing this role.
                 </div>
               )}
             </div>
+          </section>
 
-            {/* Department Ticket Assignment */}
-            <fieldset style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, marginTop: 22, background: '#f8fafc' }}>
-              <legend style={{ padding: '0 8px', fontWeight: 700, fontSize: 13.5, color: '#0f172a' }}>
-                Department Ticket Routing
-              </legend>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-                Assign to Department
-                <select
-                  value={form.department_id}
-                  onChange={(event) => setForm({ ...form, department_id: event.target.value })}
-                  style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13.5, background: '#ffffff' }}
-                >
-                  <option value="">None (General Platform Access)</option>
-                  {departments.length === 0 && (
-                    <option disabled>
-                      {isSuperAdmin
-                        ? 'No active departments available'
-                        : 'Department list unavailable with your current access'}
-                    </option>
-                  )}
-                  {departments.map((dept) => (
-                    <option key={dept.department_id} value={dept.department_id}>
-                      {dept.department_name} ({dept.department_code})
-                    </option>
-                  ))}
-                </select>
+          <section className="pu-section">
+            <header>
+              <span className="pu-step">3</span>
+              <div>
+                <h3>Department ticket routing</h3>
+                <p>Optional: put this person in a department queue.</p>
+              </div>
+            </header>
+            <label className="ui-field">
+              <span>Assign to department</span>
+              <select className="ui-select" value={form.department_id} onChange={(event) => setForm({ ...form, department_id: event.target.value })}>
+                <option value="">None (General Platform Access)</option>
+                {departments.length === 0 && (
+                  <option disabled>
+                    {isSuperAdmin
+                      ? 'No active departments available'
+                      : 'Department list unavailable with your current access'}
+                  </option>
+                )}
+                {departments.map((dept) => (
+                  <option key={dept.department_id} value={dept.department_id}>
+                    {dept.department_name} ({dept.department_code})
+                  </option>
+                ))}
+              </select>
+            </label>
+            {form.department_id && (
+              <label className="pu-check-card">
+                <input
+                  type="checkbox"
+                  checked={form.is_eligible_for_assignment}
+                  onChange={(event) => setForm({ ...form, is_eligible_for_assignment: event.target.checked })}
+                />
+                <span>
+                  <b>Include in automatic Round Robin ticket routing</b>
+                  <small>Uncheck for Managers, Supervisors, or staff who only handle manual escalations.</small>
+                </span>
               </label>
+            )}
+          </section>
 
-              {form.department_id && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 14, marginTop: 14 }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, marginTop: 24, cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={form.is_eligible_for_assignment}
-                      onChange={(event) =>
-                        setForm({ ...form, is_eligible_for_assignment: event.target.checked })
-                      }
-                      style={{ width: 16, height: 16 }}
-                    />
-                    <div>
-                      <div>Include in automatic Round Robin ticket routing</div>
-                      <div style={{ fontSize: 11.5, fontWeight: 400, color: '#64748b', marginTop: 2 }}>
-                        Uncheck for Managers, Supervisors, or staff who only handle manual escalations.
-                      </div>
-                    </div>
-                  </label>
-                </div>
-              )}
-            </fieldset>
-
-            {/* Menu and Submenu Permissions */}
-            {form.role === 'super_admin' ? (
-              <p className="muted" style={{ marginTop: 20, fontSize: 13, color: '#64748b' }}>
-                Super Admin users have full platform access and do not use individual menu grants.
-              </p>
-            ) : (
-              <fieldset style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, marginTop: 22, background: '#ffffff' }}>
-                <legend style={{ padding: '0 8px', fontWeight: 700, fontSize: 13.5, color: '#0f172a' }}>
-                  Menu and Submenu Permissions
-                </legend>
+          <section className="pu-section">
+            <header>
+              <span className="pu-step">4</span>
+              <div>
+                <h3>Menu &amp; submenu permissions</h3>
+                <p>
+                  {form.role === 'super_admin'
+                    ? 'Super Admin users have full platform access and do not use individual menu grants.'
+                    : `${selectedMenuCount} area${selectedMenuCount === 1 ? '' : 's'} selected`}
+                </p>
+              </div>
+            </header>
+            {form.role !== 'super_admin' && (
+              <div className="pu-perms">
                 {hierarchy.map((menu) => {
                   const standalone = !menu.subItems?.length;
                   const standaloneKey = `${menu.key}.`;
                   const standaloneSelected = Object.hasOwn(form.selections, standaloneKey);
+                  const isOn = standalone ? standaloneSelected : !!expandedMenus[menu.key];
                   return (
-                    <div key={menu.key} style={{ padding: '10px 0', borderBottom: '1px solid #f1f5f9' }}>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontWeight: 700, fontSize: 13.5, cursor: 'pointer' }}>
+                    <div key={menu.key} className={`pu-perm ${isOn ? 'is-on' : ''}`}>
+                      <label className="pu-perm-head">
                         <input
                           type="checkbox"
-                          checked={standalone ? standaloneSelected : !!expandedMenus[menu.key]}
+                          checked={isOn}
                           onChange={() => (standalone ? toggleStandaloneMenu(menu) : toggleMenu(menu))}
-                          style={{ width: 16, height: 16 }}
                         />
-                        {menu.label}
+                        <b>{menu.label}</b>
+                        {!standalone && <small>{menu.subItems.length} submenus</small>}
                       </label>
                       {standalone && standaloneSelected && (
-                        <div style={{ margin: '10px 0 0 24px', display: 'flex', flexWrap: 'wrap', gap: '8px 18px' }}>
+                        <div className="pu-pills">
                           {(menu.actions || ACTIONS).map((action) => (
-                            <label key={action} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textTransform: 'capitalize', fontSize: 13, cursor: 'pointer' }}>
+                            <label key={action} className={`pu-pill ${(form.selections[standaloneKey] || []).includes(action) ? 'is-on' : ''}`}>
                               <input
                                 type="checkbox"
                                 checked={(form.selections[standaloneKey] || []).includes(action)}
@@ -1073,24 +999,20 @@ export default function CreateUser() {
                         </div>
                       )}
                       {!standalone && expandedMenus[menu.key] && (
-                        <div style={{ margin: '10px 0 0 24px', display: 'grid', gap: 12 }}>
+                        <div className="pu-subs">
                           {menu.subItems.map((subItem) => {
                             const key = `${menu.key}.${subItem.key}`;
                             const selected = Object.hasOwn(form.selections, key);
                             return (
-                              <div key={subItem.key} style={{ padding: '8px 0 0 12px', borderLeft: '2px solid #e2e8f0' }}>
-                                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>
-                                  <input
-                                    type="checkbox"
-                                    checked={selected}
-                                    onChange={() => toggleSubmenu(menu, subItem)}
-                                  />
+                              <div key={subItem.key} className="pu-sub">
+                                <label className="pu-sub-head">
+                                  <input type="checkbox" checked={selected} onChange={() => toggleSubmenu(menu, subItem)} />
                                   {subItem.label}
                                 </label>
                                 {selected && (
-                                  <div style={{ margin: '8px 0 0 24px', display: 'flex', flexWrap: 'wrap', gap: '8px 18px' }}>
+                                  <div className="pu-pills">
                                     {ACTIONS.map((action) => (
-                                      <label key={action} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, textTransform: 'capitalize', fontSize: 12.5, cursor: 'pointer' }}>
+                                      <label key={action} className={`pu-pill ${(form.selections[key] || []).includes(action) ? 'is-on' : ''}`}>
                                         <input
                                           type="checkbox"
                                           checked={(form.selections[key] || []).includes(action)}
@@ -1109,51 +1031,34 @@ export default function CreateUser() {
                     </div>
                   );
                 })}
-              </fieldset>
+              </div>
             )}
+          </section>
+        </form>
+      </Modal>
 
-            {/* Modal Actions */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 24, borderTop: '1px solid #e2e8f0', paddingTop: 16 }}>
-              <button
-                type="button"
-                onClick={() => close()}
-                style={{ padding: '8px 18px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#ffffff', cursor: 'pointer', fontSize: 13.5, fontWeight: 600 }}
-              >
-                Cancel
-              </button>
-              <button
-                className="primary"
-                disabled={saving}
-                style={{ padding: '8px 20px', borderRadius: 8, cursor: saving ? 'not-allowed' : 'pointer', fontSize: 13.5, fontWeight: 600 }}
-              >
-                {saving ? 'Saving...' : editing ? 'Save User and Access' : 'Create User and Save Access'}
-              </button>
-            </div>
-          </form>
-          <ConfirmDialog
-            open={Boolean(confirmLevelChange)}
-            title="Are you sure?"
-            confirmLabel="Change Level & Save"
-            loading={saving}
-            onCancel={() => !saving && setConfirmLevelChange(null)}
-            onConfirm={performSave}
-          >
-            {confirmLevelChange && (
-              <>
-                <p style={{ margin: '0 0 8px' }}>
-                  Change <strong>{form.name || 'this user'}</strong> from <strong>{confirmLevelChange.fromRole}</strong>{' '}
-                  ({levelLabel(confirmLevelChange.fromLevel)}) to <strong>{confirmLevelChange.toRole}</strong>{' '}
-                  ({levelLabel(confirmLevelChange.toLevel)})?
-                </p>
-                <p style={{ margin: 0, fontSize: 12.5, color: '#64748b' }}>
-                  Their position in the reporting hierarchy changes. The server validates the reporting manager and
-                  direct reports before anything is saved.
-                </p>
-              </>
-            )}
-          </ConfirmDialog>
-        </div>
-      )}
+      <ConfirmDialog
+        open={Boolean(confirmLevelChange)}
+        title="Are you sure?"
+        confirmLabel="Change Level & Save"
+        loading={saving}
+        onCancel={() => !saving && setConfirmLevelChange(null)}
+        onConfirm={performSave}
+      >
+        {confirmLevelChange && (
+          <>
+            <p style={{ margin: '0 0 8px' }}>
+              Change <strong>{form.name || 'this user'}</strong> from <strong>{confirmLevelChange.fromRole}</strong>{' '}
+              ({levelLabel(confirmLevelChange.fromLevel)}) to <strong>{confirmLevelChange.toRole}</strong>{' '}
+              ({levelLabel(confirmLevelChange.toLevel)})?
+            </p>
+            <p style={{ margin: 0, fontSize: 12.5, color: 'var(--pa-text-3, #64748b)' }}>
+              Their position in the reporting hierarchy changes. The server validates the reporting manager and
+              direct reports before anything is saved.
+            </p>
+          </>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

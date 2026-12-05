@@ -134,7 +134,7 @@ export default function TicketDetailsModal({
     >
       <div
         style={{
-          background: '#ffffff',
+          background: 'var(--pa-surface-1, #ffffff)',
           borderRadius: '16px',
           maxWidth: '1280px',
           width: '95vw',
@@ -157,8 +157,8 @@ export default function TicketDetailsModal({
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '16px 24px',
-            borderBottom: '1px solid #e2e8f0',
-            background: '#ffffff',
+            borderBottom: '1px solid var(--pa-line-2, #e2e8f0)',
+            background: 'var(--pa-surface-1, #ffffff)',
             flexShrink: 0,
             gap: '16px',
           }}
@@ -170,11 +170,11 @@ export default function TicketDetailsModal({
                 fontFamily: 'monospace',
                 fontWeight: '800',
                 fontSize: '13px',
-                color: '#0f172a',
-                background: '#f1f5f9',
+                color: 'var(--pa-text-1, #0f172a)',
+                background: 'var(--pa-fill-2, #f1f5f9)',
                 padding: '4px 10px',
                 borderRadius: '6px',
-                border: '1px solid #cbd5e1',
+                border: '1px solid var(--pa-line-3, #cbd5e1)',
                 flexShrink: 0,
               }}
             >
@@ -188,9 +188,9 @@ export default function TicketDetailsModal({
                   borderRadius: '999px',
                   fontSize: '11px',
                   fontWeight: '700',
-                  color: '#b45309',
-                  background: '#fef3c7',
-                  border: '1px solid #fde68a',
+                  color: 'var(--pa-warn, #b45309)',
+                  background: 'var(--pa-warn-bg, #fef3c7)',
+                  border: '1px solid var(--pa-warn-line, #fde68a)',
                   flexShrink: 0,
                 }}
               >
@@ -223,7 +223,7 @@ export default function TicketDetailsModal({
                 margin: 0,
                 fontSize: '17px',
                 fontWeight: '800',
-                color: '#0f172a',
+                color: 'var(--pa-text-1, #0f172a)',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -252,9 +252,9 @@ export default function TicketDetailsModal({
                   gap: '6px',
                   padding: '7px 14px',
                   borderRadius: '8px',
-                  border: '1px solid #fed7aa',
-                  background: '#fff7ed',
-                  color: '#ea580c',
+                  border: '1px solid var(--pa-accent-line, #fed7aa)',
+                  background: 'var(--pa-accent-tint, #fff7ed)',
+                  color: 'var(--pa-accent-fg, #ea580c)',
                   fontSize: '12px',
                   fontWeight: '700',
                   cursor: 'pointer',
@@ -267,7 +267,7 @@ export default function TicketDetailsModal({
                 {unreadCounts[activeTicket.ticket_id] > 0 && (
                   <span
                     style={{
-                      backgroundColor: '#ea580c',
+                      backgroundColor: 'var(--pa-accent, #ea580c)',
                       color: '#ffffff',
                       fontSize: '10px',
                       fontWeight: '800',
@@ -292,9 +292,9 @@ export default function TicketDetailsModal({
                 style={{
                   padding: '7px 14px',
                   borderRadius: '8px',
-                  border: '1px solid #ddd6fe',
-                  background: '#f5f3ff',
-                  color: '#7c3aed',
+                  border: '1px solid var(--pa-violet-line, #ddd6fe)',
+                  background: 'var(--pa-violet-bg, #f5f3ff)',
+                  color: 'var(--pa-violet, #7c3aed)',
                   fontSize: '12px',
                   fontWeight: '700',
                   cursor: isUpdatingStatus ? 'not-allowed' : 'pointer',
@@ -348,7 +348,7 @@ export default function TicketDetailsModal({
                   padding: '7px 14px',
                   borderRadius: '8px',
                   border: 'none',
-                  background: '#2563eb',
+                  background: 'var(--pa-accent, #2563eb)',
                   color: '#ffffff',
                   fontSize: '12px',
                   fontWeight: '700',
@@ -373,9 +373,9 @@ export default function TicketDetailsModal({
                 style={{
                   padding: '7px 14px',
                   borderRadius: '8px',
-                  border: '1px solid #cbd5e1',
-                  background: '#ffffff',
-                  color: '#475569',
+                  border: '1px solid var(--pa-line-3, #cbd5e1)',
+                  background: 'var(--pa-surface-1, #ffffff)',
+                  color: 'var(--pa-text-2, #475569)',
                   fontSize: '12px',
                   fontWeight: '700',
                   cursor: isUpdatingStatus ? 'not-allowed' : 'pointer',
@@ -398,11 +398,11 @@ export default function TicketDetailsModal({
                   gap: '6px',
                   padding: '5px 12px',
                   borderRadius: '6px',
-                  background: '#f1f5f9',
-                  color: '#475569',
+                  background: 'var(--pa-fill-2, #f1f5f9)',
+                  color: 'var(--pa-text-2, #475569)',
                   fontSize: '12px',
                   fontWeight: '700',
-                  border: '1px solid #e2e8f0',
+                  border: '1px solid var(--pa-line-2, #e2e8f0)',
                 }}
               >
                 <Check size={13} color="#64748b" />
@@ -410,13 +410,13 @@ export default function TicketDetailsModal({
               </span>
             )}
 
-            <div style={{ width: '1px', height: '22px', background: '#e2e8f0', margin: '0 4px' }} />
+            <div style={{ width: '1px', height: '22px', background: 'var(--pa-fill-3, #e2e8f0)', margin: '0 4px' }} />
 
             <button
               type="button"
               onClick={onClose}
               style={{
-                background: '#f1f5f9',
+                background: 'var(--pa-fill-2, #f1f5f9)',
                 border: 'none',
                 borderRadius: '8px',
                 width: '32px',
@@ -425,7 +425,7 @@ export default function TicketDetailsModal({
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
-                color: '#64748b',
+                color: 'var(--pa-text-3, #64748b)',
                 transition: 'all 0.15s ease',
               }}
               title="Close modal"
@@ -439,15 +439,15 @@ export default function TicketDetailsModal({
             2. BODY CONTENT (Loading / Empty / 2-Column Split)
             ===================================================== */}
         {isLoadingTicket ? (
-          <div style={{ padding: '80px 0', textAlign: 'center', color: '#64748b', margin: 'auto' }}>
-            <Loader2 size={36} className="spin" style={{ margin: '0 auto 12px', color: '#2563eb' }} />
-            <p style={{ margin: 0, fontSize: '14px', fontWeight: '600', color: '#0f172a' }}>
+          <div style={{ padding: '80px 0', textAlign: 'center', color: 'var(--pa-text-3, #64748b)', margin: 'auto' }}>
+            <Loader2 size={36} className="spin" style={{ margin: '0 auto 12px', color: 'var(--pa-accent-fg, #2563eb)' }} />
+            <p style={{ margin: 0, fontSize: '14px', fontWeight: '600', color: 'var(--pa-text-1, #0f172a)' }}>
               Loading ticket details...
             </p>
           </div>
         ) : !activeTicket ? (
-          <div style={{ padding: '80px 20px', textAlign: 'center', color: '#64748b', margin: 'auto' }}>
-            <p style={{ margin: '0 0 16px', fontSize: '15px', fontWeight: '600', color: '#0f172a' }}>
+          <div style={{ padding: '80px 20px', textAlign: 'center', color: 'var(--pa-text-3, #64748b)', margin: 'auto' }}>
+            <p style={{ margin: '0 0 16px', fontSize: '15px', fontWeight: '600', color: 'var(--pa-text-1, #0f172a)' }}>
               Ticket details could not be loaded.
             </p>
             <button
@@ -456,7 +456,7 @@ export default function TicketDetailsModal({
               style={{
                 padding: '8px 18px',
                 borderRadius: '8px',
-                background: '#0f172a',
+                background: 'var(--pa-ink-solid, #0f172a)',
                 color: '#ffffff',
                 border: 'none',
                 fontSize: '13px',
@@ -487,8 +487,8 @@ export default function TicketDetailsModal({
               {activeTicket.status === 'RESOLVED' && (
                 <div
                   style={{
-                    background: '#f0fdf4',
-                    border: '1px solid #bbf7d0',
+                    background: 'var(--pa-ok-bg, #f0fdf4)',
+                    border: '1px solid var(--pa-ok-line, #bbf7d0)',
                     borderRadius: '12px',
                     padding: '16px 18px',
                     display: 'flex',
@@ -498,7 +498,7 @@ export default function TicketDetailsModal({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <CheckCircle2 size={18} color="#16a34a" />
-                    <span style={{ fontSize: '13px', fontWeight: '800', color: '#15803d' }}>
+                    <span style={{ fontSize: '13px', fontWeight: '800', color: 'var(--pa-ok, #15803d)' }}>
                       Ticket Resolved {activeTicket.resolved_at ? `• ${new Date(activeTicket.resolved_at).toLocaleString()}` : ''}
                     </span>
                   </div>
@@ -506,12 +506,12 @@ export default function TicketDetailsModal({
                     <div
                       style={{
                         fontSize: '13px',
-                        color: '#166534',
+                        color: 'var(--pa-ok, #166534)',
                         lineHeight: 1.5,
-                        background: '#ffffff',
+                        background: 'var(--pa-surface-1, #ffffff)',
                         padding: '10px 14px',
                         borderRadius: '8px',
-                        border: '1px solid #dcfce7',
+                        border: '1px solid var(--pa-ok-line, #dcfce7)',
                         whiteSpace: 'pre-wrap',
                       }}
                     >
@@ -525,20 +525,20 @@ export default function TicketDetailsModal({
               {activeTicket.status === 'PENDING_CLIENT' && (
                 <div
                   style={{
-                    background: '#faf5ff',
-                    border: '1px solid #e9d5ff',
+                    background: 'var(--pa-violet-bg, #faf5ff)',
+                    border: '1px solid var(--pa-violet-line, #e9d5ff)',
                     borderRadius: '12px',
                     padding: '14px 18px',
                     display: 'flex',
                     alignItems: 'center',
                     gap: '12px',
-                    color: '#6b21a8',
+                    color: 'var(--pa-violet, #6b21a8)',
                     fontSize: '13px',
                   }}
                 >
                   <Clock size={18} color="#7c3aed" style={{ flexShrink: 0 }} />
                   <div>
-                    <strong style={{ color: '#581c87' }}>Waiting for Client:</strong> Support is waiting for additional information or attachments from the customer. Once the client replies, the ticket will automatically return to <strong>In Progress</strong>.
+                    <strong style={{ color: 'var(--pa-violet, #581c87)' }}>Waiting for Client:</strong> Support is waiting for additional information or attachments from the customer. Once the client replies, the ticket will automatically return to <strong>In Progress</strong>.
                   </div>
                 </div>
               )}
@@ -548,8 +548,8 @@ export default function TicketDetailsModal({
                 <div
                   id="ticket-level-1-escalation-banner"
                   style={{
-                    background: '#fff7ed',
-                    border: '1px solid #fed7aa',
+                    background: 'var(--pa-accent-tint, #fff7ed)',
+                    border: '1px solid var(--pa-accent-line, #fed7aa)',
                     borderRadius: '12px',
                     padding: '14px 18px',
                     display: 'flex',
@@ -559,10 +559,10 @@ export default function TicketDetailsModal({
                 >
                   <AlertTriangle size={20} color="#ea580c" style={{ flexShrink: 0 }} />
                   <div>
-                    <div style={{ fontSize: '13px', fontWeight: '800', color: '#9a3412' }}>
+                    <div style={{ fontSize: '13px', fontWeight: '800', color: 'var(--pa-accent-fg, #9a3412)' }}>
                       ⚠️ SLA Breach: Escalated to Manager {activeTicket.escalated_to_manager_name ? `(${activeTicket.escalated_to_manager_name})` : ''}
                     </div>
-                    <div style={{ fontSize: '12px', color: '#c2410c', marginTop: '2px' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--pa-accent-fg, #c2410c)', marginTop: '2px' }}>
                       The assigned agent missed the First Response deadline. Manager grace window expires at{' '}
                       <strong>{activeTicket.manager_response_due_at ? new Date(activeTicket.manager_response_due_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'soon'}</strong>.
                       A public reply or reassignment will resolve this escalation.
@@ -576,8 +576,8 @@ export default function TicketDetailsModal({
                 <div
                   id="ticket-level-2-escalation-banner"
                   style={{
-                    background: '#fef2f2',
-                    border: '1px solid #fecaca',
+                    background: 'var(--pa-bad-bg, #fef2f2)',
+                    border: '1px solid var(--pa-bad-line, #fecaca)',
                     borderRadius: '12px',
                     padding: '14px 18px',
                     display: 'flex',
@@ -587,10 +587,10 @@ export default function TicketDetailsModal({
                 >
                   <AlertTriangle size={20} color="#dc2626" style={{ flexShrink: 0 }} />
                   <div>
-                    <div style={{ fontSize: '13px', fontWeight: '800', color: '#991b1b' }}>
+                    <div style={{ fontSize: '13px', fontWeight: '800', color: 'var(--pa-bad, #991b1b)' }}>
                       🚨 Super Admin Concern Queue: Escalated ({activeTicket.escalation_reason || 'SLA Breached'})
                     </div>
-                    <div style={{ fontSize: '12px', color: '#b91c1c', marginTop: '2px' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--pa-bad, #b91c1c)', marginTop: '2px' }}>
                       {activeTicket.escalation_reason === 'SLA_MANAGER_GRACE_EXPIRED'
                         ? 'Manager grace period expired without intervention. Super Admin review or reassignment required.'
                         : activeTicket.escalation_reason === 'SLA_RESOLUTION_BREACHED'
@@ -606,8 +606,8 @@ export default function TicketDetailsModal({
                 <div
                   id="ticket-escalation-alert-banner"
                   style={{
-                    background: '#fff7ed',
-                    border: '1px solid #fed7aa',
+                    background: 'var(--pa-accent-tint, #fff7ed)',
+                    border: '1px solid var(--pa-accent-line, #fed7aa)',
                     borderRadius: '12px',
                     padding: '14px 18px',
                     display: 'flex',
@@ -617,14 +617,14 @@ export default function TicketDetailsModal({
                 >
                   <AlertTriangle size={20} color="#ea580c" style={{ flexShrink: 0 }} />
                   <div>
-                    <div style={{ fontSize: '13px', fontWeight: '800', color: '#9a3412' }}>
+                    <div style={{ fontSize: '13px', fontWeight: '800', color: 'var(--pa-accent-fg, #9a3412)' }}>
                       {activeTicket.escalation_reason === 'NO_ON_DUTY_MEMBER'
                         ? 'Escalated: No Department Agents Currently On Duty'
                         : activeTicket.escalation_reason === 'NO_ELIGIBLE_MEMBER'
                         ? 'Escalated: No Eligible Agents In Department'
                         : 'Unassigned Ticket: Awaiting Agent Assignment'}
                     </div>
-                    <div style={{ fontSize: '12px', color: '#c2410c', marginTop: '2px' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--pa-accent-fg, #c2410c)', marginTop: '2px' }}>
                       {activeTicket.escalation_reason === 'NO_ON_DUTY_MEMBER'
                         ? 'This ticket arrived outside scheduled shift hours. The automated queue will assign upon shift start, or you can assign manually on the right.'
                         : 'This ticket requires manual assignment to a department agent or manager.'}
@@ -659,8 +659,8 @@ export default function TicketDetailsModal({
               {/* Original Customer Request Card */}
               <div
                 style={{
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
+                  background: 'var(--pa-surface-1, #ffffff)',
+                  border: '1px solid var(--pa-line-2, #e2e8f0)',
                   borderRadius: '14px',
                   padding: '20px',
                   boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
@@ -674,7 +674,7 @@ export default function TicketDetailsModal({
                     justifyContent: 'space-between',
                     marginBottom: '14px',
                     paddingBottom: '14px',
-                    borderBottom: '1px solid #f1f5f9',
+                    borderBottom: '1px solid var(--pa-line-1, #f1f5f9)',
                     flexWrap: 'wrap',
                     gap: '10px',
                   }}
@@ -685,28 +685,28 @@ export default function TicketDetailsModal({
                         width: '38px',
                         height: '38px',
                         borderRadius: '50%',
-                        background: '#eff6ff',
-                        color: '#2563eb',
+                        background: 'var(--pa-accent-tint, #eff6ff)',
+                        color: 'var(--pa-accent-fg, #2563eb)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         fontWeight: '800',
                         fontSize: '14px',
-                        border: '1px solid #bfdbfe',
+                        border: '1px solid var(--pa-accent-line, #bfdbfe)',
                       }}
                     >
                       {activeTicket.requester_name?.charAt(0).toUpperCase() || 'U'}
                     </div>
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '14px', fontWeight: '800', color: '#0f172a' }}>
+                        <span style={{ fontSize: '14px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)' }}>
                           {activeTicket.requester_name}
                         </span>
-                        <span style={{ fontSize: '12px', color: '#64748b' }}>
+                        <span style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)' }}>
                           • {activeTicket.tenant_name}
                         </span>
                       </div>
-                      <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '1px' }}>
+                      <div style={{ fontSize: '12px', color: 'var(--pa-text-4, #94a3b8)', marginTop: '1px' }}>
                         {activeTicket.requester_email || 'No email provided'} • Submitted {activeTicket.created_at ? new Date(activeTicket.created_at).toLocaleString() : ''}
                       </div>
                     </div>
@@ -717,7 +717,7 @@ export default function TicketDetailsModal({
                 <div
                   style={{
                     fontSize: '14px',
-                    color: '#1e293b',
+                    color: 'var(--pa-text-1, #1e293b)',
                     lineHeight: 1.65,
                     whiteSpace: 'pre-wrap',
                     marginBottom: activeTicket.attachments?.length ? '16px' : '0',
@@ -733,8 +733,8 @@ export default function TicketDetailsModal({
               <div
                 id="card-platform-modal-live-chat"
                 style={{
-                  background: '#fff7ed',
-                  border: '1px solid #fed7aa',
+                  background: 'var(--pa-accent-tint, #fff7ed)',
+                  border: '1px solid var(--pa-accent-line, #fed7aa)',
                   borderRadius: '12px',
                   padding: '16px 20px',
                   display: 'flex',
@@ -763,7 +763,7 @@ export default function TicketDetailsModal({
                   </div>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontSize: '15px', fontWeight: '800', color: '#0f172a' }}>
+                      <span style={{ fontSize: '15px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)' }}>
                         Support Conversation & Live Chat
                       </span>
                       {unreadCounts[activeTicket?.ticket_id] > 0 && (
@@ -782,12 +782,12 @@ export default function TicketDetailsModal({
                         </span>
                       )}
                       {Array.isArray(activeTicket?.messages) && activeTicket.messages.length > 0 && (
-                        <span style={{ fontSize: '12px', color: '#64748b', fontWeight: '600' }}>
+                        <span style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)', fontWeight: '600' }}>
                           ({activeTicket.messages.length} {activeTicket.messages.length === 1 ? 'message' : 'messages'})
                         </span>
                       )}
                     </div>
-                    <p style={{ margin: '4px 0 0', fontSize: '13px', color: '#9a3412', lineHeight: 1.4 }}>
+                    <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--pa-accent-fg, #9a3412)', lineHeight: 1.4 }}>
                       Real-time messaging, file attachments, and communication with the client are managed through Live Chat.
                     </p>
                   </div>
@@ -826,9 +826,9 @@ export default function TicketDetailsModal({
               {/* Activity Timeline Card */}
               <div
                 style={{
-                  background: '#ffffff',
+                  background: 'var(--pa-surface-1, #ffffff)',
                   borderRadius: '12px',
-                  border: '1px solid #e2e8f0',
+                  border: '1px solid var(--pa-line-2, #e2e8f0)',
                   padding: '18px 20px',
                 }}
               >
@@ -839,18 +839,18 @@ export default function TicketDetailsModal({
                     justifyContent: 'space-between',
                     marginBottom: '16px',
                     paddingBottom: '12px',
-                    borderBottom: '1px solid #f1f5f9',
+                    borderBottom: '1px solid var(--pa-line-1, #f1f5f9)',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <History size={16} color="#2563eb" />
-                    <span style={{ fontSize: '14px', fontWeight: '800', color: '#0f172a' }}>
+                    <span style={{ fontSize: '14px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)' }}>
                       Activity Timeline
                     </span>
                     <span
                       style={{
-                        background: '#eff6ff',
-                        color: '#2563eb',
+                        background: 'var(--pa-accent-tint, #eff6ff)',
+                        color: 'var(--pa-accent-fg, #2563eb)',
                         padding: '1px 8px',
                         borderRadius: '999px',
                         fontSize: '11px',
@@ -873,8 +873,8 @@ export default function TicketDetailsModal({
               style={{
                 width: '350px',
                 flexShrink: 0,
-                background: '#f8fafc',
-                borderLeft: '1px solid #e2e8f0',
+                background: 'var(--pa-fill-1, #f8fafc)',
+                borderLeft: '1px solid var(--pa-line-2, #e2e8f0)',
                 overflowY: 'auto',
                 padding: '20px 22px',
                 display: 'flex',
@@ -885,15 +885,15 @@ export default function TicketDetailsModal({
               {/* 1. Classification & Department Card */}
               <div
                 style={{
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
+                  background: 'var(--pa-surface-1, #ffffff)',
+                  border: '1px solid var(--pa-line-2, #e2e8f0)',
                   borderRadius: '12px',
                   padding: '16px',
                   boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-                  <span style={{ fontSize: '11px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  <span style={{ fontSize: '11px', fontWeight: '800', color: 'var(--pa-text-3, #64748b)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                     Classification
                   </span>
                   {showAdminActions && activeTicket.status !== 'CLOSED' && !activeTicket.needs_triage && (
@@ -916,9 +916,9 @@ export default function TicketDetailsModal({
                         padding: '3px 8px',
                         fontSize: '11px',
                         fontWeight: '700',
-                        color: isEditingClassification ? '#dc2626' : '#2563eb',
-                        background: isEditingClassification ? '#fef2f2' : '#eff6ff',
-                        border: `1px solid ${isEditingClassification ? '#fecaca' : '#bfdbfe'}`,
+                        color: isEditingClassification ? 'var(--pa-bad, #dc2626)' : 'var(--pa-accent-fg, #2563eb)',
+                        background: isEditingClassification ? 'var(--pa-bad-bg, #fef2f2)' : 'var(--pa-accent-tint, #eff6ff)',
+                        border: `1px solid ${isEditingClassification ? 'var(--pa-bad-line, #fecaca)' : 'var(--pa-accent-line, #bfdbfe)'}`,
                         borderRadius: '6px',
                         cursor: 'pointer',
                       }}
@@ -931,24 +931,24 @@ export default function TicketDetailsModal({
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <div>
-                    <span style={{ fontSize: '11px', color: '#94a3b8', fontWeight: '600' }}>DEPARTMENT</span>
-                    <div style={{ fontSize: '13px', fontWeight: '700', color: activeTicket.needs_triage ? '#b45309' : '#0f172a', display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
+                    <span style={{ fontSize: '11px', color: 'var(--pa-text-4, #94a3b8)', fontWeight: '600' }}>DEPARTMENT</span>
+                    <div style={{ fontSize: '13px', fontWeight: '700', color: activeTicket.needs_triage ? 'var(--pa-warn, #b45309)' : 'var(--pa-text-1, #0f172a)', display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
                       <Layers size={14} color="#64748b" />
                       <span>{activeTicket.needs_triage ? 'Pending Review' : (activeTicket.department_name || 'Unassigned')}</span>
                     </div>
                   </div>
 
                   <div>
-                    <span style={{ fontSize: '11px', color: '#94a3b8', fontWeight: '600' }}>CATEGORY</span>
-                    <div style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a', marginTop: '2px' }}>
+                    <span style={{ fontSize: '11px', color: 'var(--pa-text-4, #94a3b8)', fontWeight: '600' }}>CATEGORY</span>
+                    <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--pa-text-1, #0f172a)', marginTop: '2px' }}>
                       {activeTicket.needs_triage ? (
-                        <span style={{ color: '#d97706' }}>Other / Not Listed</span>
+                        <span style={{ color: 'var(--pa-warn, #d97706)' }}>Other / Not Listed</span>
                       ) : (
                         activeTicket.category_name || 'Uncategorized'
                       )}
                     </div>
                     {!activeTicket.needs_triage && activeTicket.sub_category_name && (
-                      <div style={{ fontSize: '12px', color: '#64748b', fontWeight: '600', marginTop: '1px' }}>
+                      <div style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)', fontWeight: '600', marginTop: '1px' }}>
                         ↳ {activeTicket.sub_category_name}
                       </div>
                     )}
@@ -959,15 +959,15 @@ export default function TicketDetailsModal({
               {/* 2. Assignment & Workload Card */}
               <div
                 style={{
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
+                  background: 'var(--pa-surface-1, #ffffff)',
+                  border: '1px solid var(--pa-line-2, #e2e8f0)',
                   borderRadius: '12px',
                   padding: '16px',
                   boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-                  <span style={{ fontSize: '11px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  <span style={{ fontSize: '11px', fontWeight: '800', color: 'var(--pa-text-3, #64748b)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                     Assigned Agent
                   </span>
                   {showAdminActions && activeTicket.status !== 'CLOSED' && !activeTicket.needs_triage && (
@@ -981,9 +981,9 @@ export default function TicketDetailsModal({
                         gap: '4px',
                         padding: '3px 8px',
                         borderRadius: '6px',
-                        background: activeTicket.assigned_to ? '#eff6ff' : '#0f172a',
-                        border: activeTicket.assigned_to ? '1px solid #bfdbfe' : '1px solid #0f172a',
-                        color: activeTicket.assigned_to ? '#1d4ed8' : '#ffffff',
+                        background: activeTicket.assigned_to ? 'var(--pa-accent-tint, #eff6ff)' : 'var(--pa-ink-solid, #0f172a)',
+                        border: activeTicket.assigned_to ? '1px solid var(--pa-accent-line, #bfdbfe)' : '1px solid var(--pa-line-3, #0f172a)',
+                        color: activeTicket.assigned_to ? 'var(--pa-accent-fg, #1d4ed8)' : '#ffffff',
                         fontSize: '11px',
                         fontWeight: '700',
                         cursor: 'pointer',
@@ -996,7 +996,7 @@ export default function TicketDetailsModal({
                 </div>
 
                 {activeTicket.needs_triage ? (
-                  <div style={{ fontSize: '12px', color: '#b45309', background: '#fffbeb', padding: '10px 12px', borderRadius: '8px', border: '1px solid #fef3c7' }}>
+                  <div style={{ fontSize: '12px', color: 'var(--pa-warn, #b45309)', background: 'var(--pa-warn-bg, #fffbeb)', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--pa-warn-line, #fef3c7)' }}>
                     Unclassified. Classify this issue to enable auto-routing.
                   </div>
                 ) : activeTicket.assigned_to ? (
@@ -1007,8 +1007,8 @@ export default function TicketDetailsModal({
                           width: '36px',
                           height: '36px',
                           borderRadius: '50%',
-                          background: '#dbeafe',
-                          color: '#1d4ed8',
+                          background: 'var(--pa-accent-tint, #dbeafe)',
+                          color: 'var(--pa-accent-fg, #1d4ed8)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -1020,10 +1020,10 @@ export default function TicketDetailsModal({
                         {activeTicket.assigned_to_name?.charAt(0).toUpperCase()}
                       </div>
                       <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ fontSize: '13px', fontWeight: '800', color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <div style={{ fontSize: '13px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {activeTicket.assigned_to_name}
                         </div>
-                        <div style={{ fontSize: '11px', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <div style={{ fontSize: '11px', color: 'var(--pa-text-3, #64748b)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {activeTicket.assigned_to_email}
                         </div>
                       </div>
@@ -1032,8 +1032,8 @@ export default function TicketDetailsModal({
                     {/* Live Workload Bar */}
                     <div
                       style={{
-                        background: '#f8fafc',
-                        border: '1px solid #e2e8f0',
+                        background: 'var(--pa-fill-1, #f8fafc)',
+                        border: '1px solid var(--pa-line-2, #e2e8f0)',
                         borderRadius: '8px',
                         padding: '8px 10px',
                         display: 'flex',
@@ -1041,15 +1041,15 @@ export default function TicketDetailsModal({
                         justifyContent: 'space-between',
                       }}
                     >
-                      <span style={{ fontSize: '11px', color: '#64748b', fontWeight: '600' }}>Active Workload</span>
-                      <span style={{ fontSize: '12px', fontWeight: '800', color: '#1e293b' }}>
+                      <span style={{ fontSize: '11px', color: 'var(--pa-text-3, #64748b)', fontWeight: '600' }}>Active Workload</span>
+                      <span style={{ fontSize: '12px', fontWeight: '800', color: 'var(--pa-text-1, #1e293b)' }}>
                         {activeTicket.assigned_to_current_workload ?? 0} active tickets
                       </span>
                     </div>
                   </div>
                 ) : (
                   <div>
-                    <div style={{ fontSize: '12px', color: '#b45309', background: '#fffbeb', padding: '10px 12px', borderRadius: '8px', border: '1px solid #fef3c7', marginBottom: '10px' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--pa-warn, #b45309)', background: 'var(--pa-warn-bg, #fffbeb)', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--pa-warn-line, #fef3c7)', marginBottom: '10px' }}>
                       Currently unassigned.
                     </div>
                     {showAdminActions && activeTicket.status !== 'CLOSED' && (
@@ -1066,9 +1066,9 @@ export default function TicketDetailsModal({
                           gap: '6px',
                           padding: '7px 12px',
                           borderRadius: '8px',
-                          background: '#f8fafc',
-                          border: '1px solid #cbd5e1',
-                          color: '#334155',
+                          background: 'var(--pa-fill-1, #f8fafc)',
+                          border: '1px solid var(--pa-line-3, #cbd5e1)',
+                          color: 'var(--pa-text-2, #334155)',
                           fontSize: '12px',
                           fontWeight: '700',
                           cursor: isAutoAssigning ? 'not-allowed' : 'pointer',
@@ -1086,21 +1086,21 @@ export default function TicketDetailsModal({
               <div
                 id="ticket-sla-tracking-card"
                 style={{
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
+                  background: 'var(--pa-surface-1, #ffffff)',
+                  border: '1px solid var(--pa-line-2, #e2e8f0)',
                   borderRadius: '12px',
                   padding: '16px',
                   boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-                  <span style={{ fontSize: '11px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  <span style={{ fontSize: '11px', fontWeight: '800', color: 'var(--pa-text-3, #64748b)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                     SLA & Escalation
                   </span>
                   <TicketSlaBadge ticket={activeTicket} />
                 </div>
                 {activeTicket.sla_calendar && (
-                  <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '-6px', marginBottom: '10px' }} title="SLA clock used by this ticket (fixed when the SLA started)">
+                  <div style={{ fontSize: '11.5px', color: 'var(--pa-text-2, #475569)', marginTop: '-6px', marginBottom: '10px' }} title="SLA clock used by this ticket (fixed when the SLA started)">
                     SLA clock: <strong>{activeTicket.sla_calendar.is_24x7 ? '24×7' : activeTicket.sla_calendar.name}</strong>
                     {!activeTicket.sla_calendar.is_24x7 && activeTicket.sla_calendar.timezone ? ` (${activeTicket.sla_calendar.timezone})` : ''}
                   </div>
@@ -1108,23 +1108,23 @@ export default function TicketDetailsModal({
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   {/* First Response Clock */}
-                  <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  <div style={{ background: 'var(--pa-fill-1, #f8fafc)', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--pa-line-2, #e2e8f0)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                      <span style={{ fontSize: '11px', fontWeight: '700', color: '#475569' }}>First Response SLA</span>
+                      <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--pa-text-2, #475569)' }}>First Response SLA</span>
                       <span
                         style={{
                           fontSize: '10px',
                           fontWeight: '800',
                           padding: '2px 6px',
                           borderRadius: '999px',
-                          color: activeTicket.first_response_sla_status === 'BREACHED' ? '#dc2626' : activeTicket.first_response_sla_status === 'FULFILLED' ? '#16a34a' : '#2563eb',
-                          background: activeTicket.first_response_sla_status === 'BREACHED' ? '#fef2f2' : activeTicket.first_response_sla_status === 'FULFILLED' ? '#f0fdf4' : '#eff6ff',
+                          color: activeTicket.first_response_sla_status === 'BREACHED' ? 'var(--pa-bad, #dc2626)' : activeTicket.first_response_sla_status === 'FULFILLED' ? 'var(--pa-ok, #16a34a)' : 'var(--pa-accent-fg, #2563eb)',
+                          background: activeTicket.first_response_sla_status === 'BREACHED' ? 'var(--pa-bad-bg, #fef2f2)' : activeTicket.first_response_sla_status === 'FULFILLED' ? 'var(--pa-ok-bg, #f0fdf4)' : 'var(--pa-accent-tint, #eff6ff)',
                         }}
                       >
                         {activeTicket.first_response_sla_status || 'ON_TRACK'}
                       </span>
                     </div>
-                    <div style={{ fontSize: '12px', color: '#0f172a', fontWeight: '600' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--pa-text-1, #0f172a)', fontWeight: '600' }}>
                       {activeTicket.first_responded_at
                         ? `Responded: ${new Date(activeTicket.first_responded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
                         : activeTicket.first_response_due_at
@@ -1134,23 +1134,23 @@ export default function TicketDetailsModal({
                   </div>
 
                   {/* Resolution Clock */}
-                  <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  <div style={{ background: 'var(--pa-fill-1, #f8fafc)', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--pa-line-2, #e2e8f0)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                      <span style={{ fontSize: '11px', fontWeight: '700', color: '#475569' }}>Resolution SLA</span>
+                      <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--pa-text-2, #475569)' }}>Resolution SLA</span>
                       <span
                         style={{
                           fontSize: '10px',
                           fontWeight: '800',
                           padding: '2px 6px',
                           borderRadius: '999px',
-                          color: activeTicket.resolution_sla_status === 'BREACHED' ? '#dc2626' : activeTicket.resolution_sla_status === 'FULFILLED' ? '#16a34a' : '#2563eb',
-                          background: activeTicket.resolution_sla_status === 'BREACHED' ? '#fef2f2' : activeTicket.resolution_sla_status === 'FULFILLED' ? '#f0fdf4' : '#eff6ff',
+                          color: activeTicket.resolution_sla_status === 'BREACHED' ? 'var(--pa-bad, #dc2626)' : activeTicket.resolution_sla_status === 'FULFILLED' ? 'var(--pa-ok, #16a34a)' : 'var(--pa-accent-fg, #2563eb)',
+                          background: activeTicket.resolution_sla_status === 'BREACHED' ? 'var(--pa-bad-bg, #fef2f2)' : activeTicket.resolution_sla_status === 'FULFILLED' ? 'var(--pa-ok-bg, #f0fdf4)' : 'var(--pa-accent-tint, #eff6ff)',
                         }}
                       >
                         {activeTicket.resolution_sla_status || 'ON_TRACK'}
                       </span>
                     </div>
-                    <div style={{ fontSize: '12px', color: '#0f172a', fontWeight: '600' }}>
+                    <div style={{ fontSize: '12px', color: 'var(--pa-text-1, #0f172a)', fontWeight: '600' }}>
                       {activeTicket.resolved_at
                         ? `Resolved: ${new Date(activeTicket.resolved_at).toLocaleDateString()}`
                         : activeTicket.resolution_due_at
@@ -1161,15 +1161,15 @@ export default function TicketDetailsModal({
 
                   {/* Manager Grace / Escalation Info if applicable */}
                   {activeTicket.escalation_level === 1 && (
-                    <div style={{ background: '#fff7ed', padding: '10px 12px', borderRadius: '8px', border: '1px solid #fed7aa' }}>
-                      <div style={{ fontSize: '11px', fontWeight: '700', color: '#c2410c', marginBottom: '3px' }}>
+                    <div style={{ background: 'var(--pa-accent-tint, #fff7ed)', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--pa-accent-line, #fed7aa)' }}>
+                      <div style={{ fontSize: '11px', fontWeight: '700', color: 'var(--pa-accent-fg, #c2410c)', marginBottom: '3px' }}>
                         Manager Intervention Window
                       </div>
-                      <div style={{ fontSize: '12px', color: '#9a3412', fontWeight: '600' }}>
+                      <div style={{ fontSize: '12px', color: 'var(--pa-accent-fg, #9a3412)', fontWeight: '600' }}>
                         {activeTicket.escalated_to_manager_name ? `Manager: ${activeTicket.escalated_to_manager_name}` : 'Reporting Manager'}
                       </div>
                       {activeTicket.manager_response_due_at && (
-                        <div style={{ fontSize: '11px', color: '#ea580c', marginTop: '2px' }}>
+                        <div style={{ fontSize: '11px', color: 'var(--pa-accent-fg, #ea580c)', marginTop: '2px' }}>
                           Grace expires: {formatDue(activeTicket.manager_response_due_at)}
                         </div>
                       )}
@@ -1177,11 +1177,11 @@ export default function TicketDetailsModal({
                   )}
 
                   {activeTicket.escalation_level === 2 && (
-                    <div style={{ background: '#fef2f2', padding: '10px 12px', borderRadius: '8px', border: '1px solid #fecaca' }}>
-                      <div style={{ fontSize: '11px', fontWeight: '700', color: '#b91c1c', marginBottom: '3px' }}>
+                    <div style={{ background: 'var(--pa-bad-bg, #fef2f2)', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--pa-bad-line, #fecaca)' }}>
+                      <div style={{ fontSize: '11px', fontWeight: '700', color: 'var(--pa-bad, #b91c1c)', marginBottom: '3px' }}>
                         Concern Queue Escalation
                       </div>
-                      <div style={{ fontSize: '12px', color: '#991b1b', fontWeight: '600' }}>
+                      <div style={{ fontSize: '12px', color: 'var(--pa-bad, #991b1b)', fontWeight: '600' }}>
                         {ESCALATION_REASON_TEXT[activeTicket.escalation_reason] || activeTicket.escalation_reason || 'Escalated to Super Admin'}
                       </div>
                     </div>
@@ -1192,34 +1192,34 @@ export default function TicketDetailsModal({
               {/* 3. Client Organization & Requester Card */}
               <div
                 style={{
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
+                  background: 'var(--pa-surface-1, #ffffff)',
+                  border: '1px solid var(--pa-line-2, #e2e8f0)',
                   borderRadius: '12px',
                   padding: '16px',
                   boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
                 }}
               >
-                <span style={{ fontSize: '11px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block', marginBottom: '12px' }}>
+                <span style={{ fontSize: '11px', fontWeight: '800', color: 'var(--pa-text-3, #64748b)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block', marginBottom: '12px' }}>
                   Client Information
                 </span>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <div>
-                    <span style={{ fontSize: '11px', color: '#94a3b8', fontWeight: '600' }}>ORGANIZATION</span>
-                    <div style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
+                    <span style={{ fontSize: '11px', color: 'var(--pa-text-4, #94a3b8)', fontWeight: '600' }}>ORGANIZATION</span>
+                    <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--pa-text-1, #0f172a)', display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
                       <Building size={14} color="#64748b" />
                       <span>{activeTicket.tenant_name || 'Organization'}</span>
                     </div>
                   </div>
 
                   <div>
-                    <span style={{ fontSize: '11px', color: '#94a3b8', fontWeight: '600' }}>SUBMITTED BY</span>
-                    <div style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
+                    <span style={{ fontSize: '11px', color: 'var(--pa-text-4, #94a3b8)', fontWeight: '600' }}>SUBMITTED BY</span>
+                    <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--pa-text-1, #0f172a)', display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
                       <User size={14} color="#64748b" />
                       <span>{activeTicket.requester_name || 'User'}</span>
                     </div>
                     {activeTicket.requester_email && (
-                      <div style={{ fontSize: '12px', color: '#64748b', display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
+                      <div style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)', display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
                         <Mail size={13} color="#94a3b8" />
                         <span>{activeTicket.requester_email}</span>
                       </div>
@@ -1231,38 +1231,38 @@ export default function TicketDetailsModal({
               {/* 4. Ticket Metadata Timestamps */}
               <div
                 style={{
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
+                  background: 'var(--pa-surface-1, #ffffff)',
+                  border: '1px solid var(--pa-line-2, #e2e8f0)',
                   borderRadius: '12px',
                   padding: '16px',
                   boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
                 }}
               >
-                <span style={{ fontSize: '11px', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block', marginBottom: '10px' }}>
+                <span style={{ fontSize: '11px', fontWeight: '800', color: 'var(--pa-text-3, #64748b)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block', marginBottom: '10px' }}>
                   Timestamps
                 </span>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--pa-text-3, #64748b)' }}>
                     <span>Created:</span>
-                    <strong style={{ color: '#0f172a' }}>{activeTicket.created_at ? new Date(activeTicket.created_at).toLocaleDateString() : '-'}</strong>
+                    <strong style={{ color: 'var(--pa-text-1, #0f172a)' }}>{activeTicket.created_at ? new Date(activeTicket.created_at).toLocaleDateString() : '-'}</strong>
                   </div>
                   {activeTicket.assigned_at && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--pa-text-3, #64748b)' }}>
                       <span>Assigned:</span>
-                      <strong style={{ color: '#0f172a' }}>{new Date(activeTicket.assigned_at).toLocaleDateString()}</strong>
+                      <strong style={{ color: 'var(--pa-text-1, #0f172a)' }}>{new Date(activeTicket.assigned_at).toLocaleDateString()}</strong>
                     </div>
                   )}
                   {activeTicket.resolved_at && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--pa-text-3, #64748b)' }}>
                       <span>Resolved:</span>
-                      <strong style={{ color: '#16a34a' }}>{new Date(activeTicket.resolved_at).toLocaleDateString()}</strong>
+                      <strong style={{ color: 'var(--pa-ok, #16a34a)' }}>{new Date(activeTicket.resolved_at).toLocaleDateString()}</strong>
                     </div>
                   )}
                   {activeTicket.closed_at && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748b' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--pa-text-3, #64748b)' }}>
                       <span>Closed:</span>
-                      <strong style={{ color: '#475569' }}>{new Date(activeTicket.closed_at).toLocaleDateString()}</strong>
+                      <strong style={{ color: 'var(--pa-text-2, #475569)' }}>{new Date(activeTicket.closed_at).toLocaleDateString()}</strong>
                     </div>
                   )}
                 </div>
@@ -1292,7 +1292,7 @@ export default function TicketDetailsModal({
         >
           <div
             style={{
-              background: '#ffffff',
+              background: 'var(--pa-surface-1, #ffffff)',
               borderRadius: '14px',
               maxWidth: '520px',
               width: '100%',
@@ -1302,24 +1302,24 @@ export default function TicketDetailsModal({
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <h3 style={{ margin: 0, fontSize: '17px', fontWeight: '800', color: '#0f172a' }}>
+              <h3 style={{ margin: 0, fontSize: '17px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)' }}>
                 Resolve Ticket {activeTicket?.ticket_number}
               </h3>
               <button
                 type="button"
                 onClick={() => setIsResolveModalOpen(false)}
-                style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#64748b' }}
+                style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--pa-text-3, #64748b)' }}
               >
                 <X size={18} />
               </button>
             </div>
 
-            <p style={{ margin: '0 0 14px', fontSize: '13px', color: '#64748b', lineHeight: 1.5 }}>
+            <p style={{ margin: '0 0 14px', fontSize: '13px', color: 'var(--pa-text-3, #64748b)', lineHeight: 1.5 }}>
               Provide resolution details explaining how the issue was addressed. The customer will review these notes to accept or reopen the ticket.
             </p>
 
             <div style={{ marginBottom: '16px' }}>
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: 'var(--pa-text-2, #334155)', marginBottom: '6px' }}>
                 Resolution Notes *
               </label>
               <textarea
@@ -1332,7 +1332,7 @@ export default function TicketDetailsModal({
                   width: '100%',
                   boxSizing: 'border-box',
                   borderRadius: '8px',
-                  border: '1px solid #cbd5e1',
+                  border: '1px solid var(--pa-line-3, #cbd5e1)',
                   padding: '10px 12px',
                   fontSize: '13px',
                   outline: 'none',
@@ -1340,7 +1340,7 @@ export default function TicketDetailsModal({
                   resize: 'vertical',
                 }}
               />
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: resolutionNotes.trim().length < 10 ? '#ef4444' : '#64748b', marginTop: '4px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: resolutionNotes.trim().length < 10 ? 'var(--pa-bad, #ef4444)' : 'var(--pa-text-3, #64748b)', marginTop: '4px' }}>
                 <span>Minimum 10 characters required.</span>
                 <span>{resolutionNotes.length}/2000</span>
               </div>
@@ -1354,9 +1354,9 @@ export default function TicketDetailsModal({
                 style={{
                   padding: '8px 16px',
                   borderRadius: '8px',
-                  border: '1px solid #cbd5e1',
-                  background: '#ffffff',
-                  color: '#475569',
+                  border: '1px solid var(--pa-line-3, #cbd5e1)',
+                  background: 'var(--pa-surface-1, #ffffff)',
+                  color: 'var(--pa-text-2, #475569)',
                   fontSize: '13px',
                   fontWeight: '600',
                   cursor: 'pointer',

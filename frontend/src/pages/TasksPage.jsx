@@ -1,9 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, CircleCheck, Clock3, Filter, ListTodo, Pencil, Plus, RotateCcw, Search, ToggleLeft, ToggleRight, X } from 'lucide-react';
+import { CalendarDays, CircleCheck, Clock3, Columns3, Filter, ListTodo, Pencil, Plus, RotateCcw, Rows3, Search } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
 import { useAuth } from '../hooks/useAuth';
 import { getCurrentUserId } from '../utils/currentUser';
+import { PageHeader } from '../components/ui/PageHeader';
+import { SegmentedTabs } from '../components/ui/SegmentedTabs';
+import { StatusChip } from '../components/ui/StatusChip';
+import { Avatar } from '../components/ui/Avatar';
+import { Modal } from '../components/ui/Modal';
 import './TasksPage.css';
 
 const emptyTask = { title: '', taskCategoryId: '', description: '', assignedTo: '', startDate: '', dueAt: '', priority: 'low', status: 'open' };
@@ -43,6 +48,7 @@ export default function TasksPage() {
   const [filters, setFilters] = useState(defaultFilters);
   const startDatePickerRef = useRef(null);
   const [taskView, setTaskView] = useState('all');
+  const [layout, setLayout] = useState('board');
   const [currentPage, setCurrentPage] = useState(1);
   const assigneeUsers = users.filter((item) => !isAdminUser(item));
   const defaultAssigneeId = assigneeUsers.find((item) => String(item.id || item.user_id) === String(currentUserId))?.id
@@ -198,99 +204,241 @@ export default function TasksPage() {
     }
   };
 
+
+  const nameOf = (id, fallback) => fallback || users.find((item) => item.id === id)?.name || '';
+  const isOverdue = (task) => Boolean(dateKey(task.due_at) && dateKey(task.due_at) < localToday) && task.status !== 'completed';
+  const dueTone = (task) => {
+    const due = dateKey(task.due_at);
+    if (!due) return { tone: 'muted', label: 'No due date' };
+    if (task.status === 'completed') return { tone: 'muted', label: `Due ${dateLabel(task.due_at)}` };
+    if (due < localToday) return { tone: 'bad', label: `Overdue · ${dateLabel(task.due_at)}` };
+    if (due === localToday) return { tone: 'warn', label: 'Due today' };
+    return { tone: 'info', label: `Due ${dateLabel(task.due_at)}` };
+  };
+  const priorityTone = { low: 'muted', medium: 'warn', high: 'bad', urgent: 'bad' };
+  const responseTone = { pending: 'info', accepted: 'ok', declined: 'bad' };
+  const viewOptions = [
+    { value: 'all', label: 'All Tasks' },
+    { value: 'today', label: 'Today' },
+    { value: 'upcoming', label: 'Upcoming' },
+    { value: 'overdue', label: 'Overdue' },
+    { value: 'completed', label: 'Completed' },
+  ];
+  const lanes = [
+    { key: 'open', label: 'Open', tone: 'info', icon: ListTodo },
+    { key: 'in_progress', label: 'In Progress', tone: 'warn', icon: Clock3 },
+    { key: 'completed', label: 'Completed', tone: 'ok', icon: CircleCheck },
+  ];
+  const laneFor = (task) => (lanes.some((lane) => lane.key === task.status) ? task.status : 'open');
+  const donePct = taskMetrics.all ? Math.round((taskMetrics.completed / taskMetrics.all) * 100) : 0;
+  const filtersActive = Object.values(filters).some(Boolean);
+  const openResponse = (task, action, reason = '') => { setResponseDialog({ task, action }); setResponseReason(reason); };
+  const responseTitle = responseDialog && ({ overdue_update: 'Explain the delay', decline: 'Decline this task', accept: 'Accept this task', complete: 'Complete this task' }[responseDialog.action]);
+  const needsReason = responseDialog && (responseDialog.action === 'decline' || responseDialog.action === 'overdue_update');
+
+  const taskActions = (task, compact = false) => (
+    <div className={`tk-actions ${compact ? 'is-compact' : ''}`}>
+      {canRespond && currentUserId && task.assigned_to === currentUserId && task.status !== 'completed' && <>
+        {task.response_status === 'pending' && <>
+          <button className="ui-btn ui-btn--secondary ui-btn--sm" type="button" onClick={() => openResponse(task, 'accept')}>Accept</button>
+          <button className="ui-btn ui-btn--ghost ui-btn--sm" type="button" onClick={() => openResponse(task, 'decline')}>Decline</button>
+        </>}
+        {task.response_status === 'accepted' && <button className="ui-btn ui-btn--secondary ui-btn--sm" type="button" onClick={() => openResponse(task, 'complete')}><CircleCheck size={14} /> Complete</button>}
+        {isOverdue(task) && <button className="ui-btn ui-btn--ghost ui-btn--sm" type="button" onClick={() => openResponse(task, 'overdue_update', task.overdue_update || '')}>Delay update</button>}
+      </>}
+      {canRespond && currentUserId && task.assigned_to !== currentUserId && <span className="tk-only">Assignee only</span>}
+      <span className="tk-actions-end">
+        {canEdit && <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" aria-label={`Edit ${task.title}`} title="Edit" onClick={() => openEdit(task)}><Pencil size={15} /></button>}
+        {canEdit && <button type="button" className={`tk-switch ${task.is_active ? 'is-on' : ''}`} role="switch" aria-checked={Boolean(task.is_active)} aria-label={task.is_active ? `Mark ${task.title} inactive` : `Mark ${task.title} active`} title={task.is_active ? 'Active · click to mark inactive' : 'Inactive · click to mark active'} onClick={() => toggleTaskActive(task)}><i /></button>}
+      </span>
+    </div>
+  );
+
+  const reviewNotes = (task) => (
+    (task.response_status || task.response_reason || task.overdue_update) ? (
+      <div className="tk-review">
+        {task.response_status && <StatusChip tone={responseTone[task.response_status] || 'muted'} label={readable(task.response_status)} />}
+        {task.response_reason && <p><b>Declined:</b> {task.response_reason}</p>}
+        {task.overdue_update && <p><b>Delay:</b> {task.overdue_update}</p>}
+      </div>
+    ) : null
+  );
+
   return (
-    <main className="tasks-page">
-      <section className="page-head">
-        <div><span className="eyebrow">ACTIVITIES</span><h1>Tasks</h1><p>Create, assign and track work for your team.</p></div>
-        {canCreate && <button className="primary tasks-add-button" type="button" onClick={openCreate}><Plus size={17} /> Add a Task</button>}
-      </section>
+    <div className="ui-page tk-page">
+      <PageHeader
+        crumbs={['Activities', 'Tasks']}
+        title="Tasks"
+        subtitle="Create, assign and track work for your team."
+        icon={ListTodo}
+        variant="split"
+        context={(
+          <div className="tk-pulse" aria-label="Task summary">
+            <div className="tk-ring" style={{ '--pct': `${donePct * 3.6}deg` }}><b>{donePct}%</b><small>done</small></div>
+            <dl>
+              <div><dt>Showing</dt><dd>{taskMetrics.all}</dd></div>
+              <div><dt>Created today</dt><dd>{taskMetrics.today}</dd></div>
+              <div className={taskMetrics.overdue ? 'is-bad' : ''}><dt>Overdue</dt><dd>{taskMetrics.overdue}</dd></div>
+              <div className="is-ok"><dt>Completed</dt><dd>{taskMetrics.completed}</dd></div>
+            </dl>
+          </div>
+        )}
+        actions={canCreate && <button className="ui-btn ui-btn--primary" type="button" onClick={openCreate}><Plus size={16} /> Add a Task</button>}
+      />
 
-      <section className="tasks-metrics" aria-label="Task summary">
-        <article className="tasks-metric-card"><span className="tasks-metric-icon blue"><ListTodo size={19} /></span><div><strong>{taskMetrics.all}</strong><span>All Tasks</span></div></article>
-        <article className="tasks-metric-card"><span className="tasks-metric-icon violet"><CalendarDays size={19} /></span><div><strong>{taskMetrics.today}</strong><span>Today Tasks</span></div></article>
-        <article className="tasks-metric-card"><span className="tasks-metric-icon amber"><Clock3 size={19} /></span><div><strong>{taskMetrics.overdue}</strong><span>Overdue Tasks</span></div></article>
-        <article className="tasks-metric-card"><span className="tasks-metric-icon green"><CircleCheck size={19} /></span><div><strong>{taskMetrics.completed}</strong><span>Completed Tasks</span></div></article>
-      </section>
-
-      <section className="tasks-filters" aria-label="Filter tasks">
-        <label className="tasks-search"><Search size={17} /><input name="search" value={filterDraft.search} onChange={updateFilterDraft} placeholder="Search tasks" aria-label="Search tasks" /></label>
-        <select name="status" value={filterDraft.status} onChange={updateFilterDraft} aria-label="Filter by status"><option value="">All Status</option><option value="open">Open</option><option value="in_progress">In Progress</option><option value="completed">Completed</option></select>
-        <select name="priority" value={filterDraft.priority} onChange={updateFilterDraft} aria-label="Filter by priority"><option value="">All Priority</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
-        <select name="assignedTo" value={filterDraft.assignedTo} onChange={updateFilterDraft} aria-label="Filter by assignee"><option value="">All Assignees</option>{users.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-        <div className="tasks-range-picker">
-          <button type="button" className="tasks-range-trigger" onClick={openStartDatePicker}><CalendarDays size={16} /><span>{startDateFilterLabel}</span></button>
-          <input ref={startDatePickerRef} className="tasks-range-native-input" type="date" name="startDate" value={filterDraft.startDate} onChange={updateFilterDraft} aria-label="Filter by task start date" />
+      <section className="ui-card tk-filters" aria-label="Filter tasks">
+        <label className="ui-search tk-search"><Search size={15} /><input name="search" value={filterDraft.search} onChange={updateFilterDraft} onKeyDown={(event) => { if (event.key === 'Enter') applyFilters(); }} placeholder="Search title, description or people" aria-label="Search tasks" /></label>
+        <select className="ui-select" name="status" value={filterDraft.status} onChange={updateFilterDraft} aria-label="Filter by status"><option value="">All Status</option><option value="open">Open</option><option value="in_progress">In Progress</option><option value="completed">Completed</option></select>
+        <select className="ui-select" name="priority" value={filterDraft.priority} onChange={updateFilterDraft} aria-label="Filter by priority"><option value="">All Priority</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select>
+        <select className="ui-select" name="assignedTo" value={filterDraft.assignedTo} onChange={updateFilterDraft} aria-label="Filter by assignee"><option value="">All Assignees</option>{users.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+        <div className="tk-date">
+          <button type="button" className="ui-btn ui-btn--secondary tk-date-btn" onClick={openStartDatePicker}><CalendarDays size={15} /><span>{startDateFilterLabel}</span></button>
+          <input ref={startDatePickerRef} className="tk-date-native" type="date" name="startDate" value={filterDraft.startDate} onChange={updateFilterDraft} aria-label="Filter by task start date" />
         </div>
-        <button className="tasks-filter-apply" type="button" onClick={applyFilters}><Filter size={15} /> Filter</button>
-        <button className="tasks-filter-reset" type="button" onClick={resetFilters}><RotateCcw size={15} /> Reset</button>
+        <div className="tk-filter-btns">
+          <button className="ui-btn ui-btn--primary" type="button" onClick={applyFilters}><Filter size={15} /> Filter</button>
+          <button className="ui-btn ui-btn--ghost" type="button" onClick={resetFilters}><RotateCcw size={15} /> Reset</button>
+        </div>
       </section>
 
-      <div className="tasks-view-tabs" role="group" aria-label="Task views">
-        <button type="button" className={taskView === 'all' ? 'active' : ''} onClick={() => setTaskView('all')}>All Tasks</button>
-        <button type="button" className={taskView === 'today' ? 'active' : ''} onClick={() => setTaskView('today')}>Today</button>
-        <button type="button" className={taskView === 'upcoming' ? 'active' : ''} onClick={() => setTaskView('upcoming')}>Upcoming</button>
-        <button type="button" className={taskView === 'overdue' ? 'active' : ''} onClick={() => setTaskView('overdue')}>Overdue</button>
-        <button type="button" className={taskView === 'completed' ? 'active' : ''} onClick={() => setTaskView('completed')}>Completed</button>
+      <div className="tk-bar">
+        <SegmentedTabs label="Task views" value={taskView} onChange={setTaskView} options={viewOptions} />
+        <div className="tk-bar-right">
+          {filtersActive && <span className="tk-filtered">Filters applied</span>}
+          <SegmentedTabs label="Layout" size="sm" value={layout} onChange={setLayout} options={[{ value: 'board', label: 'Board', icon: Columns3 }, { value: 'list', label: 'List', icon: Rows3 }]} />
+        </div>
       </div>
 
-      <div className="card table-card tasks-table-card">
-        <table>
-          <thead><tr><th>Task Title</th><th>Description</th><th>Assigned To</th><th>Created By</th><th>Start Date</th><th>Due Date</th><th>Priority</th><th>Status</th><th>Review</th><th>Action</th></tr></thead>
-          <tbody>
-            {loading ? <tr><td colSpan="10" className="empty">Loading tasks…</td></tr> : filteredTasks.length === 0 ? <tr><td colSpan="10" className="empty">{tasks.length ? 'No tasks match these filters.' : 'No tasks yet. Add a task to get started.'}</td></tr> : paginatedTasks.map((task) => (
-              <tr key={task.task_id || task.id}>
-                <td><b>{task.title}</b></td><td className="tasks-description">{task.description || '—'}</td>
-                <td>{task.assigned_to_name || users.find((item) => item.id === task.assigned_to)?.name || '—'}</td>
-                <td>{task.created_by_name || users.find((item) => item.id === task.created_by)?.name || '—'}</td><td>{dateLabel(task.start_date)}</td>
-                <td>{dateLabel(task.due_at)}</td>
-                <td><span className={`tasks-priority ${task.priority}`}>{task.priority?.[0]?.toUpperCase() + task.priority?.slice(1)}</span></td>
-                <td><span className={`pill ${task.status === 'completed' ? 'green' : 'blue'}`}>{readable(task.status)}{dateKey(task.due_at) && dateKey(task.due_at) < localToday && task.status !== 'completed' ? ' · Overdue' : ''}</span></td>
-                <td className="tasks-review-cell">{task.response_status && <b>{readable(task.response_status)}</b>}{task.response_reason && <span>Declined: {task.response_reason}</span>}{task.overdue_update && <span>Delay: {task.overdue_update}</span>}{!task.response_reason && !task.overdue_update && '—'}</td>
-                <td><div className="tasks-actions">
-                  {canRespond && currentUserId && task.assigned_to === currentUserId && task.status !== 'completed' && <>
-                    {task.response_status === 'pending' && <><button className="tasks-response-button" type="button" onClick={() => { setResponseDialog({ task, action: 'accept' }); setResponseReason(''); }}>Accept</button><button className="tasks-response-button" type="button" onClick={() => { setResponseDialog({ task, action: 'decline' }); setResponseReason(''); }}>Decline</button></>}
-                    {task.response_status === 'accepted' && <button className="tasks-response-button" type="button" onClick={() => { setResponseDialog({ task, action: 'complete' }); setResponseReason(''); }}>Complete</button>}
-                    {dateKey(task.due_at) && dateKey(task.due_at) < localToday && <button className="tasks-response-button" type="button" onClick={() => { setResponseDialog({ task, action: 'overdue_update' }); setResponseReason(task.overdue_update || ''); }}>Delay update</button>}
-                  </>}
-                  {canRespond && currentUserId && task.assigned_to !== currentUserId && <span className="tasks-assignee-action-note">Assignee only</span>}
-                  {canEdit && <button type="button" aria-label={`Edit ${task.title}`} title="Edit" onClick={() => openEdit(task)}><Pencil size={16} /></button>}
-                  {canEdit && <button type="button" className={task.is_active ? 'tasks-status-active' : 'tasks-status-inactive'} aria-label={task.is_active ? 'Mark inactive' : 'Mark active'} title={task.is_active ? 'Mark inactive' : 'Mark active'} onClick={() => toggleTaskActive(task)}>{task.is_active ? <ToggleRight size={19} /> : <ToggleLeft size={19} />}</button>}
-                </div></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!loading && <div className="tasks-pagination" aria-label="Task pages">
-          <span className="muted">Page {activePage} of {pageCount}</span>
-          <button type="button" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={activePage <= 1}>Previous</button>
-          {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => <button key={number} type="button" aria-current={activePage === number ? 'page' : undefined} onClick={() => setCurrentPage(number)} className={activePage === number ? 'active' : ''}>{number}</button>)}
-          <button type="button" onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))} disabled={activePage >= pageCount}>Next</button>
-        </div>}
-      </div>
-
-      {modalOpen && <div className="tasks-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setModalOpen(false); }}>
-        <section className="tasks-modal" role="dialog" aria-modal="true" aria-labelledby="task-modal-title">
-          <header><div><span className="eyebrow">TASK DETAILS</span><h2 id="task-modal-title">{editingId ? 'Edit Task' : 'Add a Task'}</h2></div><button className="tasks-close" type="button" aria-label="Close" onClick={() => setModalOpen(false)}><X size={19} /></button></header>
-          <form onSubmit={submit}>
-            <label>Task Title<select name="taskCategoryId" value={form.taskCategoryId || (editingId && form.title ? '__legacy__' : '')} onChange={updateTaskCategory} required><option value="">Select a task category</option>{editingId && form.title && !form.taskCategoryId && <option value="__legacy__">Keep current title: {form.title}</option>}{taskCategories.filter((category) => category.is_active !== false || category.id === form.taskCategoryId || category.task_category_id === form.taskCategoryId).map((category) => <option key={category.id || category.task_category_id} value={category.id || category.task_category_id}>{category.name}</option>)}</select></label>
-            <label>Description<textarea name="description" value={form.description} onChange={updateField} rows="3" placeholder="Add details about this task" /></label>
-            <div className="tasks-form-row">
-              <label>Assigned To<select name="assignedTo" value={form.assignedTo} onChange={updateField} required>{assigneeUsers.map((item) => <option key={item.id || item.user_id} value={item.id || item.user_id}>{item.name || item.user_name}</option>)}</select></label>
-              <label>Created By<input value={editingId ? (tasks.find((task) => (task.task_id || task.id) === editingId)?.created_by_name || user?.user_name || user?.name || user?.email || 'Current user') : (user?.user_name || user?.name || user?.email || 'Current user')} readOnly /></label>
-            </div>
-            <div className="tasks-form-row">
-              <label>Start Date<input type="date" name="startDate" value={form.startDate} onChange={updateField} /></label>
-              <label>Due Date<input type="date" name="dueAt" value={form.dueAt} onChange={updateField} /></label>
-            </div>
-            <div className="tasks-form-row">
-              <label>Priority<select name="priority" value={form.priority} onChange={updateField}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-            </div>
-            {editingId && <label>Status<select name="status" value={form.status} onChange={updateField}><option value="open">Open</option><option value="in_progress">In Progress</option><option value="completed">Completed</option></select></label>}
-            <footer><button className="tasks-cancel" type="button" onClick={() => setModalOpen(false)}>Cancel</button><button className="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save Changes' : 'Create Task'}</button></footer>
-          </form>
+      {loading ? (
+        <div className="ui-card tk-empty">Loading tasks…</div>
+      ) : filteredTasks.length === 0 ? (
+        <div className="ui-card tk-empty">
+          <ListTodo size={28} />
+          <strong>{tasks.length ? 'No tasks match these filters.' : 'No tasks yet.'}</strong>
+          <span>{tasks.length ? 'Change the view or reset the filters.' : 'Add a task to get started.'}</span>
+          {!tasks.length && canCreate && <button className="ui-btn ui-btn--primary ui-btn--sm" type="button" onClick={openCreate}><Plus size={14} /> Add a Task</button>}
+        </div>
+      ) : layout === 'board' ? (
+        <section className="tk-board" aria-label="Tasks by status">
+          {lanes.map((lane) => {
+            const laneTasks = filteredTasks.filter((task) => laneFor(task) === lane.key);
+            const LaneIcon = lane.icon;
+            return (
+              <section key={lane.key} className={`tk-lane tone-${lane.tone}`} aria-label={`${lane.label} tasks`}>
+                <header><span className="tk-lane-icon"><LaneIcon size={15} /></span><h2>{lane.label}</h2><span className="tk-lane-count">{laneTasks.length}</span></header>
+                {laneTasks.length === 0 ? <p className="tk-lane-empty">Nothing here.</p> : (
+                  <ul>
+                    {laneTasks.map((task) => {
+                      const due = dueTone(task);
+                      const assignee = nameOf(task.assigned_to, task.assigned_to_name);
+                      return (
+                        <li key={task.task_id || task.id} className={`tk-card ${task.is_active ? '' : 'is-inactive'} ${due.tone === 'bad' ? 'is-late' : ''}`}>
+                          <div className="tk-card-top">
+                            <span className={`tk-due tone-${due.tone}`}><CalendarDays size={12} /> {due.label}</span>
+                            <StatusChip tone={priorityTone[task.priority] || 'muted'} label={task.priority ? task.priority[0].toUpperCase() + task.priority.slice(1) : '—'} />
+                          </div>
+                          <h3>{task.title}</h3>
+                          {task.description && <p className="tk-desc">{task.description}</p>}
+                          <div className="tk-people">
+                            <Avatar name={assignee || '?'} />
+                            <div><b>{assignee || 'Unassigned'}</b><small>by {nameOf(task.created_by, task.created_by_name) || '—'}{task.start_date ? ` · starts ${dateLabel(task.start_date)}` : ''}</small></div>
+                            {!task.is_active && <span className="tk-inactive">Inactive</span>}
+                          </div>
+                          {reviewNotes(task)}
+                          {taskActions(task, true)}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
         </section>
-      </div>}
-      {responseDialog && <div className="tasks-modal-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setResponseDialog(null); }}><section className="tasks-modal tasks-response-modal" role="dialog" aria-modal="true" aria-labelledby="task-response-title"><header><div><span className="eyebrow">TASK RESPONSE</span><h2 id="task-response-title">{responseDialog.action === 'overdue_update' ? 'Explain the delay' : responseDialog.action === 'decline' ? 'Decline this task' : responseDialog.action === 'accept' ? 'Accept this task' : 'Complete this task'}</h2></div><button className="tasks-close" type="button" aria-label="Close" onClick={() => setResponseDialog(null)}><X size={19} /></button></header><div className="tasks-response-body">{(responseDialog.action === 'decline' || responseDialog.action === 'overdue_update') && <label>{responseDialog.action === 'decline' ? 'Reason for declining' : 'Reason for delay'}<textarea rows="4" value={responseReason} onChange={(event) => setResponseReason(event.target.value)} placeholder="Add a note for the manager to review" /></label>}<footer><button className="tasks-cancel" type="button" onClick={() => setResponseDialog(null)}>Cancel</button><button className="primary" type="button" disabled={saving || ((responseDialog.action === 'decline' || responseDialog.action === 'overdue_update') && !responseReason.trim())} onClick={submitResponse}>Submit</button></footer></div></section></div>}
-    </main>
+      ) : (
+        <section className="ui-card ui-card--flush tk-list">
+          <div className="ui-table-wrap">
+            <table className="ui-table tk-table">
+              <thead><tr><th>Task</th><th>Assigned To</th><th>Created By</th><th>Start</th><th>Due</th><th>Priority</th><th>Status</th><th>Review</th><th aria-label="Actions" /></tr></thead>
+              <tbody>
+                {paginatedTasks.map((task) => {
+                  const due = dueTone(task);
+                  return (
+                    <tr key={task.task_id || task.id} className={task.is_active ? '' : 'is-inactive'}>
+                      <td><b className="tk-cell-title">{task.title}</b><small className="tk-cell-desc">{task.description || '—'}</small></td>
+                      <td><div className="tk-cell-person"><Avatar name={nameOf(task.assigned_to, task.assigned_to_name) || '?'} /><b>{nameOf(task.assigned_to, task.assigned_to_name) || '—'}</b></div></td>
+                      <td>{nameOf(task.created_by, task.created_by_name) || '—'}</td>
+                      <td className="tk-nowrap">{dateLabel(task.start_date)}</td>
+                      <td><span className={`tk-due tone-${due.tone}`}>{dateKey(task.due_at) ? (due.tone === 'bad' ? `${dateLabel(task.due_at)} · Overdue` : dateLabel(task.due_at)) : '—'}</span></td>
+                      <td><StatusChip tone={priorityTone[task.priority] || 'muted'} label={task.priority ? task.priority[0].toUpperCase() + task.priority.slice(1) : '—'} /></td>
+                      <td><StatusChip tone={task.status === 'completed' ? 'ok' : task.status === 'in_progress' ? 'warn' : 'info'} label={readable(task.status)} dot /></td>
+                      <td className="tk-review-cell">{reviewNotes(task) || '—'}</td>
+                      <td>{taskActions(task)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="tk-pages" aria-label="Task pages">
+            <span>Page {activePage} of {pageCount} · {filteredTasks.length} task{filteredTasks.length === 1 ? '' : 's'}</span>
+            <div>
+              <button className="ui-btn ui-btn--ghost ui-btn--sm" type="button" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={activePage <= 1}>Previous</button>
+              {Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => <button key={number} type="button" aria-current={activePage === number ? 'page' : undefined} onClick={() => setCurrentPage(number)} className={`ui-btn ui-btn--sm ${activePage === number ? 'ui-btn--secondary' : 'ui-btn--ghost'}`}>{number}</button>)}
+              <button className="ui-btn ui-btn--ghost ui-btn--sm" type="button" onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))} disabled={activePage >= pageCount}>Next</button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingId ? 'Edit Task' : 'Add a Task'}
+        subtitle="Task details"
+        footer={<>
+          <button className="ui-btn ui-btn--ghost" type="button" onClick={() => setModalOpen(false)}>Cancel</button>
+          <button className="ui-btn ui-btn--primary" type="submit" form="tk-form" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save Changes' : 'Create Task'}</button>
+        </>}
+      >
+        <form id="tk-form" className="tk-form" onSubmit={submit}>
+          <label className="ui-field tk-span"><span>Task Title</span><select className="ui-select" name="taskCategoryId" value={form.taskCategoryId || (editingId && form.title ? '__legacy__' : '')} onChange={updateTaskCategory} required><option value="">Select a task category</option>{editingId && form.title && !form.taskCategoryId && <option value="__legacy__">Keep current title: {form.title}</option>}{taskCategories.filter((category) => category.is_active !== false || category.id === form.taskCategoryId || category.task_category_id === form.taskCategoryId).map((category) => <option key={category.id || category.task_category_id} value={category.id || category.task_category_id}>{category.name}</option>)}</select></label>
+          <label className="ui-field tk-span"><span>Description</span><textarea className="ui-input tk-textarea" name="description" value={form.description} onChange={updateField} rows="3" placeholder="Add details about this task" /></label>
+          <label className="ui-field"><span>Assigned To</span><select className="ui-select" name="assignedTo" value={form.assignedTo} onChange={updateField} required>{assigneeUsers.map((item) => <option key={item.id || item.user_id} value={item.id || item.user_id}>{item.name || item.user_name}</option>)}</select></label>
+          <label className="ui-field"><span>Created By</span><input className="ui-input" value={editingId ? (tasks.find((task) => (task.task_id || task.id) === editingId)?.created_by_name || user?.user_name || user?.name || user?.email || 'Current user') : (user?.user_name || user?.name || user?.email || 'Current user')} readOnly /></label>
+          <label className="ui-field"><span>Start Date</span><input className="ui-input" type="date" name="startDate" value={form.startDate} onChange={updateField} /></label>
+          <label className="ui-field"><span>Due Date</span><input className="ui-input" type="date" name="dueAt" value={form.dueAt} onChange={updateField} /></label>
+          <div className="ui-field tk-span">
+            <span id="tk-priority-label">Priority</span>
+            <div className="tk-priority-pick" role="radiogroup" aria-labelledby="tk-priority-label">
+              {['low', 'medium', 'high'].map((level) => (
+                <label key={level} className={`tk-priority-opt tone-${priorityTone[level]} ${form.priority === level ? 'is-on' : ''}`}>
+                  <input type="radio" name="priority" value={level} checked={form.priority === level} onChange={updateField} />
+                  {level[0].toUpperCase() + level.slice(1)}
+                </label>
+              ))}
+            </div>
+          </div>
+          {editingId && <label className="ui-field tk-span"><span>Status</span><select className="ui-select" name="status" value={form.status} onChange={updateField}><option value="open">Open</option><option value="in_progress">In Progress</option><option value="completed">Completed</option></select></label>}
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(responseDialog)}
+        onClose={() => setResponseDialog(null)}
+        title={responseTitle || ''}
+        subtitle={responseDialog?.task?.title}
+        footer={<>
+          <button className="ui-btn ui-btn--ghost" type="button" onClick={() => setResponseDialog(null)}>Cancel</button>
+          <button className="ui-btn ui-btn--primary" type="button" disabled={saving || (needsReason && !responseReason.trim())} onClick={submitResponse}>Submit</button>
+        </>}
+      >
+        {needsReason ? (
+          <label className="ui-field"><span>{responseDialog.action === 'decline' ? 'Reason for declining' : 'Reason for delay'}</span><textarea className="ui-input tk-textarea" rows="4" value={responseReason} onChange={(event) => setResponseReason(event.target.value)} placeholder="Add a note for the manager to review" /></label>
+        ) : (
+          <p className="tk-confirm">{responseDialog?.action === 'accept' ? 'You will own this task and your manager will see it as accepted.' : 'The task will move to Completed.'}</p>
+        )}
+      </Modal>
+    </div>
   );
 }

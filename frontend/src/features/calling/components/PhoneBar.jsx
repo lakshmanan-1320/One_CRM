@@ -113,7 +113,7 @@ export default function PhoneBar() {
           title={`Outbound Caller ID: ${activeLine?.callerId || 'None'} • Click to change`}
           aria-label="Select Caller ID"
         >
-          <Phone size={14} style={{ color: '#FF5C00' }} />
+          <Phone size={14} style={{ color: 'var(--pa-accent-fg, #FF5C00)' }} />
           <span className="phone-caller-text">{activeLine?.callerId || 'Select Caller ID'}</span>
           <ChevronDown
             size={13}
@@ -153,7 +153,7 @@ export default function PhoneBar() {
               ))}
             </select>
 
-            <div style={{ display: 'flex', gap: 6, marginTop: 10, paddingTop: 10, borderTop: '1px solid #f1f5f9' }}>
+            <div style={{ display: 'flex', gap: 6, marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--pa-line-1, #f1f5f9)' }}>
               {['offline', 'error'].includes(phase) ? (
                 <button
                   type="button"

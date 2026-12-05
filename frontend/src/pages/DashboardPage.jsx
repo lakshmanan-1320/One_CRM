@@ -1,192 +1,135 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  TrendingUp,
+  Briefcase,
+  CircleCheck,
   Layers,
-  CheckCircle2,
+  ListChecks,
   PhoneCall,
-  Clock,
-  ChevronRight,
-  Plus,
-  Calendar,
+  RotateCw,
+  TrendingUp,
+  User,
+  Users,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
+import { flattenNavigation } from '../utils/navigation';
+import DashboardHero from '../features/dashboard/components/DashboardHero';
+import KpiCard from '../features/dashboard/components/KpiCard';
+import PipelineChart from '../features/dashboard/components/PipelineChart';
+import TodayPanel from '../features/dashboard/components/TodayPanel';
+import RecentActivityTable from '../features/dashboard/components/RecentActivityTable';
+import MiniCalendar from '../features/dashboard/components/MiniCalendar';
+import { formatCount } from '../features/dashboard/format';
+import '../styles/dashboard.css';
 
-function Item({ icon: Icon, title, meta }) {
-  return (
-    <div className="timeline-item">
-      <span className="circle">
-        <Icon size={14} />
-      </span>
-      <div>
-        <b>{title}</b>
-        <span>{meta}</span>
-      </div>
-      <em>
-        <ChevronRight size={14} />
-      </em>
-    </div>
-  );
+const CALENDAR_FALLBACKS = ['/module/meetings', '/module/tasks'];
+
+/** KPI definitions per panel: widget value + trend key from GET /dashboard. */
+function kpisFor(isPlatform, widgets = {}, trends = {}) {
+  if (isPlatform) {
+    return [
+      { icon: Users, label: 'Total Clients', value: widgets.clients?.total, trend: trends.clients_total },
+      { icon: CircleCheck, label: 'Active Clients', value: widgets.clients?.active, trend: trends.clients_active },
+      { icon: User, label: 'Total Users', value: widgets.users, trend: trends.users },
+      { icon: Layers, label: 'Subscriptions', value: widgets.activeSubscriptions, trend: trends.subscriptions },
+    ];
+  }
+  return [
+    { icon: TrendingUp, label: 'Total Leads', value: widgets.total_leads, trend: trends.leads },
+    { icon: Briefcase, label: 'Open Deals', value: widgets.open_deals, trend: trends.deals },
+    { icon: ListChecks, label: 'Open Tasks', value: widgets.open_tasks, trend: trends.tasks },
+    { icon: PhoneCall, label: 'Calls Today', value: widgets.calls_today, trend: trends.calls },
+  ];
+}
+
+function heroSubline(isPlatform, data) {
+  if (!data) return 'Here is what is happening across your workspace today.';
+  const w = data.widgets || {};
+  if (isPlatform) {
+    const open = data.today?.length || 0;
+    return open
+      ? `${formatCount(w.clients?.active)} active clients · ${open} open ${open === 1 ? 'ticket needs' : 'tickets need'} attention.`
+      : `${formatCount(w.clients?.active)} active clients and no open tickets waiting on you.`;
+  }
+  const tasks = Number(w.open_tasks) || 0;
+  const calls = Number(w.calls_today) || 0;
+  return `You have ${formatCount(tasks)} open ${tasks === 1 ? 'task' : 'tasks'} and ${formatCount(calls)} ${calls === 1 ? 'call' : 'calls'} logged today.`;
 }
 
 export function DashboardPage() {
-  const { user, panel } = useAuth();
+  const { user, isTenant, navigation } = useAuth();
+  const isPlatform = !isTenant;
   const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    let cancelled = false;
+    setLoading(true);
+    setFailed(false);
     api.dashboard()
-      .then(setData)
-      .catch((err) => console.warn('Failed to load dashboard widgets:', err));
+      .then((result) => { if (!cancelled) setData(result || {}); })
+      .catch((err) => {
+        console.warn('Failed to load dashboard widgets:', err);
+        if (!cancelled) setFailed(true);
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, []);
 
-  const w = data?.widgets || {};
-  const currentPanel = panel || 'employee';
+  useEffect(() => load(), [load]);
 
-  const stats =
-    currentPanel === 'super_admin'
-      ? [
-          ['Total clients', w.clients?.total ?? '—', 'Platform'],
-          ['Active clients', w.clients?.active ?? '—', 'Healthy'],
-          ['Total users', w.users ?? '—', 'Across tenants'],
-          ['Active subscriptions', w.activeSubscriptions ?? '—', 'Current'],
-        ]
-      : [
-          ['Total leads', w.total_leads ?? '—', 'This workspace'],
-          ['Open deals', w.open_deals ?? '—', 'Pipeline'],
-          ['Open tasks', w.open_tasks ?? '—', 'Needs attention'],
-          ['Calls today', w.calls_today ?? '—', 'Activity'],
-        ];
+  // Only link to pages the user's navigation grants.
+  const allowedPaths = useMemo(() => flattenNavigation(navigation || []).map((page) => page.path), [navigation]);
+  const allowed = useCallback(
+    (path) => allowedPaths.some((p) => p === path || p.startsWith(`${path}/`) || p.startsWith(`${path}?`)),
+    [allowedPaths],
+  );
 
-  const STAT_ICONS = [TrendingUp, Layers, CheckCircle2, PhoneCall];
+  const todayPath = isPlatform ? '/platform/tickets' : '/module/tasks';
+  const activityPath = isPlatform ? '/platform/audit-logs' : '/module/leads';
+  const calendarPath = isPlatform ? '/platform/meetings' : '/module/calendar';
+  const kpis = kpisFor(isPlatform, data?.widgets, data?.trends);
 
   return (
-    <>
-      <section className="welcome">
-        <div>
-          <span className="eyebrow">
-            {currentPanel.replace('_', ' ').toUpperCase()} PANEL
-          </span>
-          <h1>Good afternoon, {user?.name?.split(' ')[0] || 'there'}.</h1>
-          <p>Here is what's happening across your workspace today.</p>
-        </div>
-        <button className="primary">
-          <Plus size={16} />
-          <span>Create new</span>
-        </button>
-      </section>
+    <div className="dash">
+      <DashboardHero user={user} navigation={navigation || []} subline={heroSubline(isPlatform, data)} />
 
-      <div className="stats">
-        {stats.map((s, i) => {
-          const IconComp = STAT_ICONS[i] || TrendingUp;
-          return (
-            <div className="stat" key={s[0]}>
-              <div className="stat-icon">
-                <IconComp size={20} />
-              </div>
-              <div>
-                <span>{s[0]}</span>
-                <strong>{s[1]}</strong>
-                <small>{s[2]}</small>
-              </div>
-            </div>
-          );
-        })}
+      {failed && (
+        <div className="dash-alert" role="alert">
+          <span>Dashboard data could not be loaded.</span>
+          <button type="button" onClick={load}>
+            <RotateCw size={14} /> Retry
+          </button>
+        </div>
+      )}
+
+      <div className="dash-kpis">
+        {kpis.map((kpi, i) => (
+          <KpiCard key={kpi.label} {...kpi} loading={loading} style={{ '--i': i }} />
+        ))}
       </div>
 
-      <div className="grid-main">
-        <div className="card chart-card">
-          <div className="card-head">
-            <div>
-              <h3>Pipeline overview</h3>
-              <span>Performance over the last 30 days</span>
-            </div>
-            <button className="select">Last 30 days</button>
-          </div>
-          <div className="chart">
-            <div className="bars">
-              {[42, 58, 48, 72, 65, 84, 68, 92, 75, 88, 70, 96].map((v, i) => (
-                <div className="bar-wrap" key={i}>
-                  <div className="bar" style={{ height: v + '%' }}></div>
-                  <small>
-                    {['M', 'T', 'W', 'T', 'F', 'S', 'M', 'T', 'W', 'T', 'F', 'S'][i]}
-                  </small>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="card">
-          <div className="card-head">
-            <div>
-              <h3>Today</h3>
-              <span>Your priority activity</span>
-            </div>
-            <button className="more">•••</button>
-          </div>
-          <div className="timeline">
-            <Item icon={CheckCircle2} title="Follow up with new leads" meta="12 tasks · Due today" />
-            <Item icon={PhoneCall} title="Client calls" meta="4 scheduled" />
-            <Item icon={Calendar} title="Team meetings" meta="2 upcoming" />
-          </div>
-        </div>
+      <div className="dash-grid">
+        <PipelineChart series={data?.series} loading={loading} />
+        <TodayPanel
+          items={data?.today || []}
+          loading={loading}
+          viewAllPath={allowed(todayPath) ? todayPath : null}
+          emptyText={isPlatform ? 'No open tickets are waiting.' : 'No open tasks are due.'}
+        />
+        <RecentActivityTable
+          rows={data?.recent || []}
+          loading={loading}
+          viewAllPath={allowed(activityPath) ? activityPath : null}
+        />
+        <MiniCalendar
+          events={data?.calendar || []}
+          loading={loading}
+          viewAllPath={[calendarPath, ...CALENDAR_FALLBACKS].find(allowed) || null}
+        />
       </div>
-
-      <div className="card table-card">
-        <div className="card-head">
-          <div>
-            <h3>Recent activity</h3>
-            <span>Latest updates in your workspace</span>
-          </div>
-          <button className="ghost">View all</button>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Activity</th>
-              <th>Owner</th>
-              <th>Status</th>
-              <th>Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>
-                <b>New lead added</b>
-                <span>Website enquiry</span>
-              </td>
-              <td>Sales Team</td>
-              <td>
-                <span className="pill green">New</span>
-              </td>
-              <td>10 min ago</td>
-            </tr>
-            <tr>
-              <td>
-                <b>Deal moved</b>
-                <span>Proposal → Negotiation</span>
-              </td>
-              <td>Arun Kumar</td>
-              <td>
-                <span className="pill blue">Updated</span>
-              </td>
-              <td>32 min ago</td>
-            </tr>
-            <tr>
-              <td>
-                <b>Task completed</b>
-                <span>Customer callback</span>
-              </td>
-              <td>Meera</td>
-              <td>
-                <span className="pill">Done</span>
-              </td>
-              <td>1 hr ago</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </>
+    </div>
   );
 }
 

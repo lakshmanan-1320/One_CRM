@@ -32,8 +32,8 @@ export function TicketAssignmentCard({
   return (
     <div
       style={{
-        background: '#ffffff',
-        border: '1px solid #e2e8f0',
+        background: 'var(--pa-surface-1, #ffffff)',
+        border: '1px solid var(--pa-line-2, #e2e8f0)',
         borderRadius: '12px',
         padding: '18px 20px',
         marginBottom: '20px',
@@ -56,8 +56,8 @@ export function TicketAssignmentCard({
               width: '34px',
               height: '34px',
               borderRadius: '8px',
-              background: '#eff6ff',
-              color: '#2563eb',
+              background: 'var(--pa-accent-tint, #eff6ff)',
+              color: 'var(--pa-accent-fg, #2563eb)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -66,10 +66,10 @@ export function TicketAssignmentCard({
             <User size={18} />
           </div>
           <div>
-            <h3 style={{ margin: 0, fontSize: '14px', fontWeight: '800', color: '#0f172a' }}>
+            <h3 style={{ margin: 0, fontSize: '14px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)' }}>
               Assignment & Workload Routing
             </h3>
-            <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748b' }}>
+            <p style={{ margin: '2px 0 0', fontSize: '12px', color: 'var(--pa-text-3, #64748b)' }}>
               Department-based routing with capacity constraints & least-workload selection
             </p>
           </div>
@@ -91,9 +91,9 @@ export function TicketAssignmentCard({
                   gap: '6px',
                   padding: '7px 14px',
                   borderRadius: '8px',
-                  background: '#f8fafc',
-                  border: '1px solid #cbd5e1',
-                  color: '#334155',
+                  background: 'var(--pa-fill-1, #f8fafc)',
+                  border: '1px solid var(--pa-line-3, #cbd5e1)',
+                  color: 'var(--pa-text-2, #334155)',
                   fontSize: '12px',
                   fontWeight: '600',
                   cursor: isAutoAssigning ? 'not-allowed' : 'pointer',
@@ -116,9 +116,9 @@ export function TicketAssignmentCard({
                 gap: '6px',
                 padding: '7px 14px',
                 borderRadius: '8px',
-                background: activeTicket.assigned_to ? '#eff6ff' : '#0f172a',
-                border: activeTicket.assigned_to ? '1px solid #bfdbfe' : '1px solid #0f172a',
-                color: activeTicket.assigned_to ? '#1d4ed8' : '#ffffff',
+                background: activeTicket.assigned_to ? 'var(--pa-accent-tint, #eff6ff)' : 'var(--pa-ink-solid, #0f172a)',
+                border: activeTicket.assigned_to ? '1px solid var(--pa-accent-line, #bfdbfe)' : '1px solid var(--pa-line-3, #0f172a)',
+                color: activeTicket.assigned_to ? 'var(--pa-accent-fg, #1d4ed8)' : '#ffffff',
                 fontSize: '12px',
                 fontWeight: '700',
                 cursor: 'pointer',
@@ -136,12 +136,12 @@ export function TicketAssignmentCard({
       {activeTicket.needs_triage ? (
         <div
           style={{
-            background: '#fffbeb',
-            border: '1px solid #fef3c7',
+            background: 'var(--pa-warn-bg, #fffbeb)',
+            border: '1px solid var(--pa-warn-line, #fef3c7)',
             borderRadius: '8px',
             padding: '12px 14px',
             fontSize: '12px',
-            color: '#92400e',
+            color: 'var(--pa-warn, #92400e)',
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
@@ -154,8 +154,8 @@ export function TicketAssignmentCard({
         /* CASE: ASSIGNED */
         <div
           style={{
-            background: '#f8fafc',
-            border: '1px solid #e2e8f0',
+            background: 'var(--pa-fill-1, #f8fafc)',
+            border: '1px solid var(--pa-line-2, #e2e8f0)',
             borderRadius: '10px',
             padding: '16px 18px',
             display: 'flex',
@@ -171,14 +171,14 @@ export function TicketAssignmentCard({
                 width: '42px',
                 height: '42px',
                 borderRadius: '50%',
-                background: '#dbeafe',
-                color: '#1d4ed8',
+                background: 'var(--pa-accent-tint, #dbeafe)',
+                color: 'var(--pa-accent-fg, #1d4ed8)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 fontWeight: '800',
                 fontSize: '15px',
-                border: '1px solid #bfdbfe',
+                border: '1px solid var(--pa-accent-line, #bfdbfe)',
                 flexShrink: 0,
               }}
             >
@@ -186,7 +186,7 @@ export function TicketAssignmentCard({
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: '14px', fontWeight: '800', color: '#0f172a' }}>
+                <span style={{ fontSize: '14px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)' }}>
                   {activeTicket.assigned_to_name}
                 </span>
                 <span
@@ -207,7 +207,7 @@ export function TicketAssignmentCard({
                         : latestAssignmentActivity?.details?.assignment_method === 'ADMIN_OVERRIDE'
                         ? '#b91c1c'
                         : '#475569',
-                    border: '1px solid #e2e8f0',
+                    border: '1px solid var(--pa-line-2, #e2e8f0)',
                   }}
                 >
                   {latestAssignmentActivity?.details?.assignment_method === 'AUTO'
@@ -217,7 +217,7 @@ export function TicketAssignmentCard({
                     : 'Manually Assigned'}
                 </span>
               </div>
-              <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
+              <div style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)', marginTop: '2px' }}>
                 {activeTicket.assigned_to_email || 'Agent'} • Department: <strong>{activeTicket.department_name}</strong>
               </div>
             </div>
@@ -225,18 +225,18 @@ export function TicketAssignmentCard({
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '24px', flexWrap: 'wrap' }}>
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '11px', color: '#64748b', textTransform: 'uppercase', fontWeight: '700' }}>
+              <div style={{ fontSize: '11px', color: 'var(--pa-text-3, #64748b)', textTransform: 'uppercase', fontWeight: '700' }}>
                 Current Workload
               </div>
-              <div style={{ fontSize: '14px', fontWeight: '800', color: '#0f172a', marginTop: '2px' }}>
-                <span style={{ color: '#2563eb' }}>
+              <div style={{ fontSize: '14px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)', marginTop: '2px' }}>
+                <span style={{ color: 'var(--pa-accent-fg, #2563eb)' }}>
                   {activeTicket.assigned_to_current_workload ?? latestAssignmentActivity?.details?.workload_at_assignment ?? '—'}
                 </span>
-                <span style={{ fontSize: '12px', fontWeight: '600', color: '#64748b', marginLeft: '6px' }}>active tickets</span>
+                <span style={{ fontSize: '12px', fontWeight: '600', color: 'var(--pa-text-3, #64748b)', marginLeft: '6px' }}>active tickets</span>
               </div>
             </div>
 
-            <div style={{ textAlign: 'right', borderLeft: '1px solid #e2e8f0', paddingLeft: '16px' }}>
+            <div style={{ textAlign: 'right', borderLeft: '1px solid var(--pa-line-2, #e2e8f0)', paddingLeft: '16px' }}>
               <span
                 style={{
                   display: 'inline-flex',
@@ -246,16 +246,16 @@ export function TicketAssignmentCard({
                   borderRadius: '999px',
                   fontSize: '11px',
                   fontWeight: '700',
-                  color: '#15803d',
-                  background: '#dcfce7',
-                  border: '1px solid #bbf7d0',
+                  color: 'var(--pa-ok, #15803d)',
+                  background: 'var(--pa-ok-bg, #dcfce7)',
+                  border: '1px solid var(--pa-ok-line, #bbf7d0)',
                 }}
               >
                 <CheckCircle2 size={12} />
                 <span>Assigned</span>
               </span>
               {activeTicket.assigned_at && (
-                <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
+                <div style={{ fontSize: '11px', color: 'var(--pa-text-3, #64748b)', marginTop: '4px' }}>
                   {new Date(activeTicket.assigned_at).toLocaleString()}
                 </div>
               )}
@@ -266,8 +266,8 @@ export function TicketAssignmentCard({
         /* CASE: UNASSIGNED FALLBACK */
         <div
           style={{
-            background: '#f8fafc',
-            border: '1px solid #e2e8f0',
+            background: 'var(--pa-fill-1, #f8fafc)',
+            border: '1px solid var(--pa-line-2, #e2e8f0)',
             borderRadius: '10px',
             padding: '16px 18px',
           }}
@@ -287,8 +287,8 @@ export function TicketAssignmentCard({
                   width: '38px',
                   height: '38px',
                   borderRadius: '50%',
-                  background: '#fee2e2',
-                  color: '#dc2626',
+                  background: 'var(--pa-bad-bg, #fee2e2)',
+                  color: 'var(--pa-bad, #dc2626)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -298,10 +298,10 @@ export function TicketAssignmentCard({
                 <UserX size={18} />
               </div>
               <div>
-                <div style={{ fontSize: '14px', fontWeight: '800', color: '#0f172a' }}>
+                <div style={{ fontSize: '14px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)' }}>
                   Currently Unassigned
                 </div>
-                <div style={{ fontSize: '12px', color: '#64748b', marginTop: '1px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)', marginTop: '1px' }}>
                   Routed to <strong>{activeTicket.department_name}</strong>
                 </div>
               </div>
@@ -315,9 +315,9 @@ export function TicketAssignmentCard({
                 borderRadius: '999px',
                 fontSize: '11px',
                 fontWeight: '700',
-                color: '#991b1b',
-                background: '#fee2e2',
-                border: '1px solid #fecaca',
+                color: 'var(--pa-bad, #991b1b)',
+                background: 'var(--pa-bad-bg, #fee2e2)',
+                border: '1px solid var(--pa-bad-line, #fecaca)',
               }}
             >
               Unassigned
@@ -330,15 +330,15 @@ export function TicketAssignmentCard({
               marginTop: '14px',
               padding: '12px 14px',
               borderRadius: '8px',
-              background: '#fffbeb',
-              border: '1px solid #fef3c7',
+              background: 'var(--pa-warn-bg, #fffbeb)',
+              border: '1px solid var(--pa-warn-line, #fef3c7)',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: '800', color: '#92400e', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: '800', color: 'var(--pa-warn, #92400e)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
               <AlertCircle size={14} color="#d97706" />
               <span>Reason</span>
             </div>
-            <div style={{ marginTop: '4px', fontSize: '13px', fontWeight: '600', color: '#78350f' }}>
+            <div style={{ marginTop: '4px', fontSize: '13px', fontWeight: '600', color: 'var(--pa-warn, #78350f)' }}>
               {latestSkippedActivity?.details?.explanation || (
                 latestSkippedActivity?.details?.reason === 'NO_AVAILABLE_MEMBER'
                   ? `No available ${activeTicket.department_name} member has remaining capacity.`
@@ -347,7 +347,7 @@ export function TicketAssignmentCard({
                   : `No available ${activeTicket.department_name} member has remaining capacity.`
               )}
             </div>
-            <div style={{ marginTop: '6px', fontSize: '11px', color: '#b45309', lineHeight: 1.4 }}>
+            <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--pa-warn, #b45309)', lineHeight: 1.4 }}>
               Super Admin can manually assign an agent above (with capacity override), or click <strong>Retry Auto-Assign</strong> once a team member resolves active tickets.
             </div>
           </div>

@@ -159,50 +159,17 @@ export function NotificationBell({ isPlatform = false }) {
       {/* Bell Trigger Button */}
       <button
         type="button"
-        className="icon-btn"
+        className={`icon-btn topbar-bell ${isOpen ? 'is-open' : ''}`}
         id="btn-notification-bell"
         title="Notifications"
-        aria-label="Notifications"
+        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
         onClick={handleToggle}
-        style={{
-          position: 'relative',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: '36px',
-          height: '36px',
-          borderRadius: '8px',
-          border: '1px solid #e2e8f0',
-          background: isOpen ? '#f1f5f9' : '#ffffff',
-          cursor: 'pointer',
-          transition: 'all 0.15s ease',
-        }}
       >
-        <Bell size={19} color={unreadCount > 0 ? '#1e293b' : '#64748b'} />
+        <Bell size={19} />
 
-        {/* Unread Counter Badge */}
+        {/* Unread indicator */}
         {unreadCount > 0 && (
-          <span
-            id="badge-notification-unread"
-            style={{
-              position: 'absolute',
-              top: '-4px',
-              right: '-4px',
-              minWidth: '18px',
-              height: '18px',
-              padding: '0 4px',
-              borderRadius: '9px',
-              background: '#ef4444',
-              color: '#ffffff',
-              fontSize: '11px',
-              fontWeight: '700',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              boxShadow: '0 0 0 2px #ffffff',
-              animation: 'pulse 2s infinite',
-            }}
-          >
+          <span id="badge-notification-unread" className="topbar-bell-badge">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -218,10 +185,10 @@ export function NotificationBell({ isPlatform = false }) {
             right: 0,
             width: '390px',
             maxHeight: '520px',
-            background: '#ffffff',
+            background: 'var(--pa-surface-1, #ffffff)',
             borderRadius: '12px',
             boxShadow: '0 12px 36px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.06)',
-            border: '1px solid #e2e8f0',
+            border: '1px solid var(--pa-line-2, #e2e8f0)',
             zIndex: 1050,
             display: 'flex',
             flexDirection: 'column',
@@ -235,22 +202,22 @@ export function NotificationBell({ isPlatform = false }) {
               alignItems: 'center',
               justifyContent: 'space-between',
               padding: '14px 16px',
-              borderBottom: '1px solid #f1f5f9',
-              background: '#f8fafc',
+              borderBottom: '1px solid var(--pa-line-1, #f1f5f9)',
+              background: 'var(--pa-fill-1, #f8fafc)',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '15px', fontWeight: '700', color: '#0f172a' }}>Notifications</span>
+              <span style={{ fontSize: '15px', fontWeight: '700', color: 'var(--pa-text-1, #0f172a)' }}>Notifications</span>
               {unreadCount > 0 && (
                 <span
                   style={{
-                    background: '#eff6ff',
-                    color: '#2563eb',
+                    background: 'var(--pa-accent-tint, #eff6ff)',
+                    color: 'var(--pa-accent-fg, #2563eb)',
                     fontSize: '11px',
                     fontWeight: '700',
                     padding: '2px 8px',
                     borderRadius: '12px',
-                    border: '1px solid #bfdbfe',
+                    border: '1px solid var(--pa-accent-line, #bfdbfe)',
                   }}
                 >
                   {unreadCount} new
@@ -269,7 +236,7 @@ export function NotificationBell({ isPlatform = false }) {
                   gap: '4px',
                   background: 'none',
                   border: 'none',
-                  color: '#2563eb',
+                  color: 'var(--pa-accent-fg, #2563eb)',
                   fontSize: '12px',
                   fontWeight: '600',
                   cursor: 'pointer',
@@ -288,7 +255,7 @@ export function NotificationBell({ isPlatform = false }) {
             style={{
               display: 'flex',
               padding: '8px 16px 0',
-              borderBottom: '1px solid #f1f5f9',
+              borderBottom: '1px solid var(--pa-line-1, #f1f5f9)',
               gap: '12px',
             }}
           >
@@ -304,8 +271,8 @@ export function NotificationBell({ isPlatform = false }) {
                 padding: '6px 0 8px',
                 fontSize: '13px',
                 fontWeight: activeFilter === 'all' ? '700' : '500',
-                color: activeFilter === 'all' ? '#0f172a' : '#64748b',
-                borderBottom: activeFilter === 'all' ? '2px solid #2563eb' : '2px solid transparent',
+                color: activeFilter === 'all' ? 'var(--pa-text-1, #0f172a)' : 'var(--pa-text-3, #64748b)',
+                borderBottom: activeFilter === 'all' ? '2px solid var(--pa-accent, #2563eb)' : '2px solid transparent',
                 cursor: 'pointer',
               }}
             >
@@ -323,8 +290,8 @@ export function NotificationBell({ isPlatform = false }) {
                 padding: '6px 0 8px',
                 fontSize: '13px',
                 fontWeight: activeFilter === 'unread' ? '700' : '500',
-                color: activeFilter === 'unread' ? '#0f172a' : '#64748b',
-                borderBottom: activeFilter === 'unread' ? '2px solid #2563eb' : '2px solid transparent',
+                color: activeFilter === 'unread' ? 'var(--pa-text-1, #0f172a)' : 'var(--pa-text-3, #64748b)',
+                borderBottom: activeFilter === 'unread' ? '2px solid var(--pa-accent, #2563eb)' : '2px solid transparent',
                 cursor: 'pointer',
               }}
             >
@@ -341,7 +308,7 @@ export function NotificationBell({ isPlatform = false }) {
             }}
           >
             {isLoading && notifications.length === 0 ? (
-              <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '36px', color: '#64748b' }}>
+              <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '36px', color: 'var(--pa-text-3, #64748b)' }}>
                 <Loader2 size={20} className="animate-spin" />
               </div>
             ) : filteredNotifications.length === 0 ? (
@@ -352,7 +319,7 @@ export function NotificationBell({ isPlatform = false }) {
                   alignItems: 'center',
                   justifyContent: 'center',
                   padding: '40px 20px',
-                  color: '#64748b',
+                  color: 'var(--pa-text-3, #64748b)',
                   textAlign: 'center',
                 }}
               >
@@ -361,20 +328,20 @@ export function NotificationBell({ isPlatform = false }) {
                     width: '44px',
                     height: '44px',
                     borderRadius: '50%',
-                    background: '#f1f5f9',
+                    background: 'var(--pa-fill-2, #f1f5f9)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     marginBottom: '10px',
-                    color: '#94a3b8',
+                    color: 'var(--pa-text-4, #94a3b8)',
                   }}
                 >
                   <Inbox size={22} />
                 </div>
-                <div style={{ fontSize: '14px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>
+                <div style={{ fontSize: '14px', fontWeight: '600', color: 'var(--pa-text-2, #334155)', marginBottom: '4px' }}>
                   No notifications
                 </div>
-                <div style={{ fontSize: '12px', color: '#94a3b8' }}>
+                <div style={{ fontSize: '12px', color: 'var(--pa-text-4, #94a3b8)' }}>
                   {activeFilter === 'unread'
                     ? "You're all caught up! No unread notifications."
                     : 'Notifications and alerts will appear here in real time.'}
@@ -393,8 +360,8 @@ export function NotificationBell({ isPlatform = false }) {
                         alignItems: 'flex-start',
                         gap: '12px',
                         padding: '12px 16px',
-                        borderBottom: '1px solid #f8fafc',
-                        background: isUnread ? '#f0f9ff' : '#ffffff',
+                        borderBottom: '1px solid var(--pa-line-1, #f8fafc)',
+                        background: isUnread ? 'var(--pa-accent-tint, #f0f9ff)' : 'var(--pa-surface-1, #ffffff)',
                         cursor: 'pointer',
                         transition: 'background 0.15s ease',
                       }}
@@ -411,8 +378,8 @@ export function NotificationBell({ isPlatform = false }) {
                           width: '32px',
                           height: '32px',
                           borderRadius: '8px',
-                          background: isUnread ? '#ffffff' : '#f1f5f9',
-                          border: '1px solid #e2e8f0',
+                          background: isUnread ? 'var(--pa-surface-1, #ffffff)' : 'var(--pa-fill-2, #f1f5f9)',
+                          border: '1px solid var(--pa-line-2, #e2e8f0)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -438,7 +405,7 @@ export function NotificationBell({ isPlatform = false }) {
                             style={{
                               fontSize: '13px',
                               fontWeight: isUnread ? '700' : '600',
-                              color: '#0f172a',
+                              color: 'var(--pa-text-1, #0f172a)',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap',
@@ -446,7 +413,7 @@ export function NotificationBell({ isPlatform = false }) {
                           >
                             {item.title}
                           </span>
-                          <span style={{ fontSize: '11px', color: '#94a3b8', flexShrink: 0 }}>
+                          <span style={{ fontSize: '11px', color: 'var(--pa-text-4, #94a3b8)', flexShrink: 0 }}>
                             {getRelativeTime(item.created_at)}
                           </span>
                         </div>
@@ -455,7 +422,7 @@ export function NotificationBell({ isPlatform = false }) {
                           style={{
                             margin: '0 0 6px',
                             fontSize: '12px',
-                            color: '#475569',
+                            color: 'var(--pa-text-2, #475569)',
                             lineHeight: 1.4,
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
@@ -474,11 +441,11 @@ export function NotificationBell({ isPlatform = false }) {
                                 display: 'inline-block',
                                 fontSize: '11px',
                                 fontWeight: '700',
-                                color: '#2563eb',
-                                background: '#eff6ff',
+                                color: 'var(--pa-accent-fg, #2563eb)',
+                                background: 'var(--pa-accent-tint, #eff6ff)',
                                 padding: '1px 6px',
                                 borderRadius: '4px',
-                                border: '1px solid #dbeafe',
+                                border: '1px solid var(--pa-accent-line, #dbeafe)',
                               }}
                             >
                               {item.ticket_number}
@@ -494,7 +461,7 @@ export function NotificationBell({ isPlatform = false }) {
                             width: '8px',
                             height: '8px',
                             borderRadius: '50%',
-                            background: '#2563eb',
+                            background: 'var(--pa-accent, #2563eb)',
                             flexShrink: 0,
                             marginTop: '6px',
                           }}

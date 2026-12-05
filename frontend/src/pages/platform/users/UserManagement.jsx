@@ -218,7 +218,7 @@ export default function UserManagement() {
 
     <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
       <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 940 }}>
-        <thead><tr style={{ textAlign: 'left', background: '#f8fafc' }}>
+        <thead><tr style={{ textAlign: 'left', background: 'var(--pa-fill-1, #f8fafc)' }}>
           <th style={{ padding: 14 }}>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Menu and Submenu Access</th><th>Granted Actions</th><th style={{ padding: 14 }}>Manage</th>
         </tr></thead>
         <tbody>{loading ? <tr><td colSpan="7" className="muted" style={{ padding: 28, textAlign: 'center' }}>Loading users...</td></tr> :
@@ -233,10 +233,10 @@ export default function UserManagement() {
               <td style={{ padding: 14, fontWeight: 600 }}>{user.platform_user_name}</td>
               <td>{user.platform_user_email}</td>
               <td>{user.role_name || user.role}</td>
-              <td><button type="button" onClick={() => toggleStatus(user)} style={{ color: user.platform_user_status === 'active' ? '#15803d' : '#6b7280', fontWeight: 700 }}>{user.platform_user_status === 'active' ? 'Active' : 'Inactive'}</button></td>
+              <td><button type="button" onClick={() => toggleStatus(user)} style={{ color: user.platform_user_status === 'active' ? 'var(--pa-ok, #15803d)' : 'var(--pa-text-3, #6b7280)', fontWeight: 700 }}>{user.platform_user_status === 'active' ? 'Active' : 'Inactive'}</button></td>
               <td style={{ padding: 10 }}>{Object.values(group).length ? Object.values(group).map((item, index) => <div key={index} style={{ marginBottom: 4 }}><strong>{item.menu} / {item.submenu}</strong>: {item.actions.map((action) => action[0].toUpperCase() + action.slice(1)).join(', ')}</div>) : <span className="muted">No access assigned</span>}</td>
-              <td style={{ padding: 10 }}>{[...new Set(grants.map((grant) => grant.action_code))].map((action) => <span key={action} style={{ display: 'inline-block', margin: 2, padding: '2px 7px', borderRadius: 10, background: '#f1f5f9', fontSize: 12, textTransform: 'capitalize' }}>{action}</span>)}</td>
-              <td style={{ padding: 14, whiteSpace: 'nowrap' }}><button type="button" title="Edit user and access" aria-label={`Edit ${user.platform_user_name}`} onClick={() => startEdit(user)}><Pencil size={17} /></button>{grants.length > 0 && <button type="button" title="Remove all menu access" aria-label={`Remove access for ${user.platform_user_name}`} onClick={() => removeAccess(user)} style={{ color: '#dc2626', marginLeft: 10 }}><Trash2 size={17} /></button>}</td>
+              <td style={{ padding: 10 }}>{[...new Set(grants.map((grant) => grant.action_code))].map((action) => <span key={action} style={{ display: 'inline-block', margin: 2, padding: '2px 7px', borderRadius: 10, background: 'var(--pa-fill-2, #f1f5f9)', fontSize: 12, textTransform: 'capitalize' }}>{action}</span>)}</td>
+              <td style={{ padding: 14, whiteSpace: 'nowrap' }}><button type="button" title="Edit user and access" aria-label={`Edit ${user.platform_user_name}`} onClick={() => startEdit(user)}><Pencil size={17} /></button>{grants.length > 0 && <button type="button" title="Remove all menu access" aria-label={`Remove access for ${user.platform_user_name}`} onClick={() => removeAccess(user)} style={{ color: 'var(--pa-bad, #dc2626)', marginLeft: 10 }}><Trash2 size={17} /></button>}</td>
             </tr>;
           }) : <tr><td colSpan="7" className="muted" style={{ padding: 28, textAlign: 'center' }}>No platform users yet.</td></tr>}
         </tbody>

@@ -5,6 +5,9 @@ import { toast } from 'react-toastify';
 import axiosClient from '../api/axiosClient';
 import SmsIntegrationCard from '../features/sms/components/SmsIntegrationCard';
 import CallingIntegrationCard from '../features/calling/components/CallingIntegrationCard';
+import { PageHeader } from '../components/ui/PageHeader';
+import { StatusChip } from '../components/ui/StatusChip';
+import '../styles/settings-pages.css';
 
 const PROVIDER_ICONS = { zoom: Video, google_meet: Video, zoho_meeting: Video, microsoft_teams: Video, gmail: Mail, zoho_mail: Mail, outlook_mail: Mail, whatsapp: MessageCircle };
 const PROVIDER_NAMES = { zoom: 'Zoom', google_meet: 'Google Meet', zoho_meeting: 'Zoho Meeting', microsoft_teams: 'Outlook / Microsoft Teams', gmail:'Gmail', zoho_mail:'Zoho Mail', outlook_mail:'Outlook Mail' };
@@ -90,26 +93,55 @@ export default function TenantIntegrationsPage() {
     finally { setBusy(''); }
   };
 
-  return <section style={{ display: 'grid', gap: 20 }}>
-    <header className="card" style={{ padding: 22 }}><span className="eyebrow">WORKSPACE SETTINGS</span><h1 style={{ margin: '5px 0 8px' }}>Integrations</h1><p className="muted" style={{ margin: 0 }}>Connect communication providers enabled for your workspace. Connections are shared with your workspace administrators.</p></header>
-    {loading ? <div className="card" style={{ padding: 24 }}>Loading enabled integrations…</div> : providers.length === 0 ? <div className="card" style={{ padding: 24 }}>No integrations are currently available for this workspace.</div> :
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
-        {providers.map((provider) => {
-          if (provider.key === 'sms') return <SmsIntegrationCard key="sms" />;
-          if (provider.key === 'calling') return <CallingIntegrationCard key="calling" />;
-          const Icon = PROVIDER_ICONS[provider.key] || PlugZap;
-          return <article className="card" key={provider.code} style={{ padding: 20, display: 'grid', gap: 13, alignContent: 'start' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Icon size={22} /><h2 style={{ margin: 0, fontSize: 18 }}>{provider.name}</h2></div>
-            <div style={{ color: provider.connectionIssue ? '#9a5b00' : provider.connected ? '#087443' : '#64748b', fontSize: 13 }}>{provider.connectionIssue ? 'Connection needs attention' : provider.connected ? <><CheckCircle2 size={15} style={{ verticalAlign: '-3px', marginRight: 5 }} />Connected{(provider.accountEmail || provider.zoomEmail) ? ` as ${provider.accountEmail || provider.zoomEmail}` : ''}</> : 'Enabled for this workspace'}</div>
-            {provider.connectionIssue && <p role="alert" style={{ margin: 0, color: '#8a4b00', fontSize: 12 }}>{provider.connectionIssue.message}</p>}
-            {provider.key === 'whatsapp' && <label style={{ display: 'grid', gap: 5, fontSize: 13, fontWeight: 600 }}>WhatsApp registration PIN<input type="text" inputMode="numeric" autoComplete="off" maxLength={6} value={whatsappPin} onChange={event => setWhatsappPin(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="Type six digits here" aria-label="WhatsApp registration PIN" style={{ width: 240, height: 44, padding: '8px 12px', border: '2px solid #64748b', borderRadius: 8, background: '#fff', color: '#172033', fontSize: 16, letterSpacing: 3 }} /><span className="muted" style={{ fontWeight: 400 }}>Use this number’s existing two-step PIN, or choose a new PIN if you have not set one.</span></label>}
-            {provider.supported ? <>
-              {!provider.configured && <p className="muted" style={{ margin: 0, fontSize: 13 }}>This integration is currently unavailable.</p>}
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="primary" type="button" disabled={!provider.configured || busy === provider.key || (provider.key === 'whatsapp' && (!facebookReady || whatsappPin.length !== 6))} onClick={() => connect(provider)}>{busy === provider.key ? 'Opening…' : provider.connected ? (provider.key === 'whatsapp' ? 'Connect new number' : 'Reconnect') : `Connect ${provider.name}`} <ExternalLink size={14} /></button>{provider.connected && <button className="ghost" type="button" disabled={busy === provider.key} onClick={() => disconnect(provider)}>Disconnect</button>}</div>
-            </> : <p className="muted" style={{ margin: 0, fontSize: 13 }}>This integration is currently unavailable.</p>}
-          </article>;
-        })}
+  const GROUPS = [
+    { id: 'meetings', label: 'Meetings', hint: 'Schedule video calls from leads and the calendar', keys: ['zoom', 'google_meet', 'zoho_meeting', 'microsoft_teams', 'outlook'] },
+    { id: 'mail', label: 'Mail', hint: 'Send and sync email from a shared inbox', keys: ['gmail', 'zoho_mail', 'outlook_mail'] },
+    { id: 'messaging', label: 'Messaging & voice', hint: 'WhatsApp, SMS and calling providers', keys: ['whatsapp', 'sms', 'calling'] },
+  ];
+  const grouped = GROUPS.map((group) => ({ ...group, items: providers.filter((provider) => group.keys.includes(provider.key)) }));
+  const others = providers.filter((provider) => !GROUPS.some((group) => group.keys.includes(provider.key)));
+  if (others.length) grouped.push({ id: 'other', label: 'Other', hint: 'Additional providers', items: others });
+  const connectedCount = providers.filter((provider) => provider.connected).length;
+
+  const renderProvider = (provider) => {
+    if (provider.key === 'sms') return <div className="ti-embed" key="sms"><SmsIntegrationCard /></div>;
+    if (provider.key === 'calling') return <div className="ti-embed" key="calling"><CallingIntegrationCard /></div>;
+    const Icon = PROVIDER_ICONS[provider.key] || PlugZap;
+    const tone = provider.connectionIssue ? 'warn' : provider.connected ? 'ok' : 'muted';
+    return <article className={`ui-card ti-card ${provider.connected ? 'is-connected' : ''}`} key={provider.code || provider.key}>
+      <header>
+        <span className="ti-icon"><Icon size={20} /></span>
+        <div><h3>{provider.name}</h3><StatusChip tone={tone} label={provider.connectionIssue ? 'Needs attention' : provider.connected ? 'Connected' : 'Not connected'} dot /></div>
+      </header>
+      {provider.connected && (provider.accountEmail || provider.zoomEmail) && <p className="ti-account"><CheckCircle2 size={14} /> {provider.accountEmail || provider.zoomEmail}</p>}
+      {provider.connectionIssue && <p role="alert" className="ti-issue">{provider.connectionIssue.message}</p>}
+      {provider.key === 'whatsapp' && <label className="ui-field ti-pin"><span>WhatsApp registration PIN</span>
+        <input className="ui-input" type="text" inputMode="numeric" autoComplete="off" maxLength={6} value={whatsappPin} onChange={(event) => setWhatsappPin(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="Six digits" aria-label="WhatsApp registration PIN" />
+        <small>Use this number’s existing two-step PIN, or choose a new PIN if you have not set one.</small></label>}
+      {provider.supported ? <>
+        {!provider.configured && <p className="ti-muted">This integration is currently unavailable.</p>}
+        <footer>
+          <button className={`ui-btn ui-btn--sm ${provider.connected ? 'ui-btn--secondary' : 'ui-btn--primary'}`} type="button" disabled={!provider.configured || busy === provider.key || (provider.key === 'whatsapp' && (!facebookReady || whatsappPin.length !== 6))} onClick={() => connect(provider)}>
+            {busy === provider.key ? 'Opening…' : provider.connected ? (provider.key === 'whatsapp' ? 'Connect new number' : 'Reconnect') : `Connect ${provider.name}`} <ExternalLink size={13} />
+          </button>
+          {provider.connected && <button className="ui-btn ui-btn--ghost ui-btn--sm ti-danger" type="button" disabled={busy === provider.key} onClick={() => disconnect(provider)}>Disconnect</button>}
+        </footer>
+      </> : <p className="ti-muted">This integration is currently unavailable.</p>}
+    </article>;
+  };
+
+  return <main className="ui-page ti-page">
+    <PageHeader crumbs={['Settings', 'Integrations']} title="Integrations" icon={PlugZap} variant="split"
+      subtitle="Connect communication providers enabled for your workspace. Connections are shared with your workspace administrators."
+      context={!loading && providers.length > 0 && <div className="ti-progress" aria-label={`${connectedCount} of ${providers.length} connected`}>
+        <div><b>{connectedCount}</b><small>of {providers.length} connected</small></div>
+        <span>{providers.map((provider) => <i key={provider.key} className={provider.connected ? 'is-on' : ''} title={provider.name} />)}</span>
       </div>}
-    {!loading && providers.length > 0 && <button type="button" className="ghost" onClick={load} style={{ justifySelf: 'start' }}><RefreshCw size={15} /> Refresh connection status</button>}
-  </section>;
+      actions={<button type="button" className="ui-btn ui-btn--secondary" onClick={load} disabled={loading}><RefreshCw size={15} /> Refresh status</button>} />
+    {loading ? <div className="ui-card st-loading">Loading enabled integrations…</div> : providers.length === 0 ? <div className="ui-card st-loading">No integrations are currently available for this workspace.</div> :
+      grouped.filter((group) => group.items.length).map((group) => <section key={group.id} className="ti-group" aria-label={group.label}>
+        <header><h2>{group.label}</h2><p>{group.hint}</p><span>{group.items.filter((item) => item.connected).length}/{group.items.length}</span></header>
+        <div className="ti-grid">{group.items.map(renderProvider)}</div>
+      </section>)}
+  </main>;
 }

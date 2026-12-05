@@ -71,7 +71,8 @@ export const useTicketCategoryStore = create((set, get) => ({
   fetchDepartments: async () => {
     try {
       const data = await departmentService.getDepartments({ includeInactive: false });
-      set({ departments: Array.isArray(data) ? data : [] });
+      // The endpoint answers { data: [...] }; accept a bare array too (same as useDepartmentStore).
+      set({ departments: Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [] });
     } catch (err) {
       console.error('[useTicketCategoryStore] Error fetching departments:', err);
     }

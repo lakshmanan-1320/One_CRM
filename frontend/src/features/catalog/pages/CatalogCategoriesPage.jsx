@@ -8,12 +8,15 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowDown, ArrowLeft, ArrowUp, CornerDownRight, Folder, FolderPlus, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, CornerDownRight, Folder, FolderPlus, FolderTree, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import useCatalogStore from '../store/useCatalogStore';
 import CategoryTreeSelect from '../components/CategoryTreeSelect';
 import { canDo, categoriesForType, categoryTotals, descendantIds, flattenCategoryTree } from '../catalogHelpers';
+import { PageHeader } from '../../../components/ui/PageHeader';
+import { SegmentedTabs } from '../../../components/ui/SegmentedTabs';
 import '../catalog.css';
+import '../catalog-pages.css';
 
 const EMPTY_FORM = { name: '', description: '', parent_id: '', is_active: true, type_ids: [] };
 
@@ -135,154 +138,81 @@ export default function CatalogCategoriesPage() {
 
   const excluded = editing ? descendantIds(categories, editing.category_id) : null;
 
+  const maxTotal = Math.max(1, ...rows.map((c) => totals.get(c.category_id) || 0));
+  const topLevel = categories.filter((c) => !c.parent_id).length;
+  const activeCount = categories.filter((c) => c.is_active).length;
+
   return (
-    <div className="catalog-container">
-      <div className="catalog-header">
-        <div>
-          <button type="button" className="btn-catalog-secondary" style={{ marginBottom: '10px' }} onClick={() => navigate('/module/catalog')}>
-            <ArrowLeft size={14} /> Back to products
-          </button>
-          <div className="catalog-title-wrap">
-            <span className="catalog-eyebrow">Catalogue</span>
-            <h1>Categories</h1>
-            <p>Group your {plural} into categories and sub-categories.</p>
+    <div className="ui-page catalog-container cc-page">
+      <PageHeader
+        crumbs={['Catalogue', 'Categories']}
+        title="Categories"
+        subtitle={`Group your ${plural} into categories and sub-categories.`}
+        icon={FolderTree}
+        variant="split"
+        context={<div className="cc-stats">
+          <div><b>{categories.length}</b><small>categories</small></div>
+          <div><b>{topLevel}</b><small>top level</small></div>
+          <div><b>{activeCount}</b><small>active</small></div>
+        </div>}
+        actions={<>
+          <button type="button" className="ui-btn ui-btn--secondary" onClick={() => navigate('/module/catalog')}><ArrowLeft size={15} /> Products</button>
+          {canCreate && <button type="button" className="ui-btn ui-btn--primary" onClick={() => openAdd()}><Plus size={15} /> Add category</button>}
+        </>}
+      />
+
+      <div className="ui-card cc-toolbar">
+        {types.length > 1 && <SegmentedTabs size="sm" label="Product types" value={typeFilter} onChange={setTypeFilter}
+          options={[{ value: '', label: 'All', count: categories.length }, ...types.map((t) => ({ value: t.type_id, label: t.name, count: categoriesForType(categories, t.type_id).length }))]} />}
+        <label className="ui-search cc-search"><Search size={15} /><input type="text" placeholder="Search categories…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search categories" /></label>
+        <span className="cc-count">{search ? `${rows.length} of ${categories.length}` : categories.length} categor{categories.length === 1 ? 'y' : 'ies'}</span>
+      </div>
+
+      <section className="ui-card ui-card--flush cc-tree" aria-label="Category tree">
+        {rows.length === 0 ? (
+          <div className="cg-state">
+            <span className="cg-state-icon"><Folder size={26} /></span>
+            <h3>{search ? 'No categories match your search' : 'No categories yet'}</h3>
+            {!search && canCreate && <button type="button" className="ui-btn ui-btn--primary" onClick={() => openAdd()}><Plus size={15} /> Add category</button>}
           </div>
-        </div>
-        {canCreate && (
-          <button type="button" className="btn-catalog-primary" onClick={() => openAdd()}>
-            <Plus size={16} /> Add category
-          </button>
-        )}
-      </div>
-
-      {types.length > 1 && (
-        <div className="catalog-pill-tabs catalog-type-tabs" role="tablist" aria-label="Product types">
-          <button type="button" role="tab" aria-selected={!typeFilter} className={`catalog-pill-tab ${!typeFilter ? 'active' : ''}`} onClick={() => setTypeFilter('')}>
-            All <span className="catalog-tab-count">{categories.length}</span>
-          </button>
-          {types.map((t) => (
-            <button key={t.type_id} type="button" role="tab" aria-selected={typeFilter === t.type_id}
-              className={`catalog-pill-tab ${typeFilter === t.type_id ? 'active' : ''}`} onClick={() => setTypeFilter(t.type_id)}>
-              {t.name} <span className="catalog-tab-count">{categoriesForType(categories, t.type_id).length}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="catalog-toolbar-card">
-        <div className="catalog-toolbar-row">
-          <div className="catalog-search-wrap">
-            <Search size={15} />
-            <input
-              type="text"
-              className="catalog-search-input"
-              placeholder="Search categories…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              aria-label="Search categories"
-            />
-          </div>
-          <span className="catalog-muted">
-            {search ? `${rows.length} of ${categories.length}` : categories.length} categor{categories.length === 1 ? 'y' : 'ies'}
-          </span>
-        </div>
-      </div>
-
-      <div className="catalog-table-card">
-        <div className="catalog-table-wrapper">
-          <table className="catalog-table">
-            <thead>
-              <tr>
-                <th>Category</th>
-                {types.length > 1 && <th>Used for</th>}
-                <th style={{ textAlign: 'right' }}>Products</th>
-                <th>Status</th>
-                <th style={{ width: '210px', textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.length === 0 ? (
-                <tr>
-                  <td colSpan={types.length > 1 ? 5 : 4} className="catalog-empty-cell">
-                    <Folder size={30} />
-                    <strong>{search ? 'No categories match your search' : 'No categories yet'}</strong>
-                    {!search && canCreate && (
-                      <button type="button" className="btn-catalog-primary" onClick={() => openAdd()}>
-                        <Plus size={15} /> Add category
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ) : rows.map((cat) => {
-                const siblings = siblingsOf(cat);
-                const index = siblings.findIndex((c) => c.category_id === cat.category_id);
-                const parent = cat.parent_id ? byId.get(cat.parent_id) : null;
-                return (
-                  <tr key={cat.category_id} className={cat.is_active ? '' : 'is-muted'}>
-                    <td>
-                      <div className="catalog-tree-cell" style={{ paddingLeft: search ? 0 : `${cat.depth * 22}px` }}>
-                        {cat.depth > 0 && !search ? <CornerDownRight size={14} className="catalog-tree-branch" /> : <Folder size={16} className="catalog-tree-icon" />}
-                        <div>
-                          <strong className="catalog-strong">{cat.name}</strong>
-                          {search && parent && <div className="catalog-muted">in {parent.name}</div>}
-                          {cat.description && <div className="catalog-muted catalog-ellipsis">{cat.description}</div>}
-                        </div>
-                      </div>
-                    </td>
-                    {types.length > 1 && (
-                      <td className="catalog-options-cell">
-                        {cat.type_ids?.length
-                          ? cat.type_ids.map((id) => <span key={id} className="catalog-type-chip">{typeName.get(id) || '—'}</span>)
-                          : <span className="catalog-muted">All types</span>}
-                      </td>
-                    )}
-                    <td style={{ textAlign: 'right' }}>
-                      {totals.get(cat.category_id) ? (
-                        <button
-                          type="button"
-                          className="catalog-count is-link"
-                          title={`Show the ${plural} in ${cat.name}${cat.child_count ? ' and its sub-categories' : ''}`}
-                          onClick={() => navigate(`/module/catalog?category=${cat.category_id}`)}
-                        >
-                          {totals.get(cat.category_id)}
-                        </button>
-                      ) : (
-                        <span className="catalog-count">0</span>
-                      )}
-                    </td>
-                    <td>
-                      <button type="button" className={`catalog-status-btn ${cat.is_active ? 'active' : 'inactive'}`} onClick={() => handleToggle(cat)} title="Click to switch on / off" disabled={!canEdit}>
-                        {cat.is_active ? 'Active' : 'Off'}
-                      </button>
-                    </td>
-                    <td>
-                      <div className="catalog-row-actions is-end">
-                      {!search && canEdit && (
-                        <>
-                          <button type="button" className="btn-icon-action" title="Move up" disabled={index <= 0} onClick={() => handleMove(cat, -1)}><ArrowUp size={13} /></button>
-                          <button type="button" className="btn-icon-action" title="Move down" disabled={index === siblings.length - 1} onClick={() => handleMove(cat, 1)}><ArrowDown size={13} /></button>
-                        </>
-                      )}
-                      {canCreate && <button type="button" className="btn-icon-action" title="Add sub-category" onClick={() => openAdd(cat.category_id)}><FolderPlus size={14} /></button>}
-                      {canEdit && <button type="button" className="btn-icon-action" title="Edit" onClick={() => openEdit(cat)}><Pencil size={14} /></button>}
-                      {canDelete && <button
-                        type="button"
-                        className="btn-icon-action danger"
-                        title={cat.item_count || cat.child_count ? 'Move its items and sub-categories first' : 'Delete'}
-                        disabled={Boolean(cat.item_count || cat.child_count)}
-                        onClick={() => handleDelete(cat)}
-                      >
-                        <Trash2 size={14} />
-                      </button>}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+        ) : <ul role="tree">{rows.map((cat) => {
+          const siblings = siblingsOf(cat);
+          const index = siblings.findIndex((c) => c.category_id === cat.category_id);
+          const parent = cat.parent_id ? byId.get(cat.parent_id) : null;
+          const depth = search ? 0 : cat.depth;
+          const count = totals.get(cat.category_id) || 0;
+          return (
+            <li key={cat.category_id} role="treeitem" aria-level={depth + 1} className={`cc-node d${Math.min(depth, 3)} ${cat.is_active ? '' : 'is-off'}`} style={{ '--depth': depth }}>
+              <span className="cc-indent" aria-hidden="true">{depth > 0 && <CornerDownRight size={14} />}</span>
+              <span className={`cc-folder ${depth === 0 ? 'is-root' : ''}`}><Folder size={16} /></span>
+              <div className="cc-text">
+                <b>{cat.name}</b>
+                <small>
+                  {search && parent ? `in ${parent.name} · ` : ''}
+                  {types.length > 1 ? (cat.type_ids?.length ? cat.type_ids.map((id) => typeName.get(id) || '—').join(', ') : 'All types') : ''}
+                  {cat.description ? ` · ${cat.description}` : ''}
+                </small>
+              </div>
+              <div className="cc-load" title={`${count} ${plural}`}>
+                {count ? <button type="button" className="cc-count-link" title={`Show the ${plural} in ${cat.name}${cat.child_count ? ' and its sub-categories' : ''}`} onClick={() => navigate(`/module/catalog?category=${cat.category_id}`)}>{count}</button> : <em>0</em>}
+                <span><i style={{ width: `${(count / maxTotal) * 100}%` }} /></span>
+              </div>
+              <button type="button" className={`cg-status ${cat.is_active ? 'is-on' : ''}`} onClick={() => handleToggle(cat)} title="Click to switch on / off" disabled={!canEdit}><i />{cat.is_active ? 'Active' : 'Off'}</button>
+              <div className="cg-actions is-end">
+                {!search && canEdit && <>
+                  <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" title="Move up" aria-label={`Move ${cat.name} up`} disabled={index <= 0} onClick={() => handleMove(cat, -1)}><ArrowUp size={14} /></button>
+                  <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" title="Move down" aria-label={`Move ${cat.name} down`} disabled={index === siblings.length - 1} onClick={() => handleMove(cat, 1)}><ArrowDown size={14} /></button>
+                </>}
+                {canCreate && <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" title="Add sub-category" aria-label={`Add sub-category to ${cat.name}`} onClick={() => openAdd(cat.category_id)}><FolderPlus size={15} /></button>}
+                {canEdit && <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" title="Edit" aria-label={`Edit ${cat.name}`} onClick={() => openEdit(cat)}><Pencil size={14} /></button>}
+                {canDelete && <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm cg-danger" aria-label={`Delete ${cat.name}`}
+                  title={cat.item_count || cat.child_count ? 'Move its items and sub-categories first' : 'Delete'}
+                  disabled={Boolean(cat.item_count || cat.child_count)} onClick={() => handleDelete(cat)}><Trash2 size={14} /></button>}
+              </div>
+            </li>
+          );
+        })}</ul>}
+      </section>
 
       {modalOpen && (
         <div className="catalog-modal-overlay" onClick={() => setModalOpen(false)}>

@@ -92,9 +92,9 @@ export default function SupportChatView({
         display: 'flex',
         height: 'calc(100vh - 180px)',
         minHeight: '600px',
-        backgroundColor: '#ffffff',
+        backgroundColor: 'var(--pa-surface-1-solid, #ffffff)',
         borderRadius: '12px',
-        border: '1px solid #e2e8f0',
+        border: '1px solid var(--pa-line-2, #e2e8f0)',
         overflow: 'hidden',
         boxShadow: '0 4px 12px rgba(15,23,42,0.03)',
       }}
@@ -104,15 +104,15 @@ export default function SupportChatView({
         id="support-chat-sidebar"
         style={{
           width: '340px',
-          borderRight: '1px solid #e2e8f0',
+          borderRight: '1px solid var(--pa-line-2, #e2e8f0)',
           display: 'flex',
           flexDirection: 'column',
-          backgroundColor: '#ffffff',
+          backgroundColor: 'var(--pa-surface-1-solid, #ffffff)',
           flexShrink: 0,
         }}
       >
         {/* Header & Search */}
-        <div style={{ padding: '16px', borderBottom: '1px solid #e2e8f0' }}>
+        <div style={{ padding: '16px', borderBottom: '1px solid var(--pa-line-2, #e2e8f0)' }}>
           <div
             style={{
               display: 'flex',
@@ -126,7 +126,7 @@ export default function SupportChatView({
                 margin: 0,
                 fontSize: '17px',
                 fontWeight: '800',
-                color: '#0f172a',
+                color: 'var(--pa-text-1, #0f172a)',
                 fontFamily: 'Plus Jakarta Sans, sans-serif',
               }}
             >
@@ -135,9 +135,9 @@ export default function SupportChatView({
             <span
               style={{
                 fontSize: '12px',
-                color: '#64748b',
+                color: 'var(--pa-text-3, #64748b)',
                 fontWeight: '600',
-                backgroundColor: '#f1f5f9',
+                backgroundColor: 'var(--pa-fill-2, #f1f5f9)',
                 padding: '2px 8px',
                 borderRadius: '12px',
               }}
@@ -159,7 +159,7 @@ export default function SupportChatView({
               style={{
                 position: 'absolute',
                 left: '10px',
-                color: '#94a3b8',
+                color: 'var(--pa-text-4, #94a3b8)',
               }}
             />
             <input
@@ -172,11 +172,11 @@ export default function SupportChatView({
                 width: '100%',
                 padding: '7px 10px 7px 32px',
                 borderRadius: '8px',
-                border: '1px solid #cbd5e1',
+                border: '1px solid var(--pa-line-3, #cbd5e1)',
                 fontSize: '13px',
                 outline: 'none',
-                backgroundColor: '#f8fafc',
-                color: '#0f172a',
+                backgroundColor: 'var(--pa-fill-1, #f8fafc)',
+                color: 'var(--pa-text-1, #0f172a)',
               }}
             />
           </div>
@@ -201,8 +201,8 @@ export default function SupportChatView({
                   fontWeight: '600',
                   border: 'none',
                   cursor: 'pointer',
-                  backgroundColor: filterTab === tab ? '#2563eb' : '#f1f5f9',
-                  color: filterTab === tab ? '#ffffff' : '#64748b',
+                  backgroundColor: filterTab === tab ? 'var(--pa-accent, #2563eb)' : 'var(--pa-fill-2, #f1f5f9)',
+                  color: filterTab === tab ? '#ffffff' : 'var(--pa-text-3, #64748b)',
                   transition: 'background-color 0.15s ease, color 0.15s ease',
                 }}
               >
@@ -225,11 +225,11 @@ export default function SupportChatView({
               style={{
                 padding: '32px 16px',
                 textAlign: 'center',
-                color: '#94a3b8',
+                color: 'var(--pa-text-4, #94a3b8)',
                 fontSize: '13px',
               }}
             >
-              <Inbox size={28} style={{ margin: '0 auto 8px', color: '#cbd5e1' }} />
+              <Inbox size={28} style={{ margin: '0 auto 8px', color: 'var(--pa-text-4, #cbd5e1)' }} />
               No conversations found
             </div>
           ) : (
@@ -245,9 +245,9 @@ export default function SupportChatView({
                   onClick={() => handleTicketClick(t.ticket_id)}
                   style={{
                     padding: '12px 16px',
-                    borderBottom: '1px solid #f1f5f9',
-                    borderLeft: isSelected ? '3px solid #2563eb' : '3px solid transparent',
-                    backgroundColor: isSelected ? '#eff6ff' : '#ffffff',
+                    borderBottom: '1px solid var(--pa-line-1, #f1f5f9)',
+                    borderLeft: isSelected ? '3px solid var(--pa-accent, #2563eb)' : '3px solid transparent',
+                    backgroundColor: isSelected ? 'var(--pa-accent-tint, #eff6ff)' : 'var(--pa-surface-1-solid, #ffffff)',
                     cursor: 'pointer',
                     transition: 'background-color 0.15s ease',
                   }}
@@ -270,12 +270,12 @@ export default function SupportChatView({
                       style={{
                         fontSize: '12px',
                         fontWeight: '700',
-                        color: isSelected ? '#2563eb' : '#0f172a',
+                        color: isSelected ? 'var(--pa-accent-fg, #2563eb)' : 'var(--pa-text-1, #0f172a)',
                       }}
                     >
                       {t.ticket_number}
                     </span>
-                    <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                    <span style={{ fontSize: '11px', color: 'var(--pa-text-4, #94a3b8)' }}>
                       {formatRelativeTime(t.updated_at || t.created_at)}
                     </span>
                   </div>
@@ -284,7 +284,7 @@ export default function SupportChatView({
                     style={{
                       fontSize: '13px',
                       fontWeight: isSelected ? '700' : '600',
-                      color: '#0f172a',
+                      color: 'var(--pa-text-1, #0f172a)',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap',
@@ -304,7 +304,7 @@ export default function SupportChatView({
                     <span
                       style={{
                         fontSize: '11.5px',
-                        color: '#64748b',
+                        color: 'var(--pa-text-3, #64748b)',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap',
@@ -373,7 +373,7 @@ export default function SupportChatView({
           flex: 1,
           display: 'flex',
           flexDirection: 'column',
-          backgroundColor: '#f8fafc',
+          backgroundColor: 'var(--pa-fill-1, #f8fafc)',
           minWidth: 0,
         }}
       >
@@ -383,8 +383,8 @@ export default function SupportChatView({
             <div
               style={{
                 padding: '14px 20px',
-                backgroundColor: '#ffffff',
-                borderBottom: '1px solid #e2e8f0',
+                backgroundColor: 'var(--pa-surface-1-solid, #ffffff)',
+                borderBottom: '1px solid var(--pa-line-2, #e2e8f0)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
@@ -396,7 +396,7 @@ export default function SupportChatView({
                     width: '42px',
                     height: '42px',
                     borderRadius: '50%',
-                    backgroundColor: '#2563eb',
+                    backgroundColor: 'var(--pa-accent, #2563eb)',
                     color: '#ffffff',
                     display: 'flex',
                     alignItems: 'center',
@@ -411,7 +411,7 @@ export default function SupportChatView({
                 </div>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '15px', fontWeight: '800', color: '#0f172a' }}>
+                    <span style={{ fontSize: '15px', fontWeight: '800', color: 'var(--pa-text-1, #0f172a)' }}>
                       {isTenant
                         ? activeTicket.assigned_to_name || 'Support Specialist'
                         : activeTicket.requester_name || activeTicket.client_name}
@@ -420,8 +420,8 @@ export default function SupportChatView({
                       style={{
                         fontSize: '11px',
                         fontWeight: '700',
-                        backgroundColor: '#eff6ff',
-                        color: '#2563eb',
+                        backgroundColor: 'var(--pa-accent-tint, #eff6ff)',
+                        color: 'var(--pa-accent-fg, #2563eb)',
                         padding: '2px 8px',
                         borderRadius: '6px',
                       }}
@@ -429,7 +429,7 @@ export default function SupportChatView({
                       {activeTicket.ticket_number}
                     </span>
                   </div>
-                  <div style={{ fontSize: '12px', color: '#64748b', marginTop: '2px' }}>
+                  <div style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)', marginTop: '2px' }}>
                     {activeTicket.department_name || 'Technical Support'}
                     {' · '}
                     <span style={{ fontWeight: '600' }}>{activeTicket.subject}</span>
@@ -490,12 +490,12 @@ export default function SupportChatView({
             style={{
               margin: 'auto',
               textAlign: 'center',
-              color: '#94a3b8',
+              color: 'var(--pa-text-4, #94a3b8)',
               padding: '32px',
             }}
           >
-            <MessageSquare size={42} style={{ margin: '0 auto 12px', color: '#cbd5e1' }} />
-            <h3 style={{ margin: '0 0 6px', color: '#475569', fontSize: '16px' }}>
+            <MessageSquare size={42} style={{ margin: '0 auto 12px', color: 'var(--pa-text-4, #cbd5e1)' }} />
+            <h3 style={{ margin: '0 0 6px', color: 'var(--pa-text-2, #475569)', fontSize: '16px' }}>
               Select a conversation
             </h3>
             <p style={{ margin: 0, fontSize: '13px' }}>

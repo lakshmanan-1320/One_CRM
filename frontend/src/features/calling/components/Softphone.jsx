@@ -260,7 +260,7 @@ function TransferView() {
               <button
                 type="button"
                 className="call-btn call-btn-primary"
-                style={{ background: '#2563eb', color: '#fff', border: 0, padding: '8px 4px', fontSize: 11.5, fontWeight: 600, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                style={{ background: 'var(--pa-accent, #2563eb)', color: '#fff', border: 0, padding: '8px 4px', fontSize: 11.5, fontWeight: 600, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
                 disabled={busy === 'transfer'}
                 onClick={async () => notify(await completeTransfer())}
                 title="Complete hand-off and exit"
@@ -399,8 +399,8 @@ function TransferView() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span className="softphone-avatar-mini">{initials(t.name)}</span>
                       <div style={{ textAlign: 'left' }}>
-                        <div style={{ fontWeight: 600, color: '#1e293b' }}>{t.name}</div>
-                        <div style={{ fontSize: 11, color: '#64748b' }}>{t.email || 'Agent'}</div>
+                        <div style={{ fontWeight: 600, color: 'var(--pa-text-1, #1e293b)' }}>{t.name}</div>
+                        <div style={{ fontSize: 11, color: 'var(--pa-text-3, #64748b)' }}>{t.email || 'Agent'}</div>
                       </div>
                     </div>
                     {t.online ? (
@@ -700,7 +700,7 @@ export default function Softphone({ connectedLines = [] }) {
                 width: 6,
                 height: 6,
                 borderRadius: '50%',
-                backgroundColor: phase === 'ready' ? '#10b981' : '#94a3b8',
+                backgroundColor: phase === 'ready' ? '#10b981' : 'var(--pa-fill-3, #94a3b8)',
                 display: 'inline-block',
                 marginLeft: 2,
               }}
@@ -734,7 +734,7 @@ export default function Softphone({ connectedLines = [] }) {
             {line && (
               <span
                 className="line"
-                style={{ marginLeft: 'auto', fontSize: 11, color: '#64748b' }}
+                style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--pa-text-3, #64748b)' }}
                 title={`Caller ID: ${line.callerId}`}
               >
                 {line.callerId}

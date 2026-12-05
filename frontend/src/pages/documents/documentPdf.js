@@ -28,7 +28,7 @@ export async function createPdfBlob(document) {
   status.style.cssText = 'position:sticky;top:0;z-index:1;width:max-content;margin:0 auto 12px;border:1px solid #dce5ef;border-radius:20px;padding:7px 14px;background:#fff;color:#405873;font:600 12px Arial,sans-serif;box-shadow:0 2px 8px #17345012';
   stage.appendChild(status);
   const root = window.document.createElement('article');
-  root.style.cssText = `width:760px;max-width:100%;box-sizing:border-box;margin:0 auto;background:#fff;color:${style.textColor || '#243247'};font:15px/1.7 Arial,sans-serif;box-shadow:0 8px 28px #1734501c`;
+  root.style.cssText = `width:760px;max-width:100%;box-sizing:border-box;margin:0 auto;background:#fff;color:${style.textColor || 'var(--pa-accent, #243247)'};font:15px/1.7 Arial,sans-serif;box-shadow:0 8px 28px #1734501c`;
   const header = cleanHtml(document.header_html ?? document.headerHtml);
   const footer = cleanHtml(document.footer_html ?? document.footerHtml);
   const signer = String(document.signed_by_name || '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -36,7 +36,7 @@ export async function createPdfBlob(document) {
   const signatureBlock = document.signature_data ? `<section class="document-signature"><strong>Signed electronically by ${signer}</strong><img src="${document.signature_data}" alt="Signature of ${signer}"><small>Signed ${signedAt}</small></section>` : '';
   root.innerHTML = pages.map((page, index) => `<section class="document-pdf-page" style="min-height:1000px;box-sizing:border-box;padding:45px 54px;${index < pages.length - 1 ? 'break-after:page;page-break-after:always;' : ''}">${index === 0 ? `<header class="document-pdf-header">${header}</header>` : ''}<main>${cleanHtml(page)}</main>${index === pages.length - 1 ? `<footer class="document-pdf-footer">${footer}</footer>${signatureBlock}` : ''}</section>`).join('');
   const pdfStyle = window.document.createElement('style');
-  pdfStyle.textContent = `article h1,article h2,article h3{color:${style.primaryColor || '#244a73'};line-height:1.3}article h1{font-size:30px}article h2{font-size:21px}article p{margin:0 0 12px}article table{width:100%;border-collapse:collapse}article td,article th{border:1px solid #ccd5df;padding:8px}article img{max-width:100%}article ul,article ol{padding-left:24px}.document-pdf-header{min-height:92px;border-bottom:2px solid ${style.primaryColor || '#244a73'};padding-bottom:14px;margin-bottom:26px;color:${style.mutedColor || '#718096'};font-size:13px}.document-pdf-footer{border-top:1px solid #d7dee7;padding-top:12px;margin-top:28px;color:${style.mutedColor || '#718096'};font-size:12px}.document-signature{display:grid;justify-items:start;gap:5px;margin-top:24px;padding-top:10px;color:#35475b;font:12px Arial,sans-serif}.document-signature img{width:220px;height:72px;object-fit:contain;object-position:left center}.document-signature small{color:#748297;font-size:10px}`;
+  pdfStyle.textContent = `article h1,article h2,article h3{color:${style.primaryColor || 'var(--pa-accent-fg, #244a73)'};line-height:1.3}article h1{font-size:30px}article h2{font-size:21px}article p{margin:0 0 12px}article table{width:100%;border-collapse:collapse}article td,article th{border:1px solid #ccd5df;padding:8px}article img{max-width:100%}article ul,article ol{padding-left:24px}.document-pdf-header{min-height:92px;border-bottom:2px solid ${style.primaryColor || '#244a73'};padding-bottom:14px;margin-bottom:26px;color:${style.mutedColor || 'var(--pa-text-3, #718096)'};font-size:13px}.document-pdf-footer{border-top:1px solid #d7dee7;padding-top:12px;margin-top:28px;color:${style.mutedColor || 'var(--pa-text-3, #718096)'};font-size:12px}.document-signature{display:grid;justify-items:start;gap:5px;margin-top:24px;padding-top:10px;color:#35475b;font:12px Arial,sans-serif}.document-signature img{width:220px;height:72px;object-fit:contain;object-position:left center}.document-signature small{color:#748297;font-size:10px}`;
   root.prepend(pdfStyle);
   stage.appendChild(root);
   window.document.body.appendChild(stage);
@@ -44,7 +44,7 @@ export async function createPdfBlob(document) {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const worker = html2pdf().set({
       margin: [12, 12, 14, 12], image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0, windowWidth: 900, windowHeight: root.scrollHeight },
+      html2canvas: { scale: 2, useCORS: true, backgroundColor: 'var(--pa-surface-1-solid, #ffffff)', scrollX: 0, scrollY: 0, windowWidth: 900, windowHeight: root.scrollHeight },
       jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
       pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', 'blockquote', 'h1', 'h2'] },
     }).from(root).toPdf();

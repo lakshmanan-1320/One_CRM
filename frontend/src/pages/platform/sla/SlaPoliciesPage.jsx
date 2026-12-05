@@ -6,15 +6,18 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { RotateCcw, Loader2 } from 'lucide-react';
+import { RotateCcw, Loader2, Gauge, Clock3 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useSlaStore } from '../../../features/sla/store/useSlaStore';
+import PageHeader from '../../../components/ui/PageHeader';
+import Modal from '../../../components/ui/Modal';
+import './sla.css';
 
 const PRIORITIES = [
-  { key: 'urgent', label: 'Urgent', hint: 'System down or blocking', color: '#dc2626' },
-  { key: 'high', label: 'High', hint: 'Major feature impaired', color: '#ea580c' },
-  { key: 'medium', label: 'Medium', hint: 'Standard requests and bugs', color: '#d97706' },
-  { key: 'low', label: 'Low', hint: 'Questions and feedback', color: '#64748b' },
+  { key: 'urgent', label: 'Urgent', hint: 'System down or blocking', color: 'var(--pa-bad, #dc2626)' },
+  { key: 'high', label: 'High', hint: 'Major feature impaired', color: 'var(--pa-accent-fg, #ea580c)' },
+  { key: 'medium', label: 'Medium', hint: 'Standard requests and bugs', color: 'var(--pa-warn, #d97706)' },
+  { key: 'low', label: 'Low', hint: 'Questions and feedback', color: 'var(--pa-text-3, #64748b)' },
 ];
 
 const DEFAULTS = {
@@ -95,55 +98,6 @@ function buildSavedRows(policies) {
   return rows;
 }
 
-// Full-width table; collapses into stacked cards on narrow screens.
-const RESPONSIVE_CSS = `
-  .sla-page { padding: 24px 32px; width: 100%; box-sizing: border-box; color: #0f172a; }
-  .sla-table { width: 100%; border-collapse: collapse; }
-  .sla-table td { padding: 14px 20px; vertical-align: middle; background: #ffffff; border-bottom: 1px solid #f1f5f9; }
-  .sla-table tbody tr:last-child td { border-bottom: 1px solid #e2e8f0; }
-  .sla-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px 24px; padding: 14px 20px; }
-  .sla-footer p { flex: 1 1 360px; }
-  .sla-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
-
-  @media (max-width: 1024px) {
-    .sla-page { padding: 20px; }
-    .sla-table th, .sla-table td { padding-left: 14px !important; padding-right: 14px !important; }
-  }
-
-  @media (max-width: 768px) {
-    .sla-page { padding: 16px; }
-    .sla-table thead { display: none; }
-    .sla-table, .sla-table tbody, .sla-table tr { display: block; width: 100%; }
-    .sla-table tr { padding: 12px 16px; border-bottom: 1px solid #e2e8f0; box-sizing: border-box; }
-    .sla-table td { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0 !important; border: none !important; }
-    .sla-table td.sla-priority-cell { padding-bottom: 10px !important; }
-    .sla-table td[data-label]::before { content: attr(data-label); font-size: 13px; color: #64748b; }
-    .sla-footer { padding: 14px 16px; }
-    .sla-actions { width: 100%; margin-left: 0; }
-    .sla-actions button { flex: 1 1 auto; justify-content: center; }
-  }
-`;
-
-const styles = {
-  subtitle: { margin: '0 0 16px', fontSize: '13.5px', color: '#64748b' },
-  card: { background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' },
-  th: { padding: '12px 20px', fontSize: '12px', fontWeight: 600, color: '#64748b', textAlign: 'left', borderBottom: '1px solid #e2e8f0', background: '#ffffff', whiteSpace: 'nowrap' },
-  durationBox: { display: 'inline-flex', alignItems: 'stretch', border: '1px solid #cbd5e1', borderRadius: '7px', overflow: 'hidden', background: '#ffffff' },
-  durationInput: { width: '56px', padding: '7px 10px', border: 'none', outline: 'none', fontSize: '13.5px', fontWeight: 600, color: '#0f172a', background: 'transparent' },
-  durationSelect: { padding: '0 8px', border: 'none', borderLeft: '1px solid #e2e8f0', outline: 'none', fontSize: '12.5px', color: '#475569', background: '#f8fafc', cursor: 'pointer' },
-  footnote: { margin: 0, fontSize: '12.5px', color: '#64748b', lineHeight: 1.6 },
-  btnPrimary: (disabled) => ({
-    display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 16px', borderRadius: '7px',
-    fontSize: '13px', fontWeight: 600, border: 'none', color: '#ffffff',
-    background: disabled ? '#94a3b8' : '#0284c7', cursor: disabled ? 'not-allowed' : 'pointer',
-  }),
-  btnGhost: (disabled) => ({
-    display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', borderRadius: '7px',
-    fontSize: '13px', fontWeight: 500, border: '1px solid #e2e8f0', color: '#334155',
-    background: '#ffffff', cursor: disabled ? 'not-allowed' : 'pointer',
-  }),
-};
-
 export default function SlaPoliciesPage() {
   const { policies, isLoading, isResetting, fetchPolicies, updatePolicy, resetDefaults } = useSlaStore();
 
@@ -218,176 +172,182 @@ export default function SlaPoliciesPage() {
 
   if (isLoading && policies.length === 0) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '50vh', gap: '10px', color: '#64748b', fontSize: '14px' }}>
-        <Loader2 size={18} className="animate-spin" />
-        Loading SLA settings…
+      <div className="ui-page">
+        <div className="ui-card ui-empty">
+          <Loader2 size={24} className="animate-spin" color="var(--orange-soft)" />
+          <span>Loading SLA settings…</span>
+        </div>
       </div>
     );
   }
 
   const isDirty = dirtyKeys.length > 0;
 
+  // Shared square-root scale so short and long targets both stay readable.
+  const scaleMax = Math.sqrt(Math.max(
+    1,
+    ...PRIORITIES.map((p) => {
+      const payload = rowToPayload(formState[p.key] || savedRows[p.key]);
+      return payload.resolution_time_minutes + payload.manager_grace_time_minutes;
+    }),
+  ));
+  const widthOf = (minutes) => `${Math.max(2, (Math.sqrt(minutes) / scaleMax) * 100)}%`;
+
   return (
-    <div className="sla-page">
-      <style>{RESPONSIVE_CSS}</style>
+    <div className="ui-page sla-page">
+      <PageHeader
+        icon={Gauge}
+        crumbs={['Support', 'SLA policies']}
+        title="SLA policies"
+        subtitle="Response and resolution targets for client tickets. Changes apply to new tickets only."
+        actions={(
+          <button
+            type="button"
+            className="ui-btn ui-btn--secondary"
+            onClick={() => setShowResetConfirm(true)}
+            disabled={isResetting || isSaving}
+          >
+            {isResetting ? <Loader2 size={15} className="animate-spin" /> : <RotateCcw size={15} />}
+            Reset to defaults
+          </button>
+        )}
+      />
 
-      <p style={styles.subtitle}>
-        Response and resolution targets for client tickets. Changes apply to new tickets only.
-      </p>
+      <div className="sla-legend" aria-hidden="true">
+        <span><i className="sla-key sla-key--fr" />First response</span>
+        <span><i className="sla-key sla-key--res" />Resolution</span>
+        <span><i className="sla-key sla-key--grace" />Escalation grace</span>
+        <span className="sla-legend-note"><Clock3 size={13} />Timers run 24×7 and pause only while waiting on the client.</span>
+      </div>
 
-      <div style={styles.card}>
-        <div>
-          <table className="sla-table">
-            <thead>
-              <tr>
-                <th style={styles.th}>Priority</th>
+      <div className="sla-matrix">
+        {PRIORITIES.map((p, index) => {
+          const row = formState[p.key] || savedRows[p.key];
+          const rowDirty = dirtyKeys.includes(p.key);
+          const payload = rowToPayload(row);
+
+          return (
+            <article key={p.key} className={`ui-card sla-card sla-card--${p.key} ${rowDirty ? 'is-dirty' : ''}`}>
+              <header className="sla-card-head">
+                <span className="sla-rank">{String(index + 1).padStart(2, '0')}</span>
+                <div>
+                  <h2>
+                    {p.label}
+                    {rowDirty && <span className="ui-chip ui-chip--accent">Edited</span>}
+                  </h2>
+                  <p>{p.hint}</p>
+                </div>
+              </header>
+
+              <div className="sla-track" role="img" aria-label={`${p.label}: respond within ${formatDuration(payload.first_response_time_minutes)}, resolve within ${formatDuration(payload.resolution_time_minutes)}, escalation grace ${formatDuration(payload.manager_grace_time_minutes)}`}>
+                <div className="sla-bar">
+                  <span className="sla-seg sla-seg--res" style={{ width: widthOf(payload.resolution_time_minutes) }}>
+                    <span className="sla-seg sla-seg--fr" style={{ width: `${Math.min(100, (Math.sqrt(payload.first_response_time_minutes) / Math.sqrt(payload.resolution_time_minutes || 1)) * 100)}%` }} />
+                  </span>
+                  <span className="sla-seg sla-seg--grace" style={{ width: widthOf(payload.manager_grace_time_minutes) }} />
+                </div>
+                <div className="sla-track-labels">
+                  <b>{formatDuration(payload.first_response_time_minutes)}</b>
+                  <span>→</span>
+                  <b>{formatDuration(payload.resolution_time_minutes)}</b>
+                  <span>+ {formatDuration(payload.manager_grace_time_minutes)} grace</span>
+                </div>
+              </div>
+
+              <div className="sla-fields">
                 {COLUMNS.map((c) => (
-                  <th key={c.field} style={styles.th}>{c.label}</th>
+                  <label key={c.field} className="sla-field">
+                    <span><i className={`sla-key sla-key--${c.field}`} aria-hidden="true" />{c.label}</span>
+                    <div className="sla-duration">
+                      <input
+                        type="number"
+                        min="1"
+                        aria-label={`${p.label} ${c.label}`}
+                        value={row[`${c.field}Val`]}
+                        onChange={(e) => handleFieldChange(p.key, `${c.field}Val`, e.target.value)}
+                      />
+                      <select
+                        aria-label={`${p.label} ${c.label} unit`}
+                        value={row[`${c.field}Unit`]}
+                        onChange={(e) => handleFieldChange(p.key, `${c.field}Unit`, e.target.value)}
+                      >
+                        {c.units.map((u) => (
+                          <option key={u} value={u}>{UNIT_LABEL[u]}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </label>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {PRIORITIES.map((p) => {
-                const row = formState[p.key] || savedRows[p.key];
-                const rowDirty = dirtyKeys.includes(p.key);
+              </div>
+            </article>
+          );
+        })}
+      </div>
 
-                return (
-                  <tr key={p.key}>
-                    <td className="sla-priority-cell">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: p.color, flexShrink: 0 }} />
-                        <div>
-                          <div style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a' }}>
-                            {p.label}
-                            {rowDirty && (
-                              <span style={{ marginLeft: '8px', fontSize: '11px', fontWeight: 500, color: '#0284c7' }}>Edited</span>
-                            )}
-                          </div>
-                          <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '1px' }}>{p.hint}</div>
-                        </div>
-                      </div>
-                    </td>
-
-                    {COLUMNS.map((c) => (
-                      <td key={c.field} data-label={c.label}>
-                        <div style={styles.durationBox}>
-                          <input
-                            type="number"
-                            min="1"
-                            aria-label={`${p.label} ${c.label}`}
-                            value={row[`${c.field}Val`]}
-                            onChange={(e) => handleFieldChange(p.key, `${c.field}Val`, e.target.value)}
-                            style={styles.durationInput}
-                          />
-                          <select
-                            aria-label={`${p.label} ${c.label} unit`}
-                            value={row[`${c.field}Unit`]}
-                            onChange={(e) => handleFieldChange(p.key, `${c.field}Unit`, e.target.value)}
-                            style={styles.durationSelect}
-                          >
-                            {c.units.map((u) => (
-                              <option key={u} value={u}>{UNIT_LABEL[u]}</option>
-                            ))}
-                          </select>
-                        </div>
-                      </td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="sla-footer">
-          <p style={styles.footnote}>
-            Timers run around the clock (24×7). They pause only while a ticket is waiting on the client.
-          </p>
-
-          <div className="sla-actions">
-            <button
-              type="button"
-              onClick={() => setShowResetConfirm(true)}
-              disabled={isResetting || isSaving}
-              style={styles.btnGhost(isResetting || isSaving)}
-            >
-              {isResetting ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
-              Reset to defaults
-            </button>
-            {isDirty && (
-              <button
-                type="button"
-                onClick={() => setFormState(savedRows)}
-                disabled={isSaving}
-                style={styles.btnGhost(isSaving)}
-              >
-                Discard
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={!isDirty || isSaving}
-              style={styles.btnPrimary(!isDirty || isSaving)}
-            >
-              {isSaving && <Loader2 size={14} className="animate-spin" />}
-              {isSaving ? 'Saving…' : 'Save changes'}
-            </button>
-          </div>
+      <div className={`sla-savebar ${isDirty ? 'is-visible' : ''}`} aria-hidden={!isDirty}>
+        <span>
+          <b>{dirtyKeys.length}</b> {dirtyKeys.length === 1 ? 'priority has' : 'priorities have'} unsaved changes
+        </span>
+        <div className="sla-savebar-actions">
+          <button
+            type="button"
+            className="ui-btn ui-btn--ghost"
+            onClick={() => setFormState(savedRows)}
+            disabled={isSaving || !isDirty}
+            tabIndex={isDirty ? 0 : -1}
+          >
+            Discard
+          </button>
+          <button
+            type="button"
+            className="ui-btn ui-btn--primary"
+            onClick={handleSave}
+            disabled={!isDirty || isSaving}
+            tabIndex={isDirty ? 0 : -1}
+          >
+            {isSaving && <Loader2 size={15} className="animate-spin" />}
+            {isSaving ? 'Saving…' : 'Save changes'}
+          </button>
         </div>
       </div>
 
-      {showResetConfirm && (
-        <div
-          role="presentation"
-          onClick={() => setShowResetConfirm(false)}
-          style={{ position: 'fixed', inset: 0, zIndex: 60, display: 'grid', placeItems: 'center', padding: '20px', background: 'rgba(15, 23, 42, 0.45)' }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-            style={{ background: '#ffffff', borderRadius: '10px', padding: '22px', maxWidth: '420px', width: '100%', boxShadow: '0 12px 32px rgba(0,0,0,0.18)' }}
-          >
-            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: '#0f172a' }}>Reset to defaults?</h3>
-            <p style={{ margin: '6px 0 14px', fontSize: '13px', color: '#64748b' }}>
-              All priorities will be set back to these targets:
-            </p>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', marginBottom: '18px' }}>
-              <thead>
-                <tr style={{ color: '#94a3b8', textAlign: 'left' }}>
-                  <th style={{ fontWeight: 500, padding: '4px 0' }}>Priority</th>
-                  <th style={{ fontWeight: 500 }}>Response</th>
-                  <th style={{ fontWeight: 500 }}>Resolution</th>
-                  <th style={{ fontWeight: 500 }}>Grace</th>
-                </tr>
-              </thead>
-              <tbody>
-                {PRIORITIES.map((p) => (
-                  <tr key={p.key} style={{ color: '#334155' }}>
-                    <td style={{ padding: '4px 0', fontWeight: 500 }}>{p.label}</td>
-                    <td>{formatDuration(DEFAULTS[p.key].fr)}</td>
-                    <td>{formatDuration(DEFAULTS[p.key].res)}</td>
-                    <td>{formatDuration(DEFAULTS[p.key].grace)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              <button type="button" onClick={() => setShowResetConfirm(false)} style={styles.btnGhost(false)}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmReset}
-                style={{ ...styles.btnPrimary(false), background: '#dc2626' }}
-              >
-                Reset
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={showResetConfirm}
+        onClose={() => setShowResetConfirm(false)}
+        title="Reset to defaults?"
+        subtitle="All priorities will be set back to these targets."
+        footer={(
+          <>
+            <button type="button" className="ui-btn ui-btn--secondary" onClick={() => setShowResetConfirm(false)}>
+              Cancel
+            </button>
+            <button type="button" className="ui-btn ui-btn--danger" onClick={handleConfirmReset}>
+              Reset
+            </button>
+          </>
+        )}
+      >
+        <table className="ui-table sla-defaults">
+          <thead>
+            <tr>
+              <th>Priority</th>
+              <th>Response</th>
+              <th>Resolution</th>
+              <th>Grace</th>
+            </tr>
+          </thead>
+          <tbody>
+            {PRIORITIES.map((p) => (
+              <tr key={p.key}>
+                <td><span className={`sla-dot sla-dot--${p.key}`} />{p.label}</td>
+                <td>{formatDuration(DEFAULTS[p.key].fr)}</td>
+                <td>{formatDuration(DEFAULTS[p.key].res)}</td>
+                <td>{formatDuration(DEFAULTS[p.key].grace)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Modal>
     </div>
   );
 }

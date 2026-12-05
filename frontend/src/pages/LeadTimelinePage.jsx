@@ -30,6 +30,10 @@ import { useSmsStore } from '../features/sms/store/useSmsStore';
 import QuickNoteModal from './leads/components/QuickNoteModal';
 import LogCallModal from './leads/components/LogCallModal';
 import FollowUpModal from './leads/components/FollowUpModal';
+import { SegmentedTabs } from '../components/ui/SegmentedTabs';
+import { StatusChip } from '../components/ui/StatusChip';
+import { Avatar } from '../components/ui/Avatar';
+import { Modal } from '../components/ui/Modal';
 import '../styles/LeadTimelinePage.css';
 
 const EVENT_ICONS = {
@@ -80,7 +84,33 @@ function meetingLinkInfo(value) {
   }
 }
 
-function TimelineEvent({ event }) {
+
+const EVENT_TONES = {
+  activity: 'muted', task: 'violet', follow_up: 'warn', note: 'accent',
+  call: 'ok', meeting: 'info', email: 'info', message: 'ok', document: 'violet',
+};
+const dayLabel = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Undated';
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const day = new Date(date); day.setHours(0, 0, 0, 0);
+  const diff = Math.round((today - day) / 86400000);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  return date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+};
+const groupByDay = (list) => {
+  const groups = [];
+  list.forEach((event) => {
+    const label = dayLabel(event.occurred_at);
+    const last = groups[groups.length - 1];
+    if (last && last.label === label) last.items.push(event);
+    else groups.push({ label, items: [event] });
+  });
+  return groups;
+};
+
+function TimelineEvent({ event, compact = false }) {
   const Icon = EVENT_ICONS[event.event_type] || History;
   const eventType = event.event_type || 'activity';
   const detail = eventType === 'call'
@@ -89,22 +119,23 @@ function TimelineEvent({ event }) {
       ? [event.title || 'Follow-up', event.status ? pretty(event.status) : null].filter(Boolean).join(' · ')
       : event.title || EVENT_LABELS[eventType] || 'Activity';
   const meeting = eventType === 'meeting' ? meetingLinkInfo(event.description) : null;
+  const time = formatDate(event.occurred_at, compact ? { timeStyle: 'short' } : { dateStyle: 'medium', timeStyle: 'short' });
 
   return (
-    <li className={`lead-detail-timeline-item type-${eventType}`}>
-      <span className="lead-detail-timeline-marker"><Icon size={15} /></span>
-      <article className="lead-detail-timeline-card">
-        <div className="lead-detail-timeline-card-head"><strong>{detail}</strong><time>{formatDate(event.occurred_at)}</time></div>
-        <div className="lead-detail-timeline-meta">
-          <span className={`lead-detail-type-pill type-pill-${eventType}`}>{EVENT_LABELS[eventType] || pretty(eventType)}</span>
+    <li className={`lt-event tone-${EVENT_TONES[eventType] || 'muted'}`}>
+      <span className="lt-event-icon" aria-hidden="true"><Icon size={14} /></span>
+      <article>
+        <div className="lt-event-head"><strong>{detail}</strong><time dateTime={event.occurred_at}>{time}</time></div>
+        <div className="lt-event-meta">
+          <span className="lt-event-type">{EVENT_LABELS[eventType] || pretty(eventType)}</span>
           {event.actor_name && <span>by {event.actor_name}</span>}
         </div>
-        {meeting ? <div className="lead-meeting-action">
-          <span className="lead-meeting-provider"><Video size={14} />{meeting.provider}</span>
-          <a href={meeting.href} target="_blank" rel="noopener noreferrer" aria-label={`Join ${meeting.provider} meeting`}>
-            Join meeting <ExternalLink size={13} />
-          </a>
-        </div> : event.description && <p>{event.description}</p>}
+        {meeting ? (
+          <div className="lt-meeting">
+            <span><Video size={13} /> {meeting.provider}</span>
+            <a className="ui-btn ui-btn--secondary ui-btn--sm" href={meeting.href} target="_blank" rel="noopener noreferrer" aria-label={`Join ${meeting.provider} meeting`}>Join meeting <ExternalLink size={13} /></a>
+          </div>
+        ) : event.description && <p>{event.description}</p>}
       </article>
     </li>
   );
@@ -202,88 +233,132 @@ export default function LeadTimelinePage() {
     }
   };
 
+
+  const statusTone = (status) => ({ new: 'info', contacted: 'accent', qualified: 'ok', proposal: 'warn', converted: 'ok', lost: 'bad' }[String(status || '').toLowerCase()] || 'muted');
+  const tabCount = (tab) => (tab === 'Overview' || tab === 'Emails' || tab === 'SMS' ? undefined : tab === 'Documents' ? events.filter((event) => event.event_type === 'document').length : events.filter((event) => eventMatchesTab(event, tab)).length);
+  const mix = useMemo(() => {
+    const counts = new Map();
+    events.forEach((event) => { const key = event.event_type || 'activity'; counts.set(key, (counts.get(key) || 0) + 1); });
+    return [...counts.entries()].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count);
+  }, [events]);
+  const maxMix = Math.max(1, ...mix.map((item) => item.count));
+  const lastTouch = events[0]?.occurred_at;
+  const streamGroups = useMemo(() => groupByDay(events), [events]);
+  const leadLocation = lead?.location || customFields.location || customFields.city;
+  const interest = lead?.interest || customFields.interest || customFields.product_interest || customFields.service_interest;
+
   return (
-    <main className="lead-detail-page">
-      <div className="lead-detail-breadcrumb"><Link to={leadsPath}><ArrowLeft size={15} /> Back to Leads</Link><ChevronRight size={14} /><span>Lead details</span></div>
+    <div className="ui-page lt-page">
+      <nav className="lt-crumb" aria-label="Breadcrumb"><Link to={leadsPath}><ArrowLeft size={15} /> Back to Leads</Link><ChevronRight size={13} /><span>Lead details</span></nav>
       {loading ? (
-        <section className="lead-detail-state"><LoaderCircle className="lead-detail-spinner" size={23} /><span>Loading lead details and activities…</span></section>
+        <section className="ui-card lt-state"><LoaderCircle className="lt-spin" size={22} /><span>Loading lead details and activities…</span></section>
       ) : error || !lead ? (
-        <section className="lead-detail-state lead-detail-error"><div><strong>Unable to display this lead</strong><span>{error || 'Lead not found.'}</span></div><button type="button" onClick={loadLead}>Try again</button></section>
+        <section className="ui-card lt-state is-error"><div><strong>Unable to display this lead</strong><span>{error || 'Lead not found.'}</span></div><button type="button" className="ui-btn ui-btn--secondary" onClick={loadLead}>Try again</button></section>
       ) : <>
-        <div className="lead-detail-columns">
-          <section className="lead-detail-main-column">
-            <article className="lead-detail-profile-card">
-              <div className="lead-detail-profile-top">
-                <div className="lead-detail-avatar">{initials(lead.name)}</div>
-                <div className="lead-detail-profile-name"><span className="lead-detail-eyebrow">LEAD PROFILE</span><h1>{lead.name}</h1><a href={lead.email ? `mailto:${lead.email}` : undefined}>{lead.email || 'No email address'}</a></div>
-                <span className={`lead-detail-status status-${String(lead.status || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}><i />{pretty(lead.status) || 'Unknown status'}</span>
-                <CallLeadButton lead={{ ...lead, lead_id: lead.lead_id || id }} className="lead-detail-edit-button" label="Call" />
-                <button type="button" className="lead-detail-edit-button" onClick={() => setNoteOpen(true)}><FileText size={14} /> Add note</button>
-                <button type="button" className="lead-detail-edit-button" onClick={() => setCallOpen(true)}><Phone size={14} /> Log call</button>
-                <button type="button" className="lead-detail-edit-button" onClick={() => setFollowUpOpen(true)}><CalendarClock size={14} /> Follow-up</button>
-                <button type="button" className="lead-detail-edit-button" onClick={() => setEditOpen(true)}><Edit3 size={14} /> Edit lead</button>
-              </div>
-              <div className="lead-detail-profile-facts">
-                <div><CalendarDays size={15} /><span>Created {formatDate(lead.created_at, { dateStyle: 'medium' })}</span></div>
-                <div><Mail size={15} /><span>{lead.email || 'Email not provided'}</span></div>
-                <div><Phone size={15} /><span>{lead.phone || 'Phone not provided'}</span></div>
-                <div><MapPin size={15} /><span>{lead.location || customFields.location || customFields.city || 'Location not provided'}</span></div>
-              </div>
-            </article>
+        <section className="ui-card lt-hero">
+          <div className="lt-identity">
+            <Avatar name={lead.name} size="lg" accent />
+            <div className="lt-id-text">
+              <div className="lt-name-row"><h1>{lead.name}</h1><StatusChip tone={statusTone(lead.status)} label={pretty(lead.status) || 'Unknown status'} dot /></div>
+              <ul className="lt-contact">
+                <li><Mail size={14} />{lead.email ? <a href={`mailto:${lead.email}`}>{lead.email}</a> : 'No email address'}</li>
+                <li><Phone size={14} />{lead.phone || 'Phone not provided'}</li>
+                <li><MapPin size={14} />{leadLocation || 'Location not provided'}</li>
+                <li><CalendarDays size={14} />Created {formatDate(lead.created_at, { dateStyle: 'medium' })}</li>
+              </ul>
+            </div>
+          </div>
+          <div className="lt-actions">
+            <CallLeadButton lead={{ ...lead, lead_id: lead.lead_id || id }} className="ui-btn ui-btn--secondary lt-call" label="Call" />
+            <button type="button" className="ui-btn ui-btn--secondary" onClick={() => setNoteOpen(true)}><FileText size={14} /> Add note</button>
+            <button type="button" className="ui-btn ui-btn--secondary" onClick={() => setCallOpen(true)}><Phone size={14} /> Log call</button>
+            <button type="button" className="ui-btn ui-btn--secondary" onClick={() => setFollowUpOpen(true)}><CalendarClock size={14} /> Follow-up</button>
+            <button type="button" className="ui-btn ui-btn--ghost" onClick={() => setEditOpen(true)}><Edit3 size={14} /> Edit lead</button>
+          </div>
+          <dl className="lt-specs" aria-label="Lead summary">
+            <div><dt><Activity size={13} /> Source</dt><dd>{lead.source || '—'}</dd></div>
+            <div><dt><UsersRound size={13} /> Lead type</dt><dd>{lead.lead_type_name || '—'}</dd></div>
+            <div><dt><MessageSquare size={13} /> Interest</dt><dd>{interest || '—'}</dd></div>
+            <div><dt><UserRound size={13} /> Assigned to</dt><dd>{lead.assigned_to_name || 'Unassigned'}</dd></div>
+            <div><dt><Clock3 size={13} /> Last touch</dt><dd>{lastTouch ? formatDate(lastTouch) : '—'}</dd></div>
+          </dl>
+        </section>
 
-            <section className="lead-detail-summary-grid" aria-label="Lead summary">
-              <article className="lead-detail-summary-card"><span className="summary-icon summary-blue"><Activity size={16} /></span><div><small>Source</small><strong>{lead.source || '—'}</strong></div></article>
-              <article className="lead-detail-summary-card"><span className="summary-icon summary-violet"><UsersRound size={16} /></span><div><small>Lead type</small><strong>{lead.lead_type_name || '—'}</strong></div></article>
-              <article className="lead-detail-summary-card"><span className="summary-icon summary-amber"><MessageSquare size={16} /></span><div><small>Interest</small><strong>{lead.interest || customFields.interest || customFields.product_interest || customFields.service_interest || '—'}</strong></div></article>
-              <article className="lead-detail-summary-card"><span className="summary-icon summary-green"><UserRound size={16} /></span><div><small>Assigned to</small><strong>{lead.assigned_to_name || 'Unassigned'}</strong></div></article>
-            </section>
-
-            <nav className="lead-detail-tabs" aria-label="Lead detail sections" role="tablist">
-              {tabs.map((tab) => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? 'active' : ''} onClick={() => setActiveTab(tab)}>{tab}{tab !== 'Overview' && tab !== 'Emails' && tab !== 'SMS' && <span>{tab === 'Documents' ? events.filter((event) => event.event_type === 'document').length : events.filter((event) => eventMatchesTab(event, tab)).length}</span>}</button>)}
-            </nav>
+        <div className="lt-columns">
+          <section className="lt-main">
+            <SegmentedTabs label="Lead detail sections" value={activeTab} onChange={setActiveTab} options={tabs.map((tab) => ({ value: tab, label: tab, count: tabCount(tab) }))} />
 
             {activeTab === 'Overview' ? <>
-              <section className="lead-detail-panel">
-                <div className="lead-detail-panel-heading"><div><span className="lead-detail-eyebrow">RECORD</span><h2>Lead information</h2></div><span className="lead-detail-panel-hint">Core details and assignment</span></div>
-                <div className="lead-detail-info-grid">{leadInformation.map(([label, value]) => <div className="lead-detail-info-item" key={label}><span>{label}</span><strong>{value || '—'}</strong></div>)}</div>
-                {otherFields.length > 0 && <div className="lead-detail-custom-fields"><h3>Additional information</h3><div className="lead-detail-info-grid">{otherFields.map(([key, value]) => <div className="lead-detail-info-item" key={key}><span>{pretty(key)}</span><strong>{typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—')}</strong></div>)}</div></div>}
+              <section className="ui-card lt-panel">
+                <header className="lt-panel-head"><h2>Lead information</h2><span>Core details and assignment</span></header>
+                <dl className="lt-info">{leadInformation.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
+                {otherFields.length > 0 && <>
+                  <h3 className="lt-sub">Additional information</h3>
+                  <dl className="lt-info">{otherFields.map(([key, value]) => <div key={key}><dt>{pretty(key)}</dt><dd>{typeof value === 'object' ? JSON.stringify(value) : String(value ?? '—')}</dd></div>)}</dl>
+                </>}
               </section>
-              <section className="lead-detail-panel lead-detail-recent-panel">
-                <div className="lead-detail-panel-heading"><div><span className="lead-detail-eyebrow">ENGAGEMENT</span><h2>Recent activities</h2></div><span className="lead-detail-panel-hint">{events.length} total records</span></div>
-                {activityGroups.length ? <div className="lead-detail-recent-groups">{activityGroups.map((group) => { const Icon = EVENT_ICONS[group.type] || History; return <div className="lead-detail-recent-group" key={group.type}><span className={`recent-icon type-${group.type}`}><Icon size={16} /></span><div><strong>{EVENT_LABELS[group.type] || pretty(group.type)}</strong><small>Latest {formatDate(group.latest)}</small></div><b>{group.count}</b></div>; })}</div> : <div className="lead-detail-inline-empty"><Activity size={17} /><span>No activities recorded for this lead yet.</span></div>}
+              <section className="ui-card lt-panel">
+                <header className="lt-panel-head"><h2>Engagement mix</h2><span>{events.length} total records</span></header>
+                {mix.length ? (
+                  <ul className="lt-mix">
+                    {mix.map((item) => {
+                      const Icon = EVENT_ICONS[item.type] || History;
+                      const latest = activityGroups.find((group) => group.type === item.type)?.latest || events.find((event) => (event.event_type || 'activity') === item.type)?.occurred_at;
+                      return (
+                        <li key={item.type} className={`tone-${EVENT_TONES[item.type] || 'muted'}`}>
+                          <span className="lt-mix-icon"><Icon size={14} /></span>
+                          <div className="lt-mix-text"><b>{EVENT_LABELS[item.type] || pretty(item.type)}</b><small>Latest {formatDate(latest)}</small></div>
+                          <span className="lt-mix-bar" aria-hidden="true"><i style={{ width: `${(item.count / maxMix) * 100}%` }} /></span>
+                          <strong>{item.count}</strong>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : <div className="lt-empty"><Activity size={17} /><span>No activities recorded for this lead yet.</span></div>}
               </section>
-            </> : activeTab === 'Emails' ? <MailInboxPage leadId={id} leadEmail={lead.email || ''} leadName={lead.name || ''} embedded /> : activeTab === 'SMS' ? <LeadSmsPanel leadId={id} lead={lead} /> : <section className="lead-detail-panel lead-detail-tab-panel" role="tabpanel">
-              <div className="lead-detail-panel-heading"><div><span className="lead-detail-eyebrow">LEAD RECORD</span><h2>{activeTab}</h2></div><span className="lead-detail-panel-hint">{visibleEvents.length} {visibleEvents.length === 1 ? 'record' : 'records'}</span></div>
-              {visibleEvents.length ? <ol className="lead-detail-tab-list">{visibleEvents.map((event) => <TimelineEvent key={`${event.event_type}-${event.id}`} event={event} />)}</ol> : <div className="lead-detail-inline-empty"><Activity size={18} /><span>No {activeTab.toLowerCase()} have been recorded for this lead.</span></div>}
-            </section>}
+            </> : activeTab === 'Emails' ? <MailInboxPage leadId={id} leadEmail={lead.email || ''} leadName={lead.name || ''} embedded /> : activeTab === 'SMS' ? <LeadSmsPanel leadId={id} lead={lead} /> : (
+              <section className="ui-card lt-panel" role="tabpanel">
+                <header className="lt-panel-head"><h2>{activeTab}</h2><span>{visibleEvents.length} {visibleEvents.length === 1 ? 'record' : 'records'}</span></header>
+                {visibleEvents.length ? <ol className="lt-list">{visibleEvents.map((event) => <TimelineEvent key={`${event.event_type}-${event.id}`} event={event} />)}</ol> : <div className="lt-empty"><Activity size={18} /><span>No {activeTab.toLowerCase()} have been recorded for this lead.</span></div>}
+              </section>
+            )}
           </section>
 
-          <aside className="lead-detail-side-column">
-            <section className="lead-detail-timeline-panel">
-              <header className="lead-detail-timeline-header"><div><span className="lead-detail-eyebrow">LEAD JOURNEY</span><h2>Activity timeline</h2></div><span className="lead-detail-activity-count">{events.length}</span></header>
-              <p className="lead-detail-timeline-subtitle">Latest interactions and updates</p>
-              {events.length ? <ol className="lead-detail-timeline-list">{events.map((event) => <TimelineEvent key={`${event.event_type}-${event.id}`} event={event} />)}</ol> : <div className="lead-detail-inline-empty"><Clock3 size={18} /><span>No activity recorded yet.</span></div>}
-              {events.length === 1000 && <p className="lead-detail-limit-note">Showing the latest 1,000 records.</p>}
-            </section>
+          <aside className="ui-card lt-journey" aria-label="Activity timeline">
+            <header><div><h2>Lead journey</h2><p>Latest interactions and updates</p></div><span className="lt-count">{events.length}</span></header>
+            {events.length ? streamGroups.map((group) => (
+              <section key={group.label} className="lt-day">
+                <h3>{group.label}</h3>
+                <ol className="lt-list is-stream">{group.items.map((event) => <TimelineEvent key={`${event.event_type}-${event.id}`} event={event} compact />)}</ol>
+              </section>
+            )) : <div className="lt-empty"><Clock3 size={18} /><span>No activity recorded yet.</span></div>}
+            {events.length === 1000 && <p className="lt-limit">Showing the latest 1,000 records.</p>}
           </aside>
         </div>
-        {editOpen && <div className="lead-detail-edit-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget && !savingEdit) setEditOpen(false); }}>
-          <form className="lead-detail-edit-modal" role="dialog" aria-modal="true" aria-labelledby="lead-detail-edit-title" onSubmit={saveLeadEdits}>
-            <header><div><span className="lead-detail-eyebrow">LEAD RECORD</span><h2 id="lead-detail-edit-title">Edit lead</h2><p>Update the lead’s contact and qualification details.</p></div><button type="button" aria-label="Close edit form" onClick={() => setEditOpen(false)} disabled={savingEdit}>×</button></header>
-            <div className="lead-detail-edit-fields">
-              <label>Full name<input required minLength={1} value={editForm.name} onChange={(event) => setEditForm((current) => ({ ...current, name: event.target.value }))} /></label>
-              <label>Email<input type="email" value={editForm.email} onChange={(event) => setEditForm((current) => ({ ...current, email: event.target.value }))} /></label>
-              <label>Phone<input type="tel" value={editForm.phone} onChange={(event) => setEditForm((current) => ({ ...current, phone: event.target.value }))} /></label>
-              <label>Source<input value={editForm.source} onChange={(event) => setEditForm((current) => ({ ...current, source: event.target.value }))} /></label>
-              <label>Status<input value={editForm.status} onChange={(event) => setEditForm((current) => ({ ...current, status: event.target.value }))} /></label>
-            </div>
-            <footer><button type="button" onClick={() => setEditOpen(false)} disabled={savingEdit}>Cancel</button><button type="submit" disabled={savingEdit}>{savingEdit ? 'Saving…' : 'Save changes'}</button></footer>
+
+        <Modal
+          open={editOpen}
+          onClose={() => { if (!savingEdit) setEditOpen(false); }}
+          title="Edit lead"
+          subtitle="Update the lead’s contact and qualification details."
+          closeOnBackdrop={!savingEdit}
+          footer={<>
+            <button type="button" className="ui-btn ui-btn--ghost" onClick={() => setEditOpen(false)} disabled={savingEdit}>Cancel</button>
+            <button type="submit" form="lt-edit-form" className="ui-btn ui-btn--primary" disabled={savingEdit}>{savingEdit ? 'Saving…' : 'Save changes'}</button>
+          </>}
+        >
+          <form id="lt-edit-form" className="lt-form" onSubmit={saveLeadEdits}>
+            <label className="ui-field lt-span"><span>Full name</span><input className="ui-input" required minLength={1} value={editForm.name} onChange={(event) => setEditForm((current) => ({ ...current, name: event.target.value }))} /></label>
+            <label className="ui-field"><span>Email</span><input className="ui-input" type="email" value={editForm.email} onChange={(event) => setEditForm((current) => ({ ...current, email: event.target.value }))} /></label>
+            <label className="ui-field"><span>Phone</span><input className="ui-input" type="tel" value={editForm.phone} onChange={(event) => setEditForm((current) => ({ ...current, phone: event.target.value }))} /></label>
+            <label className="ui-field"><span>Source</span><input className="ui-input" value={editForm.source} onChange={(event) => setEditForm((current) => ({ ...current, source: event.target.value }))} /></label>
+            <label className="ui-field"><span>Status</span><input className="ui-input" value={editForm.status} onChange={(event) => setEditForm((current) => ({ ...current, status: event.target.value }))} /></label>
           </form>
-        </div>}
+        </Modal>
       </>}
       <QuickNoteModal isOpen={noteOpen} onClose={() => setNoteOpen(false)} leadId={id} onNoteAdded={loadLead} />
-        <LogCallModal isOpen={callOpen} onClose={() => setCallOpen(false)} leadId={id} onCallLogged={loadLead} />
-        <FollowUpModal isOpen={followUpOpen} onClose={() => setFollowUpOpen(false)} leadId={id} onFollowUpCreated={loadLead} />
-      </main>
+      <LogCallModal isOpen={callOpen} onClose={() => setCallOpen(false)} leadId={id} onCallLogged={loadLead} />
+      <FollowUpModal isOpen={followUpOpen} onClose={() => setFollowUpOpen(false)} leadId={id} onFollowUpCreated={loadLead} />
+    </div>
   );
 }

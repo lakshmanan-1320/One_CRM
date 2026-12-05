@@ -14,6 +14,9 @@ import { Building2, Pencil, Save, X, Upload, Trash2, Loader2, Lock } from 'lucid
 import { toast } from 'react-toastify';
 import { useCompanyProfileStore } from '../store/useCompanyProfileStore';
 import { assetUrl, checkLogoFile, readLogoFile, companyInitials, LOGO_ACCEPT } from '../../../utils/branding';
+import { PageHeader } from '../../../components/ui/PageHeader';
+import { StatusChip } from '../../../components/ui/StatusChip';
+import '../../../styles/settings-pages.css';
 
 const EDITABLE_FIELDS = [
   { key: 'company_email', label: 'Company Email', type: 'email', placeholder: 'e.g. admin@abc.com' },
@@ -33,13 +36,6 @@ const PROVIDER_FIELDS = [
   { key: 'currency', label: 'Currency' },
   { key: 'tenant_status', label: 'Status' },
 ];
-
-const box = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 22 };
-const labelStyle = { display: 'block', fontSize: 12, fontWeight: 700, color: '#475569', marginBottom: 6 };
-const valueStyle = { fontSize: 14, color: '#0f172a', minHeight: 20, wordBreak: 'break-word' };
-const inputStyle = { width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 14, background: '#fff' };
-const grid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 18 };
-const ghostBtn = { display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' };
 
 export default function CompanyProfilePage() {
   const { profile, isLoading, isSaving, isLogoBusy, error, fieldErrors, fetchProfile, saveProfile, uploadLogo, removeLogo, clearErrors } =
@@ -108,115 +104,76 @@ export default function CompanyProfilePage() {
   };
 
   if (isLoading && !profile) {
-    return <main style={{ padding: 32, color: '#64748b' }}><Loader2 size={18} className="spin" /> Loading company profile…</main>;
+    return <main className="ui-page"><div className="ui-card st-loading"><Loader2 size={18} className="st-spin" /> Loading company profile…</div></main>;
   }
   if (!profile) {
-    return <main style={{ padding: 32, color: '#b91c1c' }}>{error || 'Company profile is unavailable.'}</main>;
+    return <main className="ui-page"><div className="ui-card st-loading st-error">{error || 'Company profile is unavailable.'}</div></main>;
   }
 
+  const location = [profile.city, profile.state, profile.country].filter(Boolean).join(', ');
+  const filled = EDITABLE_FIELDS.filter((f) => profile[f.key]).length;
+
   return (
-    <main style={{ display: 'grid', gap: 20 }}>
-      <section className="page-head">
-        <div>
-          <span className="eyebrow">SETTINGS</span>
-          <h1>Company Profile</h1>
-          <p>{canEdit ? 'Keep your company contact details and logo up to date.' : 'Your company details. Contact your Client Admin to change them.'}</p>
-        </div>
-      </section>
+    <main className="ui-page cp-page">
+      <PageHeader crumbs={['Settings', 'Company Profile']} title="Company Profile" icon={Building2}
+        subtitle={canEdit ? 'Keep your company contact details and logo up to date.' : 'Your company details. Contact your Client Admin to change them.'} />
 
-      {/* Identity */}
-      <section style={{ ...box, display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
-        <div
-          style={{
-            width: 84, height: 84, borderRadius: 16, border: '1px solid #e2e8f0', background: logoSrc ? '#fff' : '#fff7ed',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0,
-            fontSize: 28, fontWeight: 800, color: '#ea580c',
-          }}
-        >
-          {logoSrc ? <img src={logoSrc} alt={`${profile.company_name} logo`} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /> : companyInitials(profile.company_name)}
+      <section className="ui-card cp-hero">
+        <div className="cp-logo">
+          {logoSrc ? <img src={logoSrc} alt={`${profile.company_name} logo`} /> : <span>{companyInitials(profile.company_name)}</span>}
         </div>
-        <div style={{ flex: 1, minWidth: 200 }}>
-          <div style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Building2 size={20} color="#64748b" /> {profile.company_name}
-          </div>
-          <div style={{ fontSize: 13, color: '#64748b', marginTop: 4, textTransform: 'capitalize' }}>{profile.industry || '—'}</div>
-        </div>
-        {canEdit && (
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="cp-identity">
+          <small>{profile.industry || 'Company'}</small>
+          <h2>{profile.company_name}</h2>
+          <p>{location || profile.website || '—'}</p>
+          {canEdit && <div className="cp-logo-actions">
             <input ref={fileInput} type="file" accept={LOGO_ACCEPT} hidden onChange={handleLogoPick} />
-            <button type="button" style={ghostBtn} disabled={isLogoBusy} onClick={() => fileInput.current?.click()}>
-              {isLogoBusy ? <Loader2 size={15} className="spin" /> : <Upload size={15} />} {logoSrc ? 'Change logo' : 'Upload logo'}
+            <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" disabled={isLogoBusy} onClick={() => fileInput.current?.click()}>
+              {isLogoBusy ? <Loader2 size={14} className="st-spin" /> : <Upload size={14} />} {logoSrc ? 'Change logo' : 'Upload logo'}
             </button>
-            {logoSrc && (
-              <button type="button" style={{ ...ghostBtn, color: '#b91c1c', borderColor: '#fecaca' }} disabled={isLogoBusy} onClick={handleLogoRemove}>
-                <Trash2 size={15} /> Remove
-              </button>
-            )}
-          </div>
-        )}
+            {logoSrc && <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm st-danger" disabled={isLogoBusy} onClick={handleLogoRemove}><Trash2 size={14} /> Remove</button>}
+            <em>PNG, JPG, WebP or SVG, up to 1 MB.</em>
+          </div>}
+        </div>
+        <dl className="cp-specs">
+          {PROVIDER_FIELDS.map((f) => <div key={f.key}><dt>{f.label}</dt><dd>{f.key === 'tenant_status' && profile[f.key] ? <StatusChip tone={profile[f.key] === 'active' ? 'ok' : 'warn'} label={profile[f.key]} dot /> : profile[f.key] || '—'}</dd></div>)}
+        </dl>
       </section>
-      {canEdit && <p style={{ margin: '-10px 0 0', fontSize: 12, color: '#64748b' }}>Logo: PNG, JPG, WebP or SVG, up to 1 MB. Shown to everyone in your company.</p>}
 
-      {/* Contact & address */}
-      <form onSubmit={handleSave} style={box}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Contact &amp; Address</h2>
-          {canEdit && !isEditing && (
-            <button type="button" style={ghostBtn} onClick={startEdit}><Pencil size={15} /> Edit</button>
-          )}
-          {canEdit && isEditing && (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" style={ghostBtn} onClick={() => { setIsEditing(false); clearErrors(); }} disabled={isSaving}><X size={15} /> Cancel</button>
-              <button type="submit" className="primary" disabled={isSaving} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                {isSaving ? <Loader2 size={15} className="spin" /> : <Save size={15} />} Save
-              </button>
-            </div>
-          )}
-        </div>
-        <div style={grid}>
-          {EDITABLE_FIELDS.map((f) => (
-            <div key={f.key} style={f.wide ? { gridColumn: '1 / -1' } : undefined}>
-              <label htmlFor={`company-${f.key}`} style={labelStyle}>{f.label}</label>
-              {isEditing ? (
-                <>
-                  <input
-                    id={`company-${f.key}`}
-                    type={f.type}
-                    value={form[f.key] ?? ''}
-                    placeholder={f.placeholder}
-                    onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                    style={{ ...inputStyle, borderColor: fieldErrors[f.key] ? '#f87171' : '#cbd5e1' }}
-                    aria-invalid={Boolean(fieldErrors[f.key])}
-                  />
-                  {fieldErrors[f.key] && <div style={{ color: '#b91c1c', fontSize: 12, marginTop: 4 }}>{fieldErrors[f.key]}</div>}
-                </>
-              ) : (
-                <div id={`company-${f.key}`} style={valueStyle}>{profile[f.key] || <span style={{ color: '#94a3b8' }}>—</span>}</div>
-              )}
-            </div>
-          ))}
-        </div>
-      </form>
-
-      {/* Managed by the provider (Client Admin only sees these) */}
-      {canEdit && (
-        <section style={{ ...box, background: '#f8fafc' }}>
-          <h2 style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 800, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Lock size={16} color="#64748b" /> Managed by your provider
-          </h2>
-          <p style={{ margin: '0 0 16px', fontSize: 13, color: '#64748b' }}>
-            Company name, industry and these settings can only be changed by your CRM provider. Contact support to update them.
-          </p>
-          <div style={grid}>
-            {PROVIDER_FIELDS.map((f) => (
-              <div key={f.key}>
-                <span style={labelStyle}>{f.label}</span>
-                <div style={valueStyle}>{profile[f.key] || '—'}</div>
+      <div className="cp-body">
+        <form onSubmit={handleSave} className="ui-card cp-contact">
+          <header className="st-card-head">
+            <div><h2>Contact &amp; Address</h2><p>{filled} of {EDITABLE_FIELDS.length} details filled in</p></div>
+            {canEdit && !isEditing && <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={startEdit}><Pencil size={14} /> Edit</button>}
+            {canEdit && isEditing && <div className="st-head-actions">
+              <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => { setIsEditing(false); clearErrors(); }} disabled={isSaving}><X size={14} /> Cancel</button>
+              <button type="submit" className="ui-btn ui-btn--primary ui-btn--sm" disabled={isSaving}>{isSaving ? <Loader2 size={14} className="st-spin" /> : <Save size={14} />} Save</button>
+            </div>}
+          </header>
+          <div className="st-fields">
+            {EDITABLE_FIELDS.map((f) => (
+              <div key={f.key} className={`st-field ${f.wide ? 'is-wide' : ''}`}>
+                <label htmlFor={`company-${f.key}`}>{f.label}</label>
+                {isEditing ? <>
+                  <input id={`company-${f.key}`} className={`ui-input ${fieldErrors[f.key] ? 'is-invalid' : ''}`} type={f.type} value={form[f.key] ?? ''} placeholder={f.placeholder}
+                    onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value }))} aria-invalid={Boolean(fieldErrors[f.key])} />
+                  {fieldErrors[f.key] && <small className="st-field-error">{fieldErrors[f.key]}</small>}
+                </> : <div id={`company-${f.key}`} className="st-value">{profile[f.key] || <i>Not set</i>}</div>}
               </div>
             ))}
           </div>
-        </section>
-      )}
+        </form>
+
+        {canEdit && <aside className="ui-card cp-locked">
+          <span className="cp-lock"><Lock size={18} /></span>
+          <h2>Managed by your provider</h2>
+          <p>Company name, industry, workspace address, timezone, currency and status can only be changed by your CRM provider. Contact support to update them.</p>
+          <ul>
+            <li><b>Company name</b><span>{profile.company_name}</span></li>
+            <li><b>Industry</b><span>{profile.industry || '—'}</span></li>
+          </ul>
+        </aside>}
+      </div>
     </main>
   );
 }

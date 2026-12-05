@@ -20,6 +20,16 @@ export const axiosClient = axios.create({
   timeout: 15000,
 });
 
+// UI-only mode: answer every request with in-browser dummy data (npm run dev:mock).
+export const IS_MOCK_API = import.meta.env.VITE_MOCK_API === 'true';
+if (IS_MOCK_API) {
+  // Lazy import keeps the mock code out of normal (non-mock) bundles.
+  const mockAdapter = (config) => import('../mock/mockAdapter').then((m) => m.mockAdapter(config));
+  axiosClient.defaults.adapter = mockAdapter;
+  axios.defaults.adapter = mockAdapter; // covers the bare axios.post used for token refresh
+  console.info('%c[mock] API mock mode is ON. No backend is used.', 'color:#ea580c;font-weight:bold');
+}
+
 // ── Request Interceptor ───────────────────────────────────────────────────────
 axiosClient.interceptors.request.use(
   (config) => {

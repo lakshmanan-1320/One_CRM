@@ -12,7 +12,7 @@ import { toast } from 'react-toastify';
 import { useCallingStore } from '../store/useCallingStore';
 import '../calling.css';
 
-const box = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 22, display: 'grid', gap: 14 };
+const box = { background: 'var(--pa-surface-1, #fff)', border: '1px solid var(--pa-line-2, #e2e8f0)', borderRadius: 14, padding: 22, display: 'grid', gap: 14 };
 
 function ExtensionField({ line }) {
   const setExtension = useCallingStore((s) => s.setExtension);
@@ -28,7 +28,7 @@ function ExtensionField({ line }) {
   return (
     <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
       <label className="call-field" style={{ flex: '1 1 180px' }}>
-        Your TCN extension <span style={{ fontWeight: 500, color: '#94a3b8' }}>(optional)</span>
+        Your TCN extension <span style={{ fontWeight: 500, color: 'var(--pa-text-4, #94a3b8)' }}>(optional)</span>
         <input className="call-input" value={value} onChange={(e) => setValue(e.target.value.replace(/\D/g, ''))} maxLength={10} placeholder="e.g. 1042" />
         <small>Lets customers who call back reach you directly.</small>
       </label>

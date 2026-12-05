@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { KeyRound, RefreshCw, Save, ShieldCheck, Users } from 'lucide-react';
 import { toast } from 'react-toastify';
 import axiosClient from '../../api/axiosClient';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { SegmentedTabs } from '../../components/ui/SegmentedTabs';
+import { Avatar } from '../../components/ui/Avatar';
 import './AccessPoliciesPage.css';
 
 const unwrap = (response) => response.data?.data ?? response.data;
@@ -470,59 +473,75 @@ export default function AccessPoliciesPage() {
     </div>;
   };
 
-  if (loading) return <main className="access-policy-page"><div className="access-policy-loading"><RefreshCw size={18} />Loading access policies...</div></main>;
+  if (loading) return <div className="ui-page access-policy-page"><div className="ui-card access-policy-loading"><RefreshCw size={18} className="ap-spin" />Loading access policies...</div></div>;
 
-  return <main className="access-policy-page">
-    <header className="access-policy-header"><div><span className="access-policy-eyebrow">USER MANAGEMENT</span><h1>Access Policies</h1><p>Manage module actions and record visibility for every role and user in one place.</p></div><ShieldCheck size={26} /></header>
-    <div className="access-policy-mode" role="tablist" aria-label="Policy type">
-      <button type="button" className={mode === 'role' ? 'active' : ''} onClick={() => setMode('role')}><Users size={16} />Role policies</button>
-      <button type="button" className={mode === 'user' ? 'active' : ''} onClick={() => setMode('user')}><KeyRound size={16} />User overrides</button>
-    </div>
-    <section className="access-policy-card access-policy-hierarchy-preference">
-      <label><span>Workspace data hierarchy</span><select value={hierarchyPreference} disabled={savingPreference} onChange={(event) => changeHierarchyPreference(event.target.value)}>
-        <option value="reporting">Reporting Hierarchy (Reports To)</option>
-        <option value="role">Role Hierarchy</option>
-      </select></label>
-      <p>{hierarchyDescription(hierarchyPreference)}</p>
-    </section>
-    <form onSubmit={save}>
-      <section className="access-policy-card access-policy-select-row">
-        <label>{mode === 'role' ? 'Role' : 'User'}
-          <select value={mode === 'role' ? roleId : userId} onChange={(event) => mode === 'role' ? setRoleId(event.target.value) : setUserId(event.target.value)}>
-            {mode === 'role' && !roles.length && <option value="">{setupErrors.roles ? 'Roles could not be loaded' : 'No assignable roles found'}</option>}
-            {mode === 'user' && !users.length && <option value="">{setupErrors.users ? 'Users could not be loaded' : 'No users found'}</option>}
-            {(mode === 'role' ? roles : users).map((item) => <option key={item.id} value={item.id}>{item.name}{mode === 'user' ? ` · ${item.role_name || item.role}` : ` · Level ${item.hierarchy_level}`}</option>)}
+  const subjectList = mode === 'role' ? roles : users;
+  const subjectId = mode === 'role' ? roleId : userId;
+  const grantedPages = Object.keys(navigationSelections || {}).length;
+
+  return <div className="ui-page access-policy-page">
+    <PageHeader
+      crumbs={['User Management', 'Access Policies']}
+      title="Access Policies"
+      subtitle="Manage module actions and record visibility for every role and user in one place."
+      icon={ShieldCheck}
+      actions={<SegmentedTabs label="Policy type" value={mode} onChange={setMode} options={[{ value: 'role', label: 'Role policies', icon: Users }, { value: 'user', label: 'User overrides', icon: KeyRound }]} />}
+    />
+    <form onSubmit={save} className="ap-layout">
+      <aside className="ap-rail">
+        <section className="ui-card ap-subjects">
+          <header><h2>{mode === 'role' ? 'Roles' : 'Users'}</h2><span>{subjectList.length}</span></header>
+          {!subjectList.length && <p className="ap-muted">{mode === 'role' ? (setupErrors.roles ? 'Roles could not be loaded' : 'No assignable roles found') : (setupErrors.users ? 'Users could not be loaded' : 'No users found')}</p>}
+          <ul role="listbox" aria-label={mode === 'role' ? 'Role' : 'User'}>
+            {subjectList.map((item) => <li key={item.id}>
+              <button type="button" role="option" aria-selected={subjectId === item.id} className={subjectId === item.id ? 'is-on' : ''} onClick={() => (mode === 'role' ? setRoleId(item.id) : setUserId(item.id))}>
+                <Avatar name={item.name} />
+                <span><b>{item.name}</b><small>{mode === 'user' ? (item.role_name || item.role) : `Level ${item.hierarchy_level ?? '–'}`}</small></span>
+              </button>
+            </li>)}
+          </ul>
+          <select className="ui-select ap-subject-select" aria-label={mode === 'role' ? 'Role' : 'User'} value={subjectId} onChange={(event) => (mode === 'role' ? setRoleId(event.target.value) : setUserId(event.target.value))}>
+            {subjectList.map((item) => <option key={item.id} value={item.id}>{item.name}{mode === 'user' ? ` · ${item.role_name || item.role}` : ` · Level ${item.hierarchy_level}`}</option>)}
           </select>
-        </label>
-        {mode === 'user' && <label className="access-policy-inherit"><input type="checkbox" checked={overrideEnabled} onChange={(event) => setOverrideEnabled(event.target.checked)} /> Customize access for this user</label>}
-        {mode === 'user' && !overrideEnabled && <p className="access-policy-inherit-note">This user inherits the selected role's access policy.</p>}
-      </section>
-
-      <div className="access-policy-layout access-policy-layout-single">
-        <section className="access-policy-card">
-          <div className="access-policy-section-title"><div><h2>Menu access and record scope</h2><p>Choose who can open each page, then choose whose records they can see.</p><p className="access-policy-scope-help">The explanation below each page updates when you choose a scope.</p></div></div>
-          <div className="access-policy-menu-list">
-            {navigationForDisplay.map((menu) => {
-              const standalone = !menu.subItems?.length;
-              const selected = Object.hasOwn(navigationSelections, itemKey(menu.key));
-              const menuPages = flattenNavigationItems(menu.subItems || []);
-              const hasSelectedPage = menuPages.some((page) => Object.hasOwn(navigationSelections, itemKey(menu.key, page.key)));
-              return <article className="access-policy-menu" key={menu.key}>
-                <div className="access-policy-menu-head">
-                  {standalone
-                    ? <label><input type="checkbox" disabled={mode === 'user' && !overrideEnabled} checked={selected} onChange={() => toggleStandalone(menu)} /><b>{menu.label}</b></label>
-                    : <div className="access-policy-menu-expand-row"><input aria-label={`Select all ${menu.label} pages`} type="checkbox" disabled={mode === 'user' && !overrideEnabled} checked={hasSelectedPage} onChange={() => toggleMenuPages(menu)} /><button type="button" className="access-policy-expand" onClick={() => setExpandedMenus((current) => ({ ...current, [menu.key]: !current[menu.key] }))}><span>{expandedMenus[menu.key] ? '−' : '+'}</span><b>{menu.label}</b><small>{menu.subItems.length} pages</small></button></div>}
-                  {standalone && selected && renderNavigationActions(itemKey(menu.key), menu.actions || ['view', 'create', 'edit', 'delete'])}
-                </div>
-                {!standalone && expandedMenus[menu.key] && <div className="access-policy-submenus">{menu.subItems.map((submenu) => renderSubmenu(menu, submenu))}</div>}
-                {standalone && selected && renderPagePermissions(itemKey(menu.key)).length > 0 && <div className="access-policy-page-permissions access-policy-standalone-permissions">{renderPagePermissions(itemKey(menu.key))}</div>}
-              </article>;
-            })}
-          </div>
         </section>
+        {mode === 'user' && <section className="ui-card ap-override">
+          <label className="ap-switch-row"><input type="checkbox" checked={overrideEnabled} onChange={(event) => setOverrideEnabled(event.target.checked)} /><span className="ap-switch" aria-hidden="true"><i /></span><span><b>Customize access for this user</b><small>{overrideEnabled ? 'Changes below apply only to this user.' : "This user inherits the selected role's access policy."}</small></span></label>
+        </section>}
+        <section className="ui-card ap-pref">
+          <label className="ui-field"><span>Workspace data hierarchy</span><select className="ui-select" value={hierarchyPreference} disabled={savingPreference} onChange={(event) => changeHierarchyPreference(event.target.value)}>
+            <option value="reporting">Reporting Hierarchy (Reports To)</option>
+            <option value="role">Role Hierarchy</option>
+          </select></label>
+          <p>{hierarchyDescription(hierarchyPreference)}</p>
+        </section>
+      </aside>
 
-      </div>
-      <footer className="access-policy-footer"><p>Client Admin always retains full workspace access.</p><button type="submit" className="access-policy-save" disabled={saving || (mode === 'role' ? !roleId : !userId)}><Save size={16} />{saving ? 'Saving...' : 'Save policy'}</button></footer>
+      <section className="ui-card ui-card--flush ap-matrix">
+        <header className="ap-matrix-head">
+          <div><h2>Menu access and record scope</h2><p>Choose who can open each page, then choose whose records they can see. The explanation below each page updates when you choose a scope.</p></div>
+          <span className="ap-count"><b>{grantedPages}</b> pages granted</span>
+        </header>
+        <div className={`access-policy-menu-list ${mode === 'user' && !overrideEnabled ? 'is-locked' : ''}`}>
+          {navigationForDisplay.map((menu) => {
+            const standalone = !menu.subItems?.length;
+            const selected = Object.hasOwn(navigationSelections, itemKey(menu.key));
+            const menuPages = flattenNavigationItems(menu.subItems || []);
+            const selectedCount = menuPages.filter((page) => Object.hasOwn(navigationSelections, itemKey(menu.key, page.key))).length;
+            const hasSelectedPage = selectedCount > 0;
+            return <article className={`access-policy-menu ${hasSelectedPage || selected ? 'is-granted' : ''}`} key={menu.key}>
+              <div className="access-policy-menu-head">
+                {standalone
+                  ? <label><input type="checkbox" disabled={mode === 'user' && !overrideEnabled} checked={selected} onChange={() => toggleStandalone(menu)} /><b>{menu.label}</b></label>
+                  : <div className="access-policy-menu-expand-row"><input aria-label={`Select all ${menu.label} pages`} type="checkbox" disabled={mode === 'user' && !overrideEnabled} checked={hasSelectedPage} onChange={() => toggleMenuPages(menu)} /><button type="button" className="access-policy-expand" aria-expanded={Boolean(expandedMenus[menu.key])} onClick={() => setExpandedMenus((current) => ({ ...current, [menu.key]: !current[menu.key] }))}><span>{expandedMenus[menu.key] ? '−' : '+'}</span><b>{menu.label}</b><small>{selectedCount}/{menuPages.length} pages</small></button></div>}
+                {standalone && selected && renderNavigationActions(itemKey(menu.key), menu.actions || ['view', 'create', 'edit', 'delete'])}
+              </div>
+              {!standalone && expandedMenus[menu.key] && <div className="access-policy-submenus">{menu.subItems.map((submenu) => renderSubmenu(menu, submenu))}</div>}
+              {standalone && selected && renderPagePermissions(itemKey(menu.key)).length > 0 && <div className="access-policy-page-permissions access-policy-standalone-permissions">{renderPagePermissions(itemKey(menu.key))}</div>}
+            </article>;
+          })}
+        </div>
+        <footer className="access-policy-footer"><p><ShieldCheck size={15} /> Client Admin always retains full workspace access.</p><button type="submit" className="ui-btn ui-btn--primary" disabled={saving || (mode === 'role' ? !roleId : !userId)}><Save size={16} />{saving ? 'Saving...' : 'Save policy'}</button></footer>
+      </section>
     </form>
-  </main>;
+  </div>;
 }

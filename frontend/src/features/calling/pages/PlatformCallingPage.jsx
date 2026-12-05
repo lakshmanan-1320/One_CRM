@@ -10,7 +10,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
+  BookOpen,
   Building2,
+  Headphones,
+  PhoneCall,
+  PhoneOutgoing,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -37,6 +41,8 @@ import { toast } from 'react-toastify';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import { useCallingStore } from '../store/useCallingStore';
 import { SetupStatusPill } from '../components/CallingIntegrationCard';
+import { PageHeader } from '../../../components/ui/PageHeader';
+import { Avatar } from '../../../components/ui/Avatar';
 import '../calling.css';
 
 // ── Modals ───────────────────────────────────────────────────────────────────
@@ -396,7 +402,7 @@ function ProfileModal({ isOpen, onClose, initialData, onSave, isSaving }) {
 
               <label className="call-field full">
                 <span className="call-field-label">
-                  Webhook Secret <span style={{ fontWeight: 400, color: '#94a3b8' }}>(optional)</span>
+                  Webhook Secret <span style={{ fontWeight: 400, color: 'var(--pa-text-4, #94a3b8)' }}>(optional)</span>
                 </span>
                 <input
                   className="call-input"
@@ -468,9 +474,9 @@ function AccountCard({
               <span className="call-badge call-badge-green">Connected</span>
             </div>
             <div className="call-account-subtitle">
-              <span>Client ID: <code style={{ color: '#334155' }}>{account.clientId}</code></span>
+              <span>Client ID: <code style={{ color: 'var(--pa-text-2, #334155)' }}>{account.clientId}</code></span>
               <span title="Sign-in return address (Redirect URL)">
-                Redirect: <code style={{ color: '#334155' }}>{account.redirectUri || 'This app (default)'}</code>
+                Redirect: <code style={{ color: 'var(--pa-text-2, #334155)' }}>{account.redirectUri || 'This app (default)'}</code>
               </span>
               <span>{account.connectedAgentsCount || 0} agents connected</span>
               <span>{lines.length} caller {lines.length === 1 ? 'profile' : 'profiles'}</span>
@@ -519,7 +525,7 @@ function AccountCard({
               marginBottom: 12,
             }}
           >
-            <h4 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#334155' }}>
+            <h4 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: 'var(--pa-text-2, #334155)' }}>
               Caller ID / Client SID Profiles
             </h4>
             <button
@@ -536,17 +542,17 @@ function AccountCard({
               style={{
                 textAlign: 'center',
                 padding: '24px 16px',
-                background: '#fff',
+                background: 'var(--pa-surface-1, #fff)',
                 borderRadius: 8,
-                border: '1px dashed #cbd5e1',
-                color: '#64748b',
+                border: '1px dashed var(--pa-line-3, #cbd5e1)',
+                color: 'var(--pa-text-3, #64748b)',
                 fontSize: 12.5,
               }}
             >
               No caller profiles under this account yet. Click <b>+ Add Profile</b> to add one.
             </div>
           ) : (
-            <div style={{ overflowX: 'auto', background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+            <div style={{ overflowX: 'auto', background: 'var(--pa-surface-1, #fff)', borderRadius: 8, border: '1px solid var(--pa-line-2, #e2e8f0)' }}>
               <table className="call-table" style={{ margin: 0 }}>
                 <thead>
                   <tr>
@@ -572,7 +578,7 @@ function AccountCard({
                       </td>
                       <td><code>{line.callerId}</code></td>
                       <td><code>{line.clientSid}</code></td>
-                      <td><span style={{ color: '#475569' }}>{line.series || 'Standard'}</span></td>
+                      <td><span style={{ color: 'var(--pa-text-2, #475569)' }}>{line.series || 'Standard'}</span></td>
                       <td>
                         {line.hasWebhookSecret ? (
                           <span className="call-badge call-badge-green">Set</span>
@@ -745,14 +751,14 @@ function TcnAccountsTab() {
   return (
     <div className="call-section">
       {/* Webhook Notice Banner */}
-      <div className="call-notice tone-blue" style={{ background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-        <Info size={18} style={{ color: '#2563eb', marginTop: 2 }} />
+      <div className="call-notice tone-blue" style={{ background: 'var(--pa-fill-1, #f8fafc)', border: '1px solid var(--pa-line-2, #e2e8f0)' }}>
+        <Info size={18} style={{ color: 'var(--pa-accent-fg, #2563eb)', marginTop: 2 }} />
         <div style={{ flex: 1 }}>
-          <div style={{ fontWeight: 600, color: '#1e293b', marginBottom: 4 }}>
+          <div style={{ fontWeight: 600, color: 'var(--pa-text-1, #1e293b)', marginBottom: 4 }}>
             Webhook URL for call results &amp; recordings — register with every Caller ID / Client SID:
           </div>
-          <div className="call-copy" style={{ background: '#fff', border: '1px solid #cbd5e1' }}>
-            <code style={{ fontSize: 12, color: '#1e293b' }}>{setup.webhookUrls?.callResult}</code>
+          <div className="call-copy" style={{ background: 'var(--pa-surface-1, #fff)', border: '1px solid var(--pa-line-3, #cbd5e1)' }}>
+            <code style={{ fontSize: 12, color: 'var(--pa-text-1, #1e293b)' }}>{setup.webhookUrls?.callResult}</code>
             <button
               type="button"
               className="call-btn call-btn-light call-btn-sm"
@@ -761,7 +767,7 @@ function TcnAccountsTab() {
               <Copy size={12} /> Copy
             </button>
           </div>
-          <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 4 }}>
+          <div style={{ fontSize: 11.5, color: 'var(--pa-text-3, #64748b)', marginTop: 4 }}>
             TCN issues a separate webhook secret per Caller ID / Client SID — set each below so signatures verify.
           </div>
         </div>
@@ -770,11 +776,11 @@ function TcnAccountsTab() {
       {/* Header with "+ Add TCN Account" Button */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
         <div>
-          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--pa-text-1, #0f172a)', display: 'flex', alignItems: 'center', gap: 6 }}>
             <Phone size={16} style={{ color: 'var(--accent, #ea580c)' }} />
             TCN Accounts
           </h3>
-          <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#64748b' }}>
+          <p style={{ margin: '2px 0 0', fontSize: 12.5, color: 'var(--pa-text-3, #64748b)' }}>
             One or more TCN Client ID/Secret credential sets, each with its own Caller ID / Client SID profiles.
           </p>
         </div>
@@ -789,8 +795,8 @@ function TcnAccountsTab() {
 
       {/* Accounts List */}
       {accounts.length === 0 ? (
-        <div className="call-empty" style={{ background: '#fff', borderRadius: 12, border: '1px dashed #cbd5e1' }}>
-          <Phone size={28} style={{ color: '#94a3b8' }} />
+        <div className="call-empty" style={{ background: 'var(--pa-surface-1, #fff)', borderRadius: 12, border: '1px dashed var(--pa-line-3, #cbd5e1)' }}>
+          <Phone size={28} style={{ color: 'var(--pa-text-4, #94a3b8)' }} />
           <strong>No TCN Accounts Configured</strong>
           <span>Add your company's TCN credentials to enable softphone calling.</span>
           <button
@@ -1082,8 +1088,8 @@ function UserSoftphoneModal({ isOpen, onClose, user }) {
                 width: 38,
                 height: 38,
                 borderRadius: '50%',
-                background: '#ffedd5',
-                color: '#ea580c',
+                background: 'var(--pa-accent-tint, #ffedd5)',
+                color: 'var(--pa-accent-fg, #ea580c)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1101,15 +1107,15 @@ function UserSoftphoneModal({ isOpen, onClose, user }) {
                   style={{
                     marginLeft: 8,
                     fontSize: 11,
-                    background: '#f1f5f9',
-                    color: '#475569',
+                    background: 'var(--pa-fill-2, #f1f5f9)',
+                    color: 'var(--pa-text-2, #475569)',
                     textTransform: 'capitalize',
                   }}
                 >
                   {userInfo?.roleName || userInfo?.role || user?.roleName || user?.role || 'Member'}
                 </span>
               </h3>
-              <div style={{ fontSize: 12, color: '#64748b' }}>
+              <div style={{ fontSize: 12, color: 'var(--pa-text-3, #64748b)' }}>
                 {userInfo?.email || user?.email}
               </div>
             </div>
@@ -1121,8 +1127,8 @@ function UserSoftphoneModal({ isOpen, onClose, user }) {
 
         <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
           <div className="call-modal-body" style={{ flex: 1, overflowY: 'auto', padding: '20px 24px 36px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 15, color: '#0f172a' }}>
-              <Phone size={16} style={{ color: '#ea580c' }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 15, color: 'var(--pa-text-1, #0f172a)' }}>
+              <Phone size={16} style={{ color: 'var(--pa-accent-fg, #ea580c)' }} />
               Softphone Accounts
             </div>
 
@@ -1139,10 +1145,10 @@ function UserSoftphoneModal({ isOpen, onClose, user }) {
                 style={{
                   textAlign: 'center',
                   padding: '24px 16px',
-                  background: '#fff',
+                  background: 'var(--pa-surface-1, #fff)',
                   borderRadius: 8,
-                  border: '1px dashed #cbd5e1',
-                  color: '#64748b',
+                  border: '1px dashed var(--pa-line-3, #cbd5e1)',
+                  color: 'var(--pa-text-3, #64748b)',
                   fontSize: 13,
                 }}
               >
@@ -1196,7 +1202,7 @@ function UserSoftphoneModal({ isOpen, onClose, user }) {
                         placeholder="Filled in after TCN sign-in"
                         value={line.agentSid}
                         readOnly={line.signedIn}
-                        style={line.signedIn ? { background: '#f8fafc', color: '#475569', cursor: 'not-allowed' } : undefined}
+                        style={line.signedIn ? { background: 'var(--pa-fill-1, #f8fafc)', color: 'var(--pa-text-2, #475569)', cursor: 'not-allowed' } : undefined}
                         title={line.signedIn ? 'Set by TCN when this person signed in. Sign in again to update it.' : undefined}
                         onChange={(e) => handleChange(line.lineId, 'agentSid', e.target.value)}
                       />
@@ -1212,7 +1218,7 @@ function UserSoftphoneModal({ isOpen, onClose, user }) {
                         placeholder="Filled in after TCN sign-in"
                         value={line.huntGroupSid}
                         readOnly={line.signedIn}
-                        style={line.signedIn ? { background: '#f8fafc', color: '#475569', cursor: 'not-allowed' } : undefined}
+                        style={line.signedIn ? { background: 'var(--pa-fill-1, #f8fafc)', color: 'var(--pa-text-2, #475569)', cursor: 'not-allowed' } : undefined}
                         title={line.signedIn ? 'Set by TCN when this person signed in. Sign in again to update it.' : undefined}
                         onChange={(e) => handleChange(line.lineId, 'huntGroupSid', e.target.value)}
                       />
@@ -1290,7 +1296,7 @@ function TenantUsersTab({ onConfigureUser }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div className="call-input-wrap" style={{ width: 320 }}>
-            <Search size={15} style={{ position: 'absolute', left: 10, top: 10, color: '#94a3b8' }} />
+            <Search size={15} style={{ position: 'absolute', left: 10, top: 10, color: 'var(--pa-text-4, #94a3b8)' }} />
             <input
               type="text"
               className="call-input"
@@ -1309,7 +1315,7 @@ function TenantUsersTab({ onConfigureUser }) {
             <RefreshCw size={13} className={isLoadingTenantUsers ? 'spin' : ''} />
           </button>
         </div>
-        <span style={{ fontSize: 13, color: '#64748b' }}>
+        <span style={{ fontSize: 13, color: 'var(--pa-text-3, #64748b)' }}>
           {filteredUsers.length} {filteredUsers.length === 1 ? 'user' : 'users'}
         </span>
       </div>
@@ -1319,13 +1325,13 @@ function TenantUsersTab({ onConfigureUser }) {
           <Loader2 size={24} className="spin" /> Loading tenant users...
         </div>
       ) : filteredUsers.length === 0 ? (
-        <div className="call-empty" style={{ background: '#fff', borderRadius: 12, border: '1px dashed #cbd5e1' }}>
+        <div className="call-empty" style={{ background: 'var(--pa-surface-1, #fff)', borderRadius: 12, border: '1px dashed var(--pa-line-3, #cbd5e1)' }}>
           <Users size={26} />
           <strong>No users found</strong>
           <span>{search ? 'Try clearing your search query.' : 'This company has not created any users in their portal yet.'}</span>
         </div>
       ) : (
-        <div style={{ background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0', overflowX: 'auto' }}>
+        <div style={{ background: 'var(--pa-surface-1, #fff)', borderRadius: 8, border: '1px solid var(--pa-line-2, #e2e8f0)', overflowX: 'auto' }}>
           <table className="call-table">
             <thead>
               <tr>
@@ -1349,8 +1355,8 @@ function TenantUsersTab({ onConfigureUser }) {
                             width: 34,
                             height: 34,
                             borderRadius: '50%',
-                            background: '#f1f5f9',
-                            color: '#475569',
+                            background: 'var(--pa-fill-2, #f1f5f9)',
+                            color: 'var(--pa-text-2, #475569)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -1361,13 +1367,13 @@ function TenantUsersTab({ onConfigureUser }) {
                           {(u.name || 'U').charAt(0).toUpperCase()}
                         </div>
                         <div>
-                          <div style={{ fontWeight: 600, color: '#0f172a' }}>{u.name}</div>
-                          <div style={{ fontSize: 12, color: '#64748b' }}>{u.email}</div>
+                          <div style={{ fontWeight: 600, color: 'var(--pa-text-1, #0f172a)' }}>{u.name}</div>
+                          <div style={{ fontSize: 12, color: 'var(--pa-text-3, #64748b)' }}>{u.email}</div>
                         </div>
                       </div>
                     </td>
                     <td>
-                      <span className="call-badge" style={{ background: '#f1f5f9', color: '#334155', textTransform: 'capitalize' }}>
+                      <span className="call-badge" style={{ background: 'var(--pa-fill-2, #f1f5f9)', color: 'var(--pa-text-2, #334155)', textTransform: 'capitalize' }}>
                         {u.roleName || u.role || 'Member'}
                       </span>
                     </td>
@@ -1378,7 +1384,7 @@ function TenantUsersTab({ onConfigureUser }) {
                     </td>
                     <td>
                       {conns.length === 0 ? (
-                        <span style={{ fontSize: 12, color: '#94a3b8' }}>Not configured</span>
+                        <span style={{ fontSize: 12, color: 'var(--pa-text-4, #94a3b8)' }}>Not configured</span>
                       ) : (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                           {conns.map((c) => (
@@ -1422,7 +1428,7 @@ function TeamTab() {
 
   if (!setup.agents.length) {
     return (
-      <div className="call-empty" style={{ background: '#fff', borderRadius: 12, border: '1px dashed #cbd5e1' }}>
+      <div className="call-empty" style={{ background: 'var(--pa-surface-1, #fff)', borderRadius: 12, border: '1px dashed var(--pa-line-3, #cbd5e1)' }}>
         <Phone size={26} />
         <strong>Nobody has connected yet</strong>
         <span>Team members connect their own TCN login from My Profile once Calling is active.</span>
@@ -1431,7 +1437,7 @@ function TeamTab() {
   }
 
   return (
-    <div style={{ background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0', overflowX: 'auto' }}>
+    <div style={{ background: 'var(--pa-surface-1, #fff)', borderRadius: 8, border: '1px solid var(--pa-line-2, #e2e8f0)', overflowX: 'auto' }}>
       <table className="call-table">
         <thead>
           <tr>
@@ -1447,7 +1453,7 @@ function TeamTab() {
               <td>
                 <span style={{ fontWeight: 600 }}>{a.name}</span>
                 <br />
-                <small style={{ color: '#94a3b8' }}>{a.email}</small>
+                <small style={{ color: 'var(--pa-text-4, #94a3b8)' }}>{a.email}</small>
               </td>
               <td>{lineNames[a.lineId] || '—'}</td>
               <td><code>{a.agentSid || '—'}</code></td>
@@ -1475,6 +1481,17 @@ const STEPS = [
 ];
 
 // ── Main Page Component ──────────────────────────────────────────────────────
+//
+// Layout: a horizontal company strip (search + cards) above a workspace with a
+// feature rail (Figma 995 "call analytics" rail) and the selected feature.
+
+const FEATURES = [
+  { key: 'tcn', icon: Phone, label: 'TCN accounts', hint: 'Credentials and caller profiles' },
+  { key: 'users', icon: Users, label: 'Tenant users', hint: 'Per-user softphone logins' },
+  { key: 'dialer', icon: PhoneOutgoing, label: 'Auto dialer', hint: 'Lead Drip token and templates' },
+  { key: 'team', icon: Headphones, label: 'Connected team', hint: 'Agents signed in to lines' },
+  { key: 'guide', icon: BookOpen, label: 'How setup works', hint: 'Five steps per company' },
+];
 
 export default function PlatformCallingPage() {
   const {
@@ -1507,6 +1524,12 @@ export default function PlatformCallingPage() {
       : tenants;
   }, [tenants, search]);
 
+  const totals = useMemo(() => ({
+    on: tenants.filter((t) => t.status === 'active').length,
+    lines: tenants.reduce((n, t) => n + (t.lineCount || 0), 0),
+    agents: tenants.reduce((n, t) => n + (t.agentCount || 0), 0),
+  }), [tenants]);
+
   const togglePause = async () => {
     const paused = setup.config.status !== 'suspended';
     const result = await setPaused(paused);
@@ -1514,13 +1537,32 @@ export default function PlatformCallingPage() {
     else toast.error(result.error);
   };
 
+  const featureCount = (key) => {
+    if (!setup) return null;
+    if (key === 'tcn') return setup.accounts?.length || 0;
+    if (key === 'users') return tenantUsers?.length || 0;
+    if (key === 'team') return setup.agents?.length || 0;
+    return null;
+  };
+  const activeFeature = FEATURES.find((f) => f.key === tab) || FEATURES[0];
+
   return (
-    <main className="call-page">
-      <section className="call-page-head">
-        <span className="eyebrow">COMMUNICATION</span>
-        <h1>Softphone Settings</h1>
-        <p>Manage TCN softphone credentials, Caller ID profiles, and agent logins per company.</p>
-      </section>
+    <div className="ui-page cx-page">
+      <PageHeader
+        variant="split"
+        crumbs={['Communication', 'Calling']}
+        title="Softphone settings"
+        subtitle="Manage TCN softphone credentials, Caller ID profiles, and agent logins per company."
+        icon={PhoneCall}
+        context={(
+          <dl className="cx-figures">
+            <div><dt>Companies</dt><dd>{tenants.length}</dd></div>
+            <div><dt>Calling on</dt><dd className="is-ok">{totals.on}</dd></div>
+            <div><dt>Caller lines</dt><dd>{totals.lines}</dd></div>
+            <div><dt>Agents</dt><dd>{totals.agents}</dd></div>
+          </dl>
+        )}
+      />
 
       {setupError && (
         <div className="call-notice tone-red">
@@ -1530,134 +1572,119 @@ export default function PlatformCallingPage() {
       )}
 
       {isLoadingTenants ? (
-        <section className="card call-empty">
+        <section className="ui-card call-empty">
           <Loader2 size={22} className="call-spin" />
           <span>Loading companies…</span>
         </section>
       ) : tenants.length === 0 ? (
-        <section className="card call-empty">
+        <section className="ui-card call-empty">
           <Building2 size={28} />
           <strong>No companies yet</strong>
         </section>
       ) : (
-        <div className="call-setup">
-          {/* Companies Sidebar */}
-          <aside className="card call-company-list" aria-label="Companies">
-            <header>
-              <h2>Companies</h2>
-              <div style={{ position: 'relative' }}>
-                <Search size={15} style={{ position: 'absolute', left: 11, top: 12, color: '#94a3b8' }} />
-                <input
-                  className="call-input"
-                  style={{ paddingLeft: 32 }}
-                  placeholder="Search companies"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
+        <>
+          <section className="ui-card cx-strip-card" aria-label="Companies">
+            <div className="cx-strip-head">
+              <div>
+                <b>Companies</b>
+                <small>{visible.length} of {tenants.length}</small>
               </div>
-            </header>
-            {visible.map((t) => (
-              <button
-                key={t.tenantId}
-                type="button"
-                className={`call-company ${t.tenantId === selectedTenantId ? 'active' : ''}`}
-                onClick={() => {
-                  setTab('tcn');
-                  selectTenant(t.tenantId);
-                }}
-              >
-                <div className="call-row">
-                  <strong>{t.tenantName}</strong>
-                  <SetupStatusPill status={t.status} />
-                </div>
-                <span className="meta">
-                  {!t.callingEnabled
-                    ? 'Calling not turned on in Module Assignment'
-                    : `${t.lineCount} ${t.lineCount === 1 ? 'line' : 'lines'} · ${t.agentCount} connected`}
-                </span>
-              </button>
-            ))}
-          </aside>
+              <div className="ui-search cx-search">
+                <Search size={15} />
+                <input placeholder="Search companies" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search companies" />
+              </div>
+            </div>
+            <div className="cx-strip">
+              {visible.map((t) => {
+                const on = t.tenantId === selectedTenantId;
+                return (
+                  <button
+                    key={t.tenantId}
+                    type="button"
+                    className={`cx-company ${on ? 'is-active' : ''}`}
+                    aria-pressed={on}
+                    onClick={() => {
+                      setTab('tcn');
+                      selectTenant(t.tenantId);
+                    }}
+                  >
+                    <span className="cx-company-top">
+                      <Avatar name={t.tenantName} accent={on} />
+                      <SetupStatusPill status={t.status} />
+                    </span>
+                    <b>{t.tenantName}</b>
+                    <small>
+                      {!t.callingEnabled
+                        ? 'Not in Module Assignment'
+                        : `${t.lineCount} ${t.lineCount === 1 ? 'line' : 'lines'} · ${t.agentCount} connected`}
+                    </small>
+                  </button>
+                );
+              })}
+              {visible.length === 0 && <div className="call-empty" style={{ padding: 18 }}>No companies match.</div>}
+            </div>
+          </section>
 
-          {/* Main Selected Company Panel */}
-          <section className="card call-panel">
-            {isLoadingSetup || !setup ? (
-              <div className="call-empty">
-                <Loader2 size={22} className="call-spin" />
-                <span>Loading…</span>
-              </div>
-            ) : !setup.callingEnabled ? (
-              <>
-                <div className="call-panel-head">
-                  <div>
-                    <h2>{setup.tenant.tenantName}</h2>
-                    <p>Calling is not included for this company</p>
-                  </div>
-                  <SetupStatusPill status="not_enabled" />
-                </div>
-                <div className="call-notice tone-amber">
+          {isLoadingSetup || !setup ? (
+            <div className="ui-card call-empty">
+              <Loader2 size={22} className="call-spin" />
+              <span>Loading…</span>
+            </div>
+          ) : !setup.callingEnabled ? (
+            <section className="ui-card cx-off">
+              <Avatar name={setup.tenant.tenantName} size="lg" />
+              <div>
+                <h2>{setup.tenant.tenantName}</h2>
+                <p>Calling is not included for this company.</p>
+                <div className="call-notice tone-amber" style={{ marginTop: 12 }}>
                   <AlertCircle size={16} />
                   <span>
                     Turn on <b>Communication → Calling</b> and <b>TCN</b> for this company in Module Assignment, then
                     come back here. <Link to="/platform/modules?tab=assignment">Open Module Assignment</Link>
                   </span>
                 </div>
-              </>
-            ) : (
-              <>
-                <div className="call-panel-head">
+              </div>
+              <SetupStatusPill status="not_enabled" />
+            </section>
+          ) : (
+            <div className="cx-workspace">
+              <div className="ui-card cx-rail" role="tablist" aria-label="Calling setup" aria-orientation="vertical">
+                <div className="cx-rail-company">
+                  <Avatar name={setup.tenant.tenantName} size="lg" accent />
                   <div>
-                    <h2>{setup.tenant.tenantName}</h2>
-                    <p>
-                      {setup.accounts?.length || 0} TCN {setup.accounts?.length === 1 ? 'account' : 'accounts'} ·{' '}
-                      {setup.lines.length} caller {setup.lines.length === 1 ? 'profile' : 'profiles'} ·{' '}
-                      {setup.agents.length} connected
-                    </p>
-                  </div>
-                  <div className="call-actions">
+                    <b>{setup.tenant.tenantName}</b>
                     <SetupStatusPill status={setup.config?.status || 'not_set_up'} />
-                    {setup.config && ['active', 'ready', 'suspended'].includes(setup.config.status) && (
-                      <button
-                        type="button"
-                        className="call-btn call-btn-light call-btn-sm"
-                        disabled={isSaving}
-                        onClick={togglePause}
-                      >
-                        {setup.config.status === 'suspended' ? (
-                          <>
-                            <PlayCircle size={14} /> Resume
-                          </>
-                        ) : (
-                          <>
-                            <PauseCircle size={14} /> Pause
-                          </>
-                        )}
-                      </button>
-                    )}
                   </div>
                 </div>
+                <p className="cx-rail-meta">
+                  {setup.accounts?.length || 0} TCN {setup.accounts?.length === 1 ? 'account' : 'accounts'} ·{' '}
+                  {setup.lines.length} caller {setup.lines.length === 1 ? 'profile' : 'profiles'}
+                </p>
+                {setup.config && ['active', 'ready', 'suspended'].includes(setup.config.status) && (
+                  <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm cx-rail-pause" disabled={isSaving} onClick={togglePause}>
+                    {setup.config.status === 'suspended' ? <><PlayCircle size={14} /> Resume calling</> : <><PauseCircle size={14} /> Pause calling</>}
+                  </button>
+                )}
+                <div className="cx-rail-items">
+                  {FEATURES.map(({ key, icon: Icon, label, hint }) => {
+                    const count = featureCount(key);
+                    const on = tab === key;
+                    return (
+                      <button key={key} type="button" role="tab" aria-selected={on} className={`cx-feature ${on ? 'is-active' : ''}`} onClick={() => setTab(key)}>
+                        <span className="cx-feature-icon"><Icon size={16} /></span>
+                        <span className="cx-feature-text"><b>{label}</b><small>{hint}</small></span>
+                        {count !== null && <span className="cx-feature-count">{count}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-                <nav className="call-tabs" role="tablist">
-                  {[
-                    ['tcn', `TCN Accounts (${setup.accounts?.length || 0})`],
-                    ['users', `Tenant Users (${tenantUsers?.length || 0})`],
-                    ['dialer', 'Auto dialer'],
-                    ['team', `Connected team (${setup.agents.length})`],
-                    ['guide', 'How setup works'],
-                  ].map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      role="tab"
-                      aria-selected={tab === key}
-                      className={tab === key ? 'active' : ''}
-                      onClick={() => setTab(key)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </nav>
-
+              <section className="ui-card cx-body" role="tabpanel" aria-label={activeFeature.label}>
+                <header className="cx-body-head">
+                  <span className="cx-feature-icon is-accent"><activeFeature.icon size={17} /></span>
+                  <div><h2>{activeFeature.label}</h2><p>{activeFeature.hint}</p></div>
+                </header>
                 {tab === 'tcn' && <TcnAccountsTab />}
                 {tab === 'users' && (
                   <TenantUsersTab
@@ -1670,19 +1697,16 @@ export default function PlatformCallingPage() {
                 {tab === 'dialer' && <DialerTab />}
                 {tab === 'team' && <TeamTab />}
                 {tab === 'guide' && (
-                  <div className="call-section">
-                    <h3>How setup works</h3>
-                    <ol className="call-steps">
-                      {STEPS.map((s) => (
-                        <li key={s}>{s}</li>
-                      ))}
-                    </ol>
-                  </div>
+                  <ol className="cx-steps">
+                    {STEPS.map((s) => (
+                      <li key={s}><span>{s}</span></li>
+                    ))}
+                  </ol>
                 )}
-              </>
-            )}
-          </section>
-        </div>
+              </section>
+            </div>
+          )}
+        </>
       )}
 
       {/* User Softphone Configuration Modal */}
@@ -1694,6 +1718,6 @@ export default function PlatformCallingPage() {
         }}
         user={selectedUser}
       />
-    </main>
+    </div>
   );
 }

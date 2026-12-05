@@ -236,7 +236,7 @@ export default function ShiftMembersModal() {
           width: '100%',
           maxWidth: '720px',
           height: '100%',
-          backgroundColor: '#ffffff',
+          backgroundColor: 'var(--pa-surface-1-solid, #ffffff)',
           boxShadow: '-10px 0 35px rgba(0, 0, 0, 0.2)',
           display: 'flex',
           flexDirection: 'column',
@@ -248,11 +248,11 @@ export default function ShiftMembersModal() {
         <div
           style={{
             padding: '24px 28px',
-            borderBottom: '1px solid #e2e8f0',
+            borderBottom: '1px solid var(--pa-line-2, #e2e8f0)',
             display: 'flex',
             alignItems: 'flex-start',
             justifyContent: 'space-between',
-            background: 'linear-gradient(180deg, #ffffff 0%, #f8fafc 100%)',
+            background: 'var(--pa-surface-1, linear-gradient(180deg, #ffffff 0%, #f8fafc 100%))',
           }}
         >
           <div>
@@ -262,7 +262,7 @@ export default function ShiftMembersModal() {
                   margin: 0,
                   fontSize: '22px',
                   fontWeight: '800',
-                  color: '#0f172a',
+                  color: 'var(--pa-text-1, #0f172a)',
                   letterSpacing: '-0.02em',
                 }}
               >
@@ -274,11 +274,11 @@ export default function ShiftMembersModal() {
                   style={{
                     fontSize: '20px',
                     fontWeight: '800',
-                    color: '#0f172a',
-                    border: '1px solid #cbd5e1',
+                    color: 'var(--pa-text-1, #0f172a)',
+                    border: '1px solid var(--pa-line-3, #cbd5e1)',
                     borderRadius: '10px',
                     padding: '4px 10px',
-                    background: '#ffffff',
+                    background: 'var(--pa-surface-1, #ffffff)',
                     cursor: 'pointer',
                     maxWidth: '100%',
                   }}
@@ -299,9 +299,9 @@ export default function ShiftMembersModal() {
                   fontWeight: '700',
                   padding: '3px 10px',
                   borderRadius: '12px',
-                  background: activeShift.is_active ? '#ecfdf5' : '#f1f5f9',
-                  color: activeShift.is_active ? '#059669' : '#64748b',
-                  border: `1px solid ${activeShift.is_active ? '#a7f3d0' : '#e2e8f0'}`,
+                  background: activeShift.is_active ? 'var(--pa-ok-bg, #ecfdf5)' : 'var(--pa-fill-2, #f1f5f9)',
+                  color: activeShift.is_active ? 'var(--pa-ok, #059669)' : 'var(--pa-text-3, #64748b)',
+                  border: `1px solid ${activeShift.is_active ? 'var(--pa-ok-line, #a7f3d0)' : 'var(--pa-line-2, #e2e8f0)'}`,
                 }}
               >
                 {activeShift.is_active ? 'Active Shift' : 'Inactive Shift'}
@@ -317,7 +317,7 @@ export default function ShiftMembersModal() {
                 marginTop: '10px',
                 flexWrap: 'wrap',
                 fontSize: '13px',
-                color: '#64748b',
+                color: 'var(--pa-text-3, #64748b)',
               }}
             >
               <span
@@ -325,14 +325,14 @@ export default function ShiftMembersModal() {
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '5px',
-                  color: '#1e293b',
+                  color: 'var(--pa-text-1, #1e293b)',
                   fontWeight: '600',
-                  background: '#eff6ff',
+                  background: 'var(--pa-accent-tint, #eff6ff)',
                   padding: '3px 8px',
                   borderRadius: '6px',
                 }}
               >
-                <Clock size={14} color="#3b82f6" />
+                <Clock size={14} style={{ color: 'var(--pa-accent-fg, #3b82f6)' }} />
                 {formatTime12h(activeShift.start_time)} – {formatTime12h(activeShift.end_time)}
               </span>
 
@@ -340,7 +340,7 @@ export default function ShiftMembersModal() {
               <span style={{ fontWeight: '500' }}>{activeShift.timezone || 'Asia/Kolkata'}</span>
 
               <span>•</span>
-              <span style={{ fontWeight: '500', color: '#475569' }}>
+              <span style={{ fontWeight: '500', color: 'var(--pa-text-2, #475569)' }}>
                 {Array.isArray(activeShift.working_days)
                   ? activeShift.working_days.map((d) => d.substring(0, 3)).join(', ')
                   : 'Mon-Fri'}
@@ -352,9 +352,9 @@ export default function ShiftMembersModal() {
             type="button"
             onClick={closeMemberModal}
             style={{
-              background: '#f1f5f9',
+              background: 'var(--pa-fill-2, #f1f5f9)',
               border: 'none',
-              color: '#64748b',
+              color: 'var(--pa-text-3, #64748b)',
               cursor: 'pointer',
               padding: '8px',
               borderRadius: '8px',
@@ -375,9 +375,9 @@ export default function ShiftMembersModal() {
           {/* Assignment Card with Segmented Switcher */}
           <div
             style={{
-              background: '#ffffff',
+              background: 'var(--pa-surface-1, #ffffff)',
               borderRadius: '14px',
-              border: '1px solid #e2e8f0',
+              border: '1px solid var(--pa-line-2, #e2e8f0)',
               boxShadow: '0 4px 12px rgba(0, 0, 0, 0.03)',
               padding: '20px',
               marginBottom: '28px',
@@ -386,8 +386,8 @@ export default function ShiftMembersModal() {
             {/* Mode Switcher Tabs */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <UserPlus size={18} color="#2563eb" />
-                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '700', color: '#0f172a' }}>
+                <UserPlus size={18} style={{ color: 'var(--pa-accent-fg, #2563eb)' }} />
+                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '700', color: 'var(--pa-text-1, #0f172a)' }}>
                   Assign Staff to this Shift
                 </h3>
               </div>
@@ -401,7 +401,7 @@ export default function ShiftMembersModal() {
               <form onSubmit={handleSoloAssignSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 {/* Searchable Custom User Picker */}
                 <div ref={dropdownRef} style={{ position: 'relative' }}>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#334155', marginBottom: '6px' }}>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: 'var(--pa-text-2, #334155)', marginBottom: '6px' }}>
                     Select Employee *
                   </label>
 
@@ -415,14 +415,14 @@ export default function ShiftMembersModal() {
                         justifyContent: 'space-between',
                         padding: '10px 14px',
                         borderRadius: '9px',
-                        border: `1px solid ${isDropdownOpen ? '#3b82f6' : '#cbd5e1'}`,
-                        background: '#ffffff',
+                        border: `1px solid ${isDropdownOpen ? 'var(--pa-accent, #3b82f6)' : 'var(--pa-line-3, #cbd5e1)'}`,
+                        background: 'var(--pa-surface-1, #ffffff)',
                         cursor: 'pointer',
                         boxShadow: isDropdownOpen ? '0 0 0 3px rgba(59, 130, 246, 0.15)' : 'none',
                         transition: 'all 0.15s ease',
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#94a3b8', fontSize: '14px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--pa-text-4, #94a3b8)', fontSize: '14px' }}>
                         <Search size={16} />
                         <span>Search active employee by name, email, or department...</span>
                       </div>
@@ -437,8 +437,8 @@ export default function ShiftMembersModal() {
                         justifyContent: 'space-between',
                         padding: '8px 14px',
                         borderRadius: '9px',
-                        border: '1px solid #93c5fd',
-                        background: '#eff6ff',
+                        border: '1px solid var(--pa-accent-line, #93c5fd)',
+                        background: 'var(--pa-accent-tint, #eff6ff)',
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -447,7 +447,7 @@ export default function ShiftMembersModal() {
                             width: '34px',
                             height: '34px',
                             borderRadius: '50%',
-                            background: '#2563eb',
+                            background: 'var(--pa-accent, #2563eb)',
                             color: '#ffffff',
                             display: 'flex',
                             alignItems: 'center',
@@ -459,10 +459,10 @@ export default function ShiftMembersModal() {
                           {getInitials(selectedUser.name || selectedUser.platform_user_name)}
                         </div>
                         <div>
-                          <div style={{ fontSize: '14px', fontWeight: '700', color: '#1e293b' }}>
+                          <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--pa-text-1, #1e293b)' }}>
                             {selectedUser.name || selectedUser.platform_user_name}
                           </div>
-                          <div style={{ fontSize: '12px', color: '#64748b' }}>
+                          <div style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)' }}>
                             {selectedUser.email || selectedUser.platform_user_email} • {selectedUser.department_name || 'No Department'}
                           </div>
                         </div>
@@ -476,9 +476,9 @@ export default function ShiftMembersModal() {
                               fontWeight: '600',
                               padding: '2px 8px',
                               borderRadius: '6px',
-                              background: '#fef3c7',
-                              color: '#b45309',
-                              border: '1px solid #fde68a',
+                              background: 'var(--pa-warn-bg, #fef3c7)',
+                              color: 'var(--pa-warn, #b45309)',
+                              border: '1px solid var(--pa-warn-line, #fde68a)',
                             }}
                           >
                             Currently: {selectedUser.current_active_shift_name}
@@ -490,7 +490,7 @@ export default function ShiftMembersModal() {
                           style={{
                             background: 'transparent',
                             border: 'none',
-                            color: '#64748b',
+                            color: 'var(--pa-text-3, #64748b)',
                             cursor: 'pointer',
                             padding: '4px',
                             borderRadius: '4px',
@@ -511,8 +511,8 @@ export default function ShiftMembersModal() {
                         left: 0,
                         right: 0,
                         marginTop: '6px',
-                        background: '#ffffff',
-                        border: '1px solid #cbd5e1',
+                        background: 'var(--pa-surface-1, #ffffff)',
+                        border: '1px solid var(--pa-line-3, #cbd5e1)',
                         borderRadius: '10px',
                         boxShadow: '0 10px 25px rgba(0,0,0,0.1)',
                         zIndex: 100,
@@ -521,8 +521,8 @@ export default function ShiftMembersModal() {
                       }}
                     >
                       {/* Search Input Header */}
-                      <div style={{ padding: '8px 12px', borderBottom: '1px solid #f1f5f9', position: 'sticky', top: 0, background: '#ffffff' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#f8fafc', padding: '6px 10px', borderRadius: '6px' }}>
+                      <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--pa-line-1, #f1f5f9)', position: 'sticky', top: 0, background: 'var(--pa-surface-1, #ffffff)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--pa-fill-1, #f8fafc)', padding: '6px 10px', borderRadius: '6px' }}>
                           <Search size={14} color="#94a3b8" />
                           <input
                             type="text"
@@ -542,7 +542,7 @@ export default function ShiftMembersModal() {
                             <button
                               type="button"
                               onClick={() => setUserSearchTerm('')}
-                              style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#94a3b8', padding: 0 }}
+                              style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'var(--pa-text-4, #94a3b8)', padding: 0 }}
                             >
                               <X size={14} />
                             </button>
@@ -552,7 +552,7 @@ export default function ShiftMembersModal() {
 
                       {/* User Items */}
                       {filteredUsers.length === 0 ? (
-                        <div style={{ padding: '20px', textAlign: 'center', color: '#94a3b8', fontSize: '13px' }}>
+                        <div style={{ padding: '20px', textAlign: 'center', color: 'var(--pa-text-4, #94a3b8)', fontSize: '13px' }}>
                           No active employees found.
                         </div>
                       ) : (
@@ -571,7 +571,7 @@ export default function ShiftMembersModal() {
                                 alignItems: 'center',
                                 justifyContent: 'space-between',
                                 cursor: 'pointer',
-                                borderBottom: '1px solid #f8fafc',
+                                borderBottom: '1px solid var(--pa-line-1, #f8fafc)',
                                 transition: 'background 0.15s ease',
                               }}
                               onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
@@ -583,8 +583,8 @@ export default function ShiftMembersModal() {
                                     width: '32px',
                                     height: '32px',
                                     borderRadius: '50%',
-                                    background: '#e0e7ff',
-                                    color: '#4338ca',
+                                    background: 'var(--pa-accent-tint, #e0e7ff)',
+                                    color: 'var(--pa-accent-fg, #4338ca)',
                                     display: 'flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
@@ -595,10 +595,10 @@ export default function ShiftMembersModal() {
                                   {getInitials(u.name || u.platform_user_name)}
                                 </div>
                                 <div>
-                                  <div style={{ fontSize: '13px', fontWeight: '700', color: '#1e293b' }}>
+                                  <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--pa-text-1, #1e293b)' }}>
                                     {u.name || u.platform_user_name}
                                   </div>
-                                  <div style={{ fontSize: '11px', color: '#64748b' }}>
+                                  <div style={{ fontSize: '11px', color: 'var(--pa-text-3, #64748b)' }}>
                                     {u.email || u.platform_user_email}
                                   </div>
                                 </div>
@@ -612,8 +612,8 @@ export default function ShiftMembersModal() {
                                       fontWeight: '600',
                                       padding: '2px 7px',
                                       borderRadius: '4px',
-                                      background: '#f1f5f9',
-                                      color: '#475569',
+                                      background: 'var(--pa-fill-2, #f1f5f9)',
+                                      color: 'var(--pa-text-2, #475569)',
                                     }}
                                   >
                                     {u.department_name}
@@ -626,8 +626,8 @@ export default function ShiftMembersModal() {
                                       fontWeight: '600',
                                       padding: '2px 8px',
                                       borderRadius: '6px',
-                                      background: '#fef3c7',
-                                      color: '#b45309',
+                                      background: 'var(--pa-warn-bg, #fef3c7)',
+                                      color: 'var(--pa-warn, #b45309)',
                                     }}
                                   >
                                     {u.current_active_shift_name}
@@ -639,8 +639,8 @@ export default function ShiftMembersModal() {
                                       fontWeight: '500',
                                       padding: '2px 6px',
                                       borderRadius: '4px',
-                                      background: '#f8fafc',
-                                      color: '#94a3b8',
+                                      background: 'var(--pa-fill-1, #f8fafc)',
+                                      color: 'var(--pa-text-4, #94a3b8)',
                                     }}
                                   >
                                     Unassigned
@@ -658,7 +658,7 @@ export default function ShiftMembersModal() {
                 {/* Dates Row */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
                   <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#475569', marginBottom: '4px' }}>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--pa-text-2, #475569)', marginBottom: '4px' }}>
                       Effective From *
                     </label>
                     <input
@@ -670,7 +670,7 @@ export default function ShiftMembersModal() {
                         width: '100%',
                         padding: '9px 12px',
                         borderRadius: '8px',
-                        border: '1px solid #cbd5e1',
+                        border: '1px solid var(--pa-line-3, #cbd5e1)',
                         fontSize: '13px',
                         outline: 'none',
                         boxSizing: 'border-box',
@@ -679,7 +679,7 @@ export default function ShiftMembersModal() {
                   </div>
 
                   <div>
-                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#475569', marginBottom: '4px' }}>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: 'var(--pa-text-2, #475569)', marginBottom: '4px' }}>
                       Effective To (Optional)
                     </label>
                     <input
@@ -691,7 +691,7 @@ export default function ShiftMembersModal() {
                         width: '100%',
                         padding: '9px 12px',
                         borderRadius: '8px',
-                        border: '1px solid #cbd5e1',
+                        border: '1px solid var(--pa-line-3, #cbd5e1)',
                         fontSize: '13px',
                         outline: 'none',
                         boxSizing: 'border-box',
@@ -704,10 +704,10 @@ export default function ShiftMembersModal() {
                   <div
                     style={{
                       padding: '10px 14px',
-                      background: '#fef2f2',
-                      border: '1px solid #fecaca',
+                      background: 'var(--pa-bad-bg, #fef2f2)',
+                      border: '1px solid var(--pa-bad-line, #fecaca)',
                       borderRadius: '8px',
-                      color: '#b91c1c',
+                      color: 'var(--pa-bad, #b91c1c)',
                       fontSize: '13px',
                       display: 'flex',
                       alignItems: 'center',
@@ -729,7 +729,7 @@ export default function ShiftMembersModal() {
                       gap: '8px',
                       padding: '10px 20px',
                       borderRadius: '8px',
-                      background: '#2563eb',
+                      background: 'var(--pa-accent, #2563eb)',
                       color: '#ffffff',
                       border: 'none',
                       fontSize: '13px',
@@ -770,14 +770,14 @@ export default function ShiftMembersModal() {
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Users size={18} color="#475569" />
-                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#0f172a' }}>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: 'var(--pa-text-1, #0f172a)' }}>
                   Assigned Staff Members ({members.length})
                 </h3>
               </div>
             </div>
 
             {isLoadingMembers ? (
-              <div style={{ padding: '40px', textAlign: 'center', color: '#64748b' }}>
+              <div style={{ padding: '40px', textAlign: 'center', color: 'var(--pa-text-3, #64748b)' }}>
                 <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px' }} />
                 <span>Loading assigned staff...</span>
               </div>
@@ -786,14 +786,14 @@ export default function ShiftMembersModal() {
                 style={{
                   padding: '36px',
                   textAlign: 'center',
-                  background: '#f8fafc',
+                  background: 'var(--pa-fill-1, #f8fafc)',
                   borderRadius: '12px',
-                  border: '1px dashed #cbd5e1',
-                  color: '#64748b',
+                  border: '1px dashed var(--pa-line-3, #cbd5e1)',
+                  color: 'var(--pa-text-3, #64748b)',
                 }}
               >
                 <Users size={32} color="#94a3b8" style={{ margin: '0 auto 8px' }} />
-                <div style={{ fontSize: '14px', fontWeight: '600', color: '#334155' }}>
+                <div style={{ fontSize: '14px', fontWeight: '600', color: 'var(--pa-text-2, #334155)' }}>
                   No employees assigned yet
                 </div>
                 <div style={{ fontSize: '12px', marginTop: '4px' }}>
@@ -811,8 +811,8 @@ export default function ShiftMembersModal() {
                       key={m.user_shift_id}
                       style={{
                         padding: '14px 18px',
-                        background: '#ffffff',
-                        border: '1px solid #e2e8f0',
+                        background: 'var(--pa-surface-1, #ffffff)',
+                        border: '1px solid var(--pa-line-2, #e2e8f0)',
                         borderRadius: '10px',
                         boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
                         display: 'flex',
@@ -829,7 +829,7 @@ export default function ShiftMembersModal() {
                               width: '36px',
                               height: '36px',
                               borderRadius: '50%',
-                              background: '#3b82f6',
+                              background: 'var(--pa-accent, #3b82f6)',
                               color: '#ffffff',
                               display: 'flex',
                               alignItems: 'center',
@@ -842,7 +842,7 @@ export default function ShiftMembersModal() {
                           </div>
                           <div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <span style={{ fontSize: '14px', fontWeight: '700', color: '#1e293b' }}>
+                              <span style={{ fontSize: '14px', fontWeight: '700', color: 'var(--pa-text-1, #1e293b)' }}>
                                 {m.platform_user_name}
                               </span>
                               {m.department_name && (
@@ -852,15 +852,15 @@ export default function ShiftMembersModal() {
                                     fontWeight: '600',
                                     padding: '1px 6px',
                                     borderRadius: '4px',
-                                    background: '#f1f5f9',
-                                    color: '#475569',
+                                    background: 'var(--pa-fill-2, #f1f5f9)',
+                                    color: 'var(--pa-text-2, #475569)',
                                   }}
                                 >
                                   {m.department_name}
                                 </span>
                               )}
                             </div>
-                            <div style={{ fontSize: '12px', color: '#64748b' }}>
+                            <div style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)' }}>
                               {m.platform_user_email}
                             </div>
                           </div>
@@ -877,9 +877,9 @@ export default function ShiftMembersModal() {
                               fontWeight: '700',
                               padding: '4px 10px',
                               borderRadius: '12px',
-                              background: isDutyActive ? '#ecfdf5' : '#f8fafc',
-                              color: isDutyActive ? '#059669' : '#64748b',
-                              border: `1px solid ${isDutyActive ? '#a7f3d0' : '#e2e8f0'}`,
+                              background: isDutyActive ? 'var(--pa-ok-bg, #ecfdf5)' : 'var(--pa-fill-1, #f8fafc)',
+                              color: isDutyActive ? 'var(--pa-ok, #059669)' : 'var(--pa-text-3, #64748b)',
+                              border: `1px solid ${isDutyActive ? 'var(--pa-ok-line, #a7f3d0)' : 'var(--pa-line-2, #e2e8f0)'}`,
                             }}
                           >
                             <span
@@ -887,7 +887,7 @@ export default function ShiftMembersModal() {
                                 width: '7px',
                                 height: '7px',
                                 borderRadius: '50%',
-                                background: isDutyActive ? '#10b981' : '#94a3b8',
+                                background: isDutyActive ? '#10b981' : 'var(--pa-fill-3, #94a3b8)',
                               }}
                             />
                             {isDutyActive ? 'ON DUTY' : 'OFF DUTY'}
@@ -903,7 +903,7 @@ export default function ShiftMembersModal() {
                                 padding: '6px',
                                 background: 'transparent',
                                 border: 'none',
-                                color: '#64748b',
+                                color: 'var(--pa-text-3, #64748b)',
                                 cursor: 'pointer',
                                 borderRadius: '6px',
                               }}
@@ -919,7 +919,7 @@ export default function ShiftMembersModal() {
                                 padding: '6px',
                                 background: 'transparent',
                                 border: 'none',
-                                color: '#ef4444',
+                                color: 'var(--pa-bad, #ef4444)',
                                 cursor: 'pointer',
                                 borderRadius: '6px',
                               }}
@@ -935,12 +935,12 @@ export default function ShiftMembersModal() {
                         <div
                           style={{
                             fontSize: '12px',
-                            color: '#64748b',
+                            color: 'var(--pa-text-3, #64748b)',
                             display: 'flex',
                             alignItems: 'center',
                             gap: '6px',
                             paddingTop: '6px',
-                            borderTop: '1px dashed #f1f5f9',
+                            borderTop: '1px dashed var(--pa-line-1, #f1f5f9)',
                           }}
                         >
                           <Calendar size={13} color="#94a3b8" />
@@ -953,7 +953,7 @@ export default function ShiftMembersModal() {
                         <div
                           style={{
                             padding: '10px',
-                            background: '#f8fafc',
+                            background: 'var(--pa-fill-1, #f8fafc)',
                             borderRadius: '8px',
                             display: 'flex',
                             alignItems: 'center',
@@ -962,7 +962,7 @@ export default function ShiftMembersModal() {
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span style={{ fontSize: '12px', color: '#64748b' }}>From:</span>
+                            <span style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)' }}>From:</span>
                             <input
                               type="date"
                               value={editEffectiveFrom}
@@ -970,14 +970,14 @@ export default function ShiftMembersModal() {
                               style={{
                                 padding: '4px 8px',
                                 borderRadius: '6px',
-                                border: '1px solid #cbd5e1',
+                                border: '1px solid var(--pa-line-3, #cbd5e1)',
                                 fontSize: '12px',
                               }}
                             />
                           </div>
 
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span style={{ fontSize: '12px', color: '#64748b' }}>To:</span>
+                            <span style={{ fontSize: '12px', color: 'var(--pa-text-3, #64748b)' }}>To:</span>
                             <input
                               type="date"
                               value={editEffectiveTo}
@@ -985,7 +985,7 @@ export default function ShiftMembersModal() {
                               style={{
                                 padding: '4px 8px',
                                 borderRadius: '6px',
-                                border: '1px solid #cbd5e1',
+                                border: '1px solid var(--pa-line-3, #cbd5e1)',
                                 fontSize: '12px',
                               }}
                             />
@@ -996,7 +996,7 @@ export default function ShiftMembersModal() {
                             onClick={() => handleSaveEdit(m)}
                             style={{
                               padding: '5px 12px',
-                              background: '#2563eb',
+                              background: 'var(--pa-accent, #2563eb)',
                               color: '#ffffff',
                               border: 'none',
                               borderRadius: '6px',
@@ -1012,8 +1012,8 @@ export default function ShiftMembersModal() {
                             onClick={() => setEditingId(null)}
                             style={{
                               padding: '5px 10px',
-                              background: '#e2e8f0',
-                              color: '#475569',
+                              background: 'var(--pa-fill-3, #e2e8f0)',
+                              color: 'var(--pa-text-2, #475569)',
                               border: 'none',
                               borderRadius: '6px',
                               fontSize: '12px',
@@ -1030,15 +1030,15 @@ export default function ShiftMembersModal() {
                         <div
                           style={{
                             padding: '10px 14px',
-                            background: '#fef2f2',
+                            background: 'var(--pa-bad-bg, #fef2f2)',
                             borderRadius: '8px',
-                            border: '1px solid #fecaca',
+                            border: '1px solid var(--pa-bad-line, #fecaca)',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
                           }}
                         >
-                          <span style={{ fontSize: '12px', color: '#991b1b', fontWeight: '500' }}>
+                          <span style={{ fontSize: '12px', color: 'var(--pa-bad, #991b1b)', fontWeight: '500' }}>
                             Remove shift assignment for {m.platform_user_name}?
                           </span>
                           <div style={{ display: 'flex', gap: '6px' }}>
@@ -1063,8 +1063,8 @@ export default function ShiftMembersModal() {
                               onClick={() => setConfirmDeleteId(null)}
                               style={{
                                 padding: '4px 8px',
-                                background: '#e2e8f0',
-                                color: '#475569',
+                                background: 'var(--pa-fill-3, #e2e8f0)',
+                                color: 'var(--pa-text-2, #475569)',
                                 border: 'none',
                                 borderRadius: '5px',
                                 fontSize: '12px',

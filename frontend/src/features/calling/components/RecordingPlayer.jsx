@@ -35,7 +35,7 @@ export default function RecordingPlayer({ call }) {
 
   return (
     <button type="button" onClick={load} disabled={loading} title="Play recording"
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: 0, background: 'none', color: '#f26b38', fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: 0, background: 'none', color: 'var(--pa-accent-fg, #f26b38)', fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>
       {loading ? <Loader2 size={15} className="call-spin" /> : <PlayCircle size={15} />} Recording
     </button>
   );

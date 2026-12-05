@@ -52,9 +52,9 @@ export function LogoPicker({ file = null, logoUrl = null, companyName = '', onPi
     <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
       <div
         style={{
-          width: 72, height: 72, borderRadius: 14, border: '1px dashed #cbd5e1', background: shown ? '#fff' : '#fff7ed',
+          width: 72, height: 72, borderRadius: 14, border: '1px dashed var(--pa-line-3, #cbd5e1)', background: shown ? 'var(--pa-surface-1, #fff)' : 'var(--pa-accent-tint, #fff7ed)',
           display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0,
-          fontSize: 22, fontWeight: 800, color: '#ea580c',
+          fontSize: 22, fontWeight: 800, color: 'var(--pa-accent-fg, #ea580c)',
         }}
       >
         {shown ? <img src={shown} alt="Company logo preview" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /> : companyInitials(companyName)}
@@ -66,7 +66,7 @@ export function LogoPicker({ file = null, logoUrl = null, companyName = '', onPi
             type="button"
             disabled={disabled || busy}
             onClick={() => input.current?.click()}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', fontSize: 13, fontWeight: 600, cursor: disabled || busy ? 'not-allowed' : 'pointer' }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, border: '1px solid var(--pa-line-3, #cbd5e1)', background: 'var(--pa-surface-1, #fff)', fontSize: 13, fontWeight: 600, cursor: disabled || busy ? 'not-allowed' : 'pointer' }}
           >
             {busy ? <Loader2 size={15} className="spin" /> : <ImagePlus size={15} />} {shown ? 'Change logo' : 'Upload logo'}
           </button>
@@ -75,13 +75,13 @@ export function LogoPicker({ file = null, logoUrl = null, companyName = '', onPi
               type="button"
               disabled={disabled || busy}
               onClick={onRemove}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, border: '1px solid #fecaca', background: '#fff', color: '#b91c1c', fontSize: 13, fontWeight: 600, cursor: disabled || busy ? 'not-allowed' : 'pointer' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, border: '1px solid var(--pa-bad-line, #fecaca)', background: 'var(--pa-surface-1, #fff)', color: 'var(--pa-bad, #b91c1c)', fontSize: 13, fontWeight: 600, cursor: disabled || busy ? 'not-allowed' : 'pointer' }}
             >
               <Trash2 size={15} /> Remove
             </button>
           )}
         </div>
-        <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>Optional. PNG, JPG, WebP or SVG, up to 1 MB.</div>
+        <div style={{ fontSize: 12, color: 'var(--pa-text-3, #64748b)', marginTop: 6 }}>Optional. PNG, JPG, WebP or SVG, up to 1 MB.</div>
       </div>
     </div>
   );

@@ -1,64 +1,81 @@
-.workspace-calendar-page { display: grid; gap: 18px; padding: 22px; }
-.workspace-calendar-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.workspace-calendar-title h1 { margin: 5px 0; color: #1f3045; font-size: 24px; }
-.workspace-calendar-title p { margin: 0; color: #748397; font-size: 13px; }
-.workspace-calendar-card { overflow: hidden; border: 1px solid #e6ebf1; border-radius: 14px; background: #fff; }
-.workspace-calendar-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; border-bottom: 1px solid #e9edf2; }
-.workspace-calendar-header h2 { margin: 0; color: #172538; font-size: 18px; }
-.workspace-calendar-header span { color: #78879a; font-size: 12px; }
-.workspace-calendar-navigation { display: flex; align-items: center; gap: 6px; }
-.workspace-calendar-navigation button { display: inline-grid; min-width: 34px; height: 32px; place-items: center; padding: 0 9px; border: 1px solid #e3e8ef; border-radius: 7px; background: #fff; color: #42536a; font-size: 12px; cursor: pointer; }
-.workspace-calendar-navigation button:hover { background: #f4f7fb; }
-.workspace-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.workspace-calendar-weekday { padding: 10px 8px; border-bottom: 1px solid #e9edf2; color: #718096; text-align: center; font-size: 11px; font-weight: 700; }
-.workspace-calendar-day { min-width: 0; min-height: 118px; padding: 8px; border-right: 1px solid #edf0f4; border-bottom: 1px solid #edf0f4; cursor: pointer; transition: background .15s ease; }
-.workspace-calendar-day:hover, .workspace-calendar-day:focus-visible { background: #f5f9ff; outline: 2px solid #8bb5e8; outline-offset: -2px; }
-.workspace-calendar-day:nth-child(7n) { border-right: 0; }
-.workspace-calendar-day.outside-month { background: #fafbfd; }
-.workspace-calendar-day.outside-month .workspace-calendar-day-number { color: #b5bfcb; }
-.workspace-calendar-day-number { display: inline-grid; width: 25px; height: 25px; place-items: center; border-radius: 50%; color: #35465b; font-size: 12px; }
-.workspace-calendar-day.today .workspace-calendar-day-number { background: #2868b2; color: #fff; font-weight: 700; }
-.workspace-calendar-day.has-notes .workspace-calendar-day-number { box-shadow: inset 0 0 0 1px #e7bc63; }
-.workspace-calendar-items { display: grid; gap: 4px; margin-top: 4px; }
-.workspace-calendar-meeting { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 5px 6px; border-left: 3px solid #3478c5; border-radius: 4px; background: #edf5ff; color: #26486c; font-size: 10px; }
-.workspace-calendar-meeting time { font-weight: 700; white-space: nowrap; }
-.workspace-calendar-meeting span { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.workspace-calendar-meeting a { display: inline-flex; padding: 1px; color: inherit; }
-.workspace-calendar-note { display: flex; align-items: center; gap: 4px; overflow: hidden; padding: 4px 6px; border-radius: 4px; background: #fff7e6; color: #8b641b; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.workspace-calendar-note svg { flex: 0 0 auto; }
-.workspace-calendar-more, .workspace-calendar-status { color: #718096; font-size: 11px; }
-.workspace-calendar-more { padding-left: 5px; }
-.workspace-calendar-status { margin: 0; padding: 16px; text-align: center; }
-.workspace-calendar-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 20px; background: #15233780; }
-.workspace-calendar-modal { display: grid; gap: 15px; width: min(460px, 100%); max-height: calc(100vh - 36px); overflow: auto; padding: 20px; border: 1px solid #e4eaf1; border-radius: 15px; background: #fff; box-shadow: 0 24px 70px #0f172a40; }
-.workspace-calendar-modal > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.workspace-calendar-modal h2 { margin: 4px 0; color: #1e2e43; font-size: 17px; }
-.workspace-calendar-modal p { margin: 0; color: #78879a; font-size: 12px; }
-.workspace-calendar-modal > header > button, .workspace-calendar-note-list button { display: grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 7px; background: #f3f6fa; color: #64748b; cursor: pointer; }
-.workspace-calendar-note-list { display: grid; gap: 7px; }
-.workspace-calendar-note-list article { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 9px 10px; border: 1px solid #f0e3c2; border-radius: 8px; background: #fffaf0; color: #69552d; font-size: 12px; line-height: 1.45; }
-.workspace-calendar-note-list button { width: 26px; height: 26px; background: transparent; color: #a45d4a; }
-.workspace-calendar-modal form { display: grid; gap: 7px; }
-.workspace-calendar-modal form > label { color: #465970; font-size: 12px; font-weight: 700; }
-.workspace-calendar-modal textarea { width: 100%; resize: vertical; padding: 10px; border: 1px solid #dce5ef; border-radius: 8px; color: #26384d; font: inherit; font-size: 13px; }
-.workspace-calendar-modal footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.workspace-calendar-modal footer > span { color: #8996a6; font-size: 11px; }
-.workspace-calendar-modal footer > div { display: flex; gap: 7px; }
-.workspace-calendar-modal footer button { min-height: 34px; padding: 0 12px; border: 1px solid #dce4ed; border-radius: 7px; background: #fff; color: #52647a; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
-.workspace-calendar-modal footer button[type=submit] { border-color: #2868b2; background: #2868b2; color: #fff; }
-.workspace-calendar-modal footer button:disabled { opacity: .5; cursor: not-allowed; }
-@media (max-width: 760px) {
-  .workspace-calendar-day { min-height: 90px; padding: 5px; }
+/* Calendar: month board with tinted chips + "Up next" agenda rail. Theme tokens only. */
+
+.cal-spin { animation: cal-spin 1s linear infinite; }
+@keyframes cal-spin { to { transform: rotate(360deg); } }
+
+.cal-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+
+.cal-board { overflow: hidden; }
+.cal-board-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 18px 20px; border-bottom: 1px solid var(--line-1); }
+.cal-board-head h2 { margin: 0; font: 700 22px/1.1 'DM Sans', system-ui, sans-serif; color: var(--text-1); }
+.cal-board-head span { font-size: 12px; color: var(--text-4); }
+.cal-nav { display: flex; gap: 6px; }
+
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-weekday { padding: 10px 12px; border-bottom: 1px solid var(--line-1); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-4); }
+.cal-day { display: flex; flex-direction: column; gap: 6px; min-height: 118px; padding: 8px; border-right: 1px solid var(--line-1); border-bottom: 1px solid var(--line-1); cursor: pointer; transition: background .15s; }
+.cal-day:nth-child(7n + 7) { border-right: 0; }
+.cal-day:hover { background: var(--fill-1); }
+.cal-day:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; }
+.cal-day.is-outside { background: color-mix(in srgb, var(--fill-1) 60%, transparent); }
+.cal-day.is-outside .cal-day-number { color: var(--text-4); font-weight: 500; }
+.cal-day-number { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 12.5px; font-weight: 650; color: var(--text-2); }
+.cal-day.is-today .cal-day-number { background: var(--orange-gradient); color: #fff; }
+.cal-items { display: grid; gap: 4px; min-width: 0; }
+
+.cal-meeting { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 4px 7px; border-radius: 8px; background: var(--info-bg); font-size: 11px; color: var(--text-1); cursor: default; }
+.cal-meeting time { flex: none; font-weight: 700; color: var(--info); }
+.cal-meeting span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-meeting a { display: grid; flex: none; margin-left: auto; color: var(--info); }
+.cal-note { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 4px 7px; border-radius: 8px; background: var(--warn-bg); font-size: 11px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-note svg { flex: none; color: var(--warn); }
+.cal-more { padding-left: 4px; font-size: 10.5px; color: var(--text-4); }
+.cal-status { margin: 0; padding: 12px 20px; border-top: 1px solid var(--line-1); font-size: 12.5px; color: var(--text-4); }
+
+/* Agenda rail */
+.ui-card.cal-agenda { position: sticky; top: 12px; display: grid; gap: 14px; padding: 18px; }
+.cal-agenda h2 { margin: 0; font-size: 15px; color: var(--text-1); }
+.cal-agenda-empty { margin: 0; font-size: 12.5px; color: var(--text-4); }
+.cal-upcoming { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.cal-upcoming li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px; border-radius: 14px; background: var(--fill-1); }
+.cal-date-tile { display: grid; place-items: center; width: 44px; height: 46px; border-radius: 12px; background: var(--surface-1-solid); border: 1px solid var(--line-1); }
+.cal-date-tile b { font: 700 17px/1 'DM Sans', system-ui, sans-serif; color: var(--text-1); }
+.cal-date-tile small { font-size: 10px; text-transform: uppercase; color: var(--text-4); }
+.cal-date-tile.is-today { background: var(--orange-tint); border-color: var(--orange-tint-line); }
+.cal-date-tile.is-today b { color: var(--orange); }
+.cal-upcoming-text b { display: block; overflow: hidden; font-size: 12.5px; color: var(--text-1); text-overflow: ellipsis; white-space: nowrap; }
+.cal-upcoming-text small { font-size: 11.5px; color: var(--text-4); }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line-1); font-size: 11.5px; color: var(--text-4); }
+.cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.cal-legend i { width: 10px; height: 10px; border-radius: 3px; }
+.cal-legend .is-meeting { background: var(--info); }
+.cal-legend .is-note { background: var(--warn); }
+.cal-legend .is-today { border-radius: 50%; background: var(--orange); }
+.cal-add { justify-content: center; }
+
+/* Day modal */
+.cal-count { flex: 1; font-size: 11.5px; color: var(--text-4); }
+.cal-day-meetings, .cal-note-list { display: grid; gap: 6px; margin-bottom: 14px; }
+.cal-day-meetings div { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--info-bg); font-size: 12.5px; color: var(--text-1); }
+.cal-day-meetings time { font-weight: 700; color: var(--info); }
+.cal-day-meetings span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-day-meetings a { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 650; color: var(--info); }
+.cal-note-list article { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border-radius: 12px; background: var(--warn-bg); font-size: 13px; color: var(--text-1); }
+.cal-note-list article svg:first-child { color: var(--warn); }
+#cal-note-form textarea { resize: vertical; }
+
+@media (max-width: 1180px) {
+  .cal-layout { grid-template-columns: minmax(0, 1fr); }
+  .ui-card.cal-agenda { position: static; }
 }
-@media (max-width: 520px) {
-  .workspace-calendar-page { padding: 14px; }
-  .workspace-calendar-header { align-items: flex-start; padding: 13px; }
-  .workspace-calendar-header h2 { font-size: 15px; }
-  .workspace-calendar-day { min-height: 66px; padding: 3px; }
-  .workspace-calendar-weekday { padding: 7px 2px; font-size: 10px; }
-  .workspace-calendar-meeting { display: block; padding: 3px; }
-  .workspace-calendar-meeting span { display: block; font-size: 9px; }
-  .workspace-calendar-meeting time, .workspace-calendar-meeting a { display: none; }
-  .workspace-calendar-note { padding: 3px; font-size: 8px; }
-  .workspace-calendar-note svg { display: none; }
+@media (max-width: 760px) {
+  .cal-day { min-height: 64px; padding: 4px; }
+  .cal-weekday { padding: 8px 4px; text-align: center; font-size: 10px; letter-spacing: 0; }
+  .cal-items { display: flex; flex-wrap: wrap; gap: 3px; }
+  .cal-meeting, .cal-note { width: 8px; height: 8px; padding: 0; border-radius: 50%; font-size: 0; color: transparent; }
+  .cal-meeting { background: var(--info); }
+  .cal-note { background: var(--warn); }
+  .cal-meeting *, .cal-note * { display: none; }
+  .cal-more { display: none; }
+  .cal-day-number { width: 24px; height: 24px; font-size: 11.5px; }
 }

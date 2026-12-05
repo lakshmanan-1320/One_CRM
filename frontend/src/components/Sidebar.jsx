@@ -6,6 +6,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Building2,
   LayoutDashboard,
@@ -41,6 +42,7 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import { useCompanyProfileStore } from '../features/company/store/useCompanyProfileStore';
 import { assetUrl, companyInitials } from '../utils/branding';
+import logoStar from '../assets/dashboard/logo-star.svg';
 
 const hideRemovedNavigationItems = (items = []) => items
   .filter((item) => item.key !== 'leave-management' && item.path !== '/module/healthcare/communication')
@@ -249,19 +251,6 @@ const PLATFORM_MENU = [
     ],
   },
   {
-    key: 'ticket_management',
-    module: 'ticket_management',
-    label: 'Ticket Management',
-    path: '/platform/tickets',
-    icon: 'ticket_management',
-    isAlwaysAllowed: true,
-    subItems: [
-      { label: 'All Tickets', path: '/platform/tickets' },
-      { label: 'Ticket Categories', path: '/platform/ticket-categories' },
-      { label: 'SLA Policies', path: '/platform/sla' },
-    ],
-  },
-  {
     key: 'subscription',
     module: 'subscription',
     label: 'Subscription',
@@ -435,11 +424,15 @@ export function Sidebar({
   panelTitle = 'Workspace',
   onLogout,
   onNavigate,
+  mobileOpen = false,
+  onCloseMobile,
 }) {
   const safeUser = user || {};
 
   const [expandedItems, setExpandedItems] = useState({});
   const [hoveredFlyout, setHoveredFlyout] = useState(null);
+  // Viewport position of the open rail flyout (rendered in a portal so the rail can scroll).
+  const [flyoutPos, setFlyoutPos] = useState({ top: 0, left: 0 });
 
   // Client users see their company's logo + name (Company Profile);
   // Super Admin keeps One CRM.
@@ -515,6 +508,20 @@ export function Sidebar({
     }));
   };
 
+  const pathMatches = (path) => Boolean(path) && (
+    activePath === path || activePath.startsWith(`${path}/`) || activePath.split('?')[0] === path.split('?')[0]
+  );
+
+  // Groups start open only when they contain the current page (Figma: closed chevrons).
+  const itemContainsActive = (item) => {
+    const subItems = Array.isArray(item.subItems) ? item.subItems : [];
+    return subItems.some((sub) => {
+      if (typeof sub !== 'object') return false;
+      if (pathMatches(sub.path) || pathMatches(getSubItemPath(item, sub))) return true;
+      return (sub.subItems || []).some((child) => pathMatches(child.path));
+    });
+  };
+
   const isItemExpanded = (item, index) => {
     const key = item.key || item.label || index;
 
@@ -522,7 +529,7 @@ export function Sidebar({
       return expandedItems[key];
     }
 
-    return true;
+    return itemContainsActive(item);
   };
 
   const isItemActive = (itemPath, index) => {
@@ -544,60 +551,233 @@ export function Sidebar({
     );
   };
 
+  const displayName = safeUser.name || safeUser.platform_user_name || safeUser.user_name || 'User';
+
+  const handleNavigate = (path) => {
+    navigateTo(path);
+    if (typeof onCloseMobile === 'function') onCloseMobile();
+  };
+
+  // Settings sits in the footer, above the profile card (Figma layout).
+  const isFooterItem = (item) => ['settings'].includes(String(item.key || item.module || '').toLowerCase());
+  const indexedNavigation = visibleNavigation.map((item, index) => ({ item, index }));
+  const mainNavigation = indexedNavigation.filter(({ item }) => !isFooterItem(item));
+  const footerNavigation = indexedNavigation.filter(({ item }) => isFooterItem(item));
+
+  const renderNavItem = ({ item, index }) => {
+    const itemKey = item.key || item.label || index;
+    const active = isItemActive(item.path, index) || itemContainsActive(item);
+
+    const hasSubItems =
+      Array.isArray(item.subItems) && item.subItems.length > 0;
+
+    const expanded = isItemExpanded(item, index);
+
+    return (
+      <div
+        key={itemKey}
+        className="nav-group"
+        onMouseEnter={(event) => {
+          if (collapsed && hasSubItems) {
+            const group = event.currentTarget.getBoundingClientRect();
+            const rail = event.currentTarget.closest('.sidebar')?.getBoundingClientRect();
+            const estimatedHeight = 64 + item.subItems.length * 40;
+            setFlyoutPos({
+              top: Math.max(12, Math.min(group.top - 6, window.innerHeight - estimatedHeight - 12)),
+              left: (rail ? rail.right : group.right) + 12,
+            });
+            setHoveredFlyout(itemKey);
+          }
+        }}
+        onMouseLeave={() => {
+          if (collapsed) {
+            setHoveredFlyout(null);
+          }
+        }}
+      >
+        <button
+          type="button"
+          className={`nav-item ${active ? 'active' : ''} ${hasSubItems && expanded && !collapsed ? 'open' : ''}`}
+          title={collapsed ? item.label : undefined}
+          aria-expanded={hasSubItems && !collapsed ? expanded : undefined}
+          onClick={() => {
+            if (hasSubItems && !collapsed) {
+              setExpandedItems((previous) => ({
+                ...previous,
+                [itemKey]: !expanded,
+              }));
+            }
+
+            const firstAllowedPath =
+              !isClientAdmin && !isPlatformAdmin
+                ? item.subItems?.find(
+                    (sub) =>
+                      typeof sub === 'object' && sub.path
+                  )?.path
+                : null;
+
+            if (!hasSubItems || collapsed) {
+              handleNavigate(firstAllowedPath || item.path);
+            } else {
+              navigateTo(firstAllowedPath || item.path);
+            }
+          }}
+        >
+          <span className="nav-icon">
+            {getNavIcon(item)}
+          </span>
+
+          {!collapsed && (
+            <>
+              <span className="nav-text">{item.label}</span>
+
+              {hasSubItems && (
+                <span
+                  className="nav-chevron"
+                  onClick={(event) =>
+                    toggleExpand(itemKey, event)
+                  }
+                  title={
+                    expanded
+                      ? 'Close submodules'
+                      : 'Open submodules'
+                  }
+                >
+                  <ChevronDown size={15} />
+                </span>
+              )}
+            </>
+          )}
+        </button>
+
+        {/* Collapsed rail flyout */}
+        {collapsed &&
+          hasSubItems &&
+          hoveredFlyout === itemKey && createPortal(
+            <div className="side-flyout" role="menu" style={{ top: flyoutPos.top, left: flyoutPos.left }}>
+              <div className="side-flyout-title">{item.label}</div>
+
+              {item.subItems.map((sub, sIdx) => {
+                const subLabel =
+                  typeof sub === 'string' ? sub : sub.label;
+
+                const subPath =
+                  typeof sub === 'object' && sub.path
+                    ? sub.path
+                    : `${item.path}?tab=${subLabel
+                        .toLowerCase()
+                        .replace(/[^a-z0-9]+/g, '-')}`;
+
+                const resolvedPath = getSubItemPath(item, sub);
+                const targetPath = resolvedPath || subPath;
+
+                const isSubActive =
+                  activePath === targetPath ||
+                  (sub.path && activePath === sub.path);
+
+                return (
+                  <button
+                    key={sIdx}
+                    type="button"
+                    role="menuitem"
+                    className={`side-flyout-item ${isSubActive ? 'active' : ''}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setHoveredFlyout(null);
+                      handleNavigate(targetPath);
+                    }}
+                  >
+                    <span className="side-flyout-icon">
+                      {getFlyoutSubIcon(sub.iconType, subLabel)}
+                    </span>
+                    <span>{subLabel}</span>
+                  </button>
+                );
+              })}
+            </div>,
+            document.body,
+          )}
+
+        {!collapsed && hasSubItems && expanded && (
+          <div className="sub-menu">
+            {item.subItems.map((sub, subIndex) => {
+              const subLabel =
+                typeof sub === 'string' ? sub : sub.label;
+
+              const subPath =
+                typeof sub === 'string'
+                  ? `${item.path}?tab=${subLabel
+                      .toLowerCase()
+                      .replace(/[^a-z0-9]+/g, '-')}`
+                  : sub.path;
+
+              const resolvedPath = getSubItemPath(item, sub);
+
+              const subIsActive =
+                Boolean(subPath) &&
+                (activePath === subPath ||
+                  resolvedPath === activePath);
+
+              const children = Array.isArray(sub.subItems) ? sub.subItems : [];
+              const nestedKey = `${itemKey}-${sub.key}`;
+              const nestedOpen = expandedItems[nestedKey] ?? children.some((child) => activePath === child.path || activePath.startsWith(`${child.path}/`));
+              const groupActive = subIsActive || children.some((child) => activePath === child.path || activePath.startsWith(`${child.path}/`));
+              return (
+                <div className="sub-nav-group" key={`${itemKey}-${subIndex}`}>
+                  <button
+                    type="button"
+                    className={`sub-nav-item ${groupActive ? 'active' : ''}`}
+                    aria-expanded={children.length ? nestedOpen : undefined}
+                    onClick={() => {
+                      if (children.length) {
+                        setExpandedItems((previous) => ({ ...previous, [nestedKey]: !nestedOpen }));
+                        return;
+                      }
+                      handleNavigate(resolvedPath || subPath);
+                    }}
+                  >
+                    <span className={`sub-dot ${groupActive ? 'active-dot' : ''}`} />
+                    <span className="sub-nav-text">{subLabel}</span>
+                    {children.length > 0 && (nestedOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}
+                  </button>
+                  {children.length > 0 && nestedOpen && (
+                    <div className="sub-menu sub-menu-nested">
+                      {children.map((child, childIndex) => {
+                        const childActive = activePath === child.path || activePath.startsWith(`${child.path}/`);
+                        return <button type="button" key={`${itemKey}-${subIndex}-child-${childIndex}`} className={`sub-nav-item sub-nav-child ${childActive ? 'active' : ''}`} onClick={() => handleNavigate(child.path)}><span className={`sub-dot ${childActive ? 'active-dot' : ''}`} /><span className="sub-nav-text">{child.label}</span></button>;
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
+    <aside className={`sidebar glass ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`} aria-label="Main navigation">
       {/* Brand Header */}
       <div className="side-brand">
         {brand ? (
-          <span
-            className="logo"
-            style={
-              brandLogo
-                ? {
-                    background: '#ffffff',
-                    overflow: 'hidden',
-                    padding: 0,
-                  }
-                : undefined
-            }
-          >
+          <span className={`logo ${brandLogo ? 'logo--image' : ''}`}>
             {brandLogo ? (
-              <img
-                src={brandLogo}
-                alt={`${brand.company_name} logo`}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'contain',
-                }}
-              />
+              <img src={brandLogo} alt={`${brand.company_name} logo`} />
             ) : (
-              <b style={{ color: '#ffffff', fontSize: 14 }}>
-                {companyInitials(brand.company_name)}
-              </b>
+              <b>{companyInitials(brand.company_name)}</b>
             )}
           </span>
         ) : (
           <span className="logo">
-            <Sparkles size={20} color="#ffffff" />
+            <img src={logoStar} alt="" width="16" height="16" />
           </span>
         )}
 
         {!collapsed && (
-          <div style={{ minWidth: 0 }}>
-            <b
-              style={
-                brand
-                  ? {
-                      display: 'block',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }
-                  : undefined
-              }
-              title={brand?.company_name}
-            >
+          <div className="side-brand-text">
+            <b title={brand?.company_name}>
               {brand ? brand.company_name : 'One CRM'}
             </b>
             <small>
@@ -616,298 +796,50 @@ export function Sidebar({
         aria-label={collapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
       >
         {collapsed ? (
-          <ChevronRight size={15} />
+          <ChevronRight size={14} />
         ) : (
-          <ChevronLeft size={15} />
+          <ChevronLeft size={14} />
         )}
       </button>
 
       {/* Navigation */}
-      <nav>
-        {visibleNavigation.map((item, index) => {
-          const itemKey = item.key || item.label || index;
-          const active = isItemActive(item.path, index);
-
-          const hasSubItems =
-            Array.isArray(item.subItems) && item.subItems.length > 0;
-
-          const expanded = isItemExpanded(item, index);
-
-          return (
-            <div
-              key={itemKey}
-              className="nav-group"
-              style={{
-                marginBottom: '4px',
-                position: 'relative',
-              }}
-              onMouseEnter={() => {
-                if (collapsed && hasSubItems) {
-                  setHoveredFlyout(itemKey);
-                }
-              }}
-              onMouseLeave={() => {
-                if (collapsed) {
-                  setHoveredFlyout(null);
-                }
-              }}
-            >
-              <button
-                type="button"
-                className={`nav-item ${active ? 'active' : ''}`}
-                onClick={() => {
-                  if (hasSubItems && !collapsed) {
-                    setExpandedItems((previous) => ({
-                      ...previous,
-                      [itemKey]: !expanded,
-                    }));
-                  }
-
-                  const firstAllowedPath =
-                    !isClientAdmin && !isPlatformAdmin
-                      ? item.subItems?.find(
-                          (sub) =>
-                            typeof sub === 'object' && sub.path
-                        )?.path
-                      : null;
-
-                  navigateTo(firstAllowedPath || item.path);
-                }}
-              >
-                <span className="nav-icon">
-                  {getNavIcon(item)}
-                </span>
-
-                {!collapsed && (
-                  <>
-                    <span className="nav-text">{item.label}</span>
-
-                    {hasSubItems && (
-                      <span
-                        className="nav-chevron"
-                        onClick={(event) =>
-                          toggleExpand(itemKey, event)
-                        }
-                        title={
-                          expanded
-                            ? 'Close submodules'
-                            : 'Open submodules'
-                        }
-                        style={{
-                          padding: '4px',
-                          borderRadius: '4px',
-                        }}
-                      >
-                        {expanded ? (
-                          <ChevronUp size={16} />
-                        ) : (
-                          <ChevronDown size={16} />
-                        )}
-                      </span>
-                    )}
-                  </>
-                )}
-              </button>
-
-              {/* Collapsed Mode Dark Flyout */}
-              {collapsed &&
-                hasSubItems &&
-                hoveredFlyout === itemKey && (
-                  <div
-                    className="sidebar-dark-flyout"
-                    style={{
-                      position: 'absolute',
-                      left: 'calc(100% + 12px)',
-                      top: -4,
-                      minWidth: 230,
-                      backgroundColor: '#1E1E1E',
-                      border: '1px solid #333333',
-                      borderRadius: 14,
-                      boxShadow: '0 16px 36px rgba(0, 0, 0, 0.55)',
-                      padding: '14px 12px',
-                      zIndex: 9999,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 3,
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontSize: 11,
-                        fontWeight: 800,
-                        letterSpacing: '0.8px',
-                        color: '#FF5C00',
-                        textTransform: 'uppercase',
-                        padding: '2px 10px 10px 10px',
-                        borderBottom:
-                          '1px solid rgba(255, 255, 255, 0.08)',
-                        marginBottom: 4,
-                      }}
-                    >
-                      {item.label}
-                    </div>
-
-                    {item.subItems.map((sub, sIdx) => {
-                      const subLabel =
-                        typeof sub === 'string' ? sub : sub.label;
-
-                      const subPath =
-                        typeof sub === 'object' && sub.path
-                          ? sub.path
-                          : `${item.path}?tab=${subLabel
-                              .toLowerCase()
-                              .replace(/[^a-z0-9]+/g, '-')}`;
-
-                      const resolvedPath = getSubItemPath(item, sub);
-                      const targetPath = resolvedPath || subPath;
-
-                      const isSubActive =
-                        activePath === targetPath ||
-                        (sub.path && activePath === sub.path);
-
-                      return (
-                        <button
-                          key={sIdx}
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setHoveredFlyout(null);
-                            navigateTo(targetPath);
-                          }}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 10,
-                            padding: '9px 12px',
-                            borderRadius: 8,
-                            border: 'none',
-                            background: isSubActive
-                              ? 'rgba(255, 92, 0, 0.16)'
-                              : 'transparent',
-                            color: isSubActive
-                              ? '#FF5C00'
-                              : '#E2E8F0',
-                            fontSize: 13,
-                            fontWeight: 600,
-                            textAlign: 'left',
-                            cursor: 'pointer',
-                            transition: 'all 0.15s ease',
-                          }}
-                          onMouseEnter={(event) => {
-                            if (!isSubActive) {
-                              event.currentTarget.style.backgroundColor =
-                                'rgba(255, 255, 255, 0.08)';
-                              event.currentTarget.style.color = '#FFFFFF';
-                            }
-                          }}
-                          onMouseLeave={(event) => {
-                            if (!isSubActive) {
-                              event.currentTarget.style.backgroundColor =
-                                'transparent';
-                              event.currentTarget.style.color = '#E2E8F0';
-                            }
-                          }}
-                        >
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              opacity: 0.9,
-                            }}
-                          >
-                            {getFlyoutSubIcon(sub.iconType, subLabel)}
-                          </span>
-                          <span>{subLabel}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-              {!collapsed && hasSubItems && expanded && (
-                <div className="sub-menu">
-                    {item.subItems.map((sub, subIndex) => {
-                    const subLabel =
-                      typeof sub === 'string' ? sub : sub.label;
-
-                    const subPath =
-                      typeof sub === 'string'
-                        ? `${item.path}?tab=${subLabel
-                            .toLowerCase()
-                            .replace(/[^a-z0-9]+/g, '-')}`
-                        : sub.path;
-
-                    const resolvedPath = getSubItemPath(item, sub);
-
-                    const subIsActive =
-                      Boolean(subPath) &&
-                      (activePath === subPath ||
-                        resolvedPath === activePath);
-
-                      const children = Array.isArray(sub.subItems) ? sub.subItems : [];
-                      const nestedKey = `${itemKey}-${sub.key}`;
-                      const nestedOpen = expandedItems[nestedKey] ?? children.some((child) => activePath === child.path || activePath.startsWith(`${child.path}/`));
-                      const groupActive = subIsActive || children.some((child) => activePath === child.path || activePath.startsWith(`${child.path}/`));
-                      return (
-                        <div className="sub-nav-group" key={`${itemKey}-${subIndex}`}>
-                          <button
-                            type="button"
-                            className={`sub-nav-item ${groupActive ? 'active' : ''}`}
-                            aria-expanded={nestedOpen}
-                            onClick={() => {
-                              if (children.length) {
-                                setExpandedItems((previous) => ({ ...previous, [nestedKey]: !nestedOpen }));
-                                return;
-                              }
-                              navigateTo(resolvedPath || subPath);
-                            }}
-                          >
-                            <span className={`sub-dot ${groupActive ? 'active-dot' : ''}`} />
-                            <span>{subLabel}</span>
-                            {children.length > 0 && (nestedOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />)}
-                          </button>
-                          {children.length > 0 && nestedOpen && (
-                            <div className="sub-menu sub-menu-nested">
-                              {children.map((child, childIndex) => {
-                                const childActive = activePath === child.path || activePath.startsWith(`${child.path}/`);
-                                return <button type="button" key={`${itemKey}-${subIndex}-child-${childIndex}`} className={`sub-nav-item sub-nav-child ${childActive ? 'active' : ''}`} onClick={() => navigateTo(child.path)}><span className={`sub-dot ${childActive ? 'active-dot' : ''}`} /><span>{child.label}</span></button>;
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      );
-                  })}
-                </div>
-              )}
-            </div>
-          );
-        })}
+      <nav className="side-nav">
+        {mainNavigation.map(renderNavItem)}
       </nav>
 
-      {/* User Footer */}
+      {/* Footer: settings + profile card */}
       <div className="side-bottom">
-        <div className="user-mini">
-          <div className="avatar">
-            {getInitial(safeUser.name)}
+        {footerNavigation.length > 0 && (
+          <div className="side-footer-nav">
+            {footerNavigation.map(renderNavItem)}
+          </div>
+        )}
+
+        <div className="side-user-card">
+          <div className="user-mini">
+            <div className="avatar">
+              {getInitial(displayName)}
+            </div>
+
+            {!collapsed && (
+              <div className="user-mini-text">
+                <b>{displayName}</b>
+                <small>{panelTitle}</small>
+              </div>
+            )}
           </div>
 
-          {!collapsed && (
-            <div>
-              <b>{safeUser.name || 'User'}</b>
-              <small>{panelTitle}</small>
-            </div>
-          )}
-        </div>
-
-        {!collapsed && (
           <button
             type="button"
             className="logout"
             onClick={onLogout}
+            title={collapsed ? 'Sign out' : undefined}
+            aria-label="Sign out"
           >
             <LogOut size={16} />
-            <span>Sign out</span>
+            {!collapsed && <span>Sign out</span>}
           </button>
-        )}
+        </div>
       </div>
     </aside>
   );

@@ -80,7 +80,7 @@ export default function LeadInterestedItemsPicker({ leadId, readOnly = false }) 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <label style={{ fontSize: '12px', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
+        <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--pa-text-2, #475569)', textTransform: 'uppercase' }}>
           Interested {itemSingular}s ({leadItems.length})
         </label>
         {loading && <Loader2 size={13} className="animate-spin" color="#f26b38" />}
@@ -89,7 +89,7 @@ export default function LeadInterestedItemsPicker({ leadId, readOnly = false }) 
       {/* Selected Items Chips */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
         {leadItems.length === 0 && !loading && (
-          <span style={{ fontSize: '12.5px', color: '#94a3b8', fontStyle: 'italic' }}>
+          <span style={{ fontSize: '12.5px', color: 'var(--pa-text-4, #94a3b8)', fontStyle: 'italic' }}>
             No {itemSingular.toLowerCase()}s linked yet.
           </span>
         )}
@@ -102,11 +102,11 @@ export default function LeadInterestedItemsPicker({ leadId, readOnly = false }) 
               alignItems: 'center',
               gap: '6px',
               padding: '3px 8px 3px 10px',
-              background: '#f8fafc',
-              border: '1px solid #cbd5e1',
+              background: 'var(--pa-fill-1, #f8fafc)',
+              border: '1px solid var(--pa-line-3, #cbd5e1)',
               borderRadius: '20px',
               fontSize: '12px',
-              color: '#0f172a',
+              color: 'var(--pa-text-1, #0f172a)',
               fontWeight: 500,
             }}
           >
@@ -116,8 +116,8 @@ export default function LeadInterestedItemsPicker({ leadId, readOnly = false }) 
               <span
                 style={{
                   fontSize: '10px',
-                  background: '#e2e8f0',
-                  color: '#475569',
+                  background: 'var(--pa-fill-3, #e2e8f0)',
+                  color: 'var(--pa-text-2, #475569)',
                   padding: '1px 5px',
                   borderRadius: '10px',
                 }}
@@ -126,7 +126,7 @@ export default function LeadInterestedItemsPicker({ leadId, readOnly = false }) 
               </span>
             )}
             {item.quoted_price !== null && (
-              <span style={{ fontSize: '11px', fontWeight: 600, color: '#059669' }}>
+              <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--pa-ok, #059669)' }}>
                 {formatMoney(item.quoted_price, item.currency)}
               </span>
             )}
@@ -139,7 +139,7 @@ export default function LeadInterestedItemsPicker({ leadId, readOnly = false }) 
                   background: 'transparent',
                   padding: '1px',
                   cursor: 'pointer',
-                  color: '#94a3b8',
+                  color: 'var(--pa-text-4, #94a3b8)',
                   display: 'flex',
                   alignItems: 'center',
                 }}
@@ -160,10 +160,10 @@ export default function LeadInterestedItemsPicker({ leadId, readOnly = false }) 
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              border: '1px solid #cbd5e1',
+              border: '1px solid var(--pa-line-3, #cbd5e1)',
               borderRadius: '8px',
               padding: '6px 10px',
-              background: '#ffffff',
+              background: 'var(--pa-surface-1, #ffffff)',
             }}
           >
             <Search size={14} color="#94a3b8" />
@@ -181,7 +181,7 @@ export default function LeadInterestedItemsPicker({ leadId, readOnly = false }) 
                 outline: 'none',
                 width: '100%',
                 fontSize: '12.5px',
-                color: '#0f172a',
+                color: 'var(--pa-text-1, #0f172a)',
               }}
             />
           </div>
@@ -194,8 +194,8 @@ export default function LeadInterestedItemsPicker({ leadId, readOnly = false }) 
                 left: 0,
                 right: 0,
                 marginTop: '4px',
-                background: '#ffffff',
-                border: '1px solid #cbd5e1',
+                background: 'var(--pa-surface-1, #ffffff)',
+                border: '1px solid var(--pa-line-3, #cbd5e1)',
                 borderRadius: '8px',
                 boxShadow: '0 8px 24px rgba(15, 23, 42, 0.12)',
                 maxHeight: '220px',
@@ -204,7 +204,7 @@ export default function LeadInterestedItemsPicker({ leadId, readOnly = false }) 
               }}
             >
               {filteredAvailable.length === 0 ? (
-                <div style={{ padding: '10px 14px', fontSize: '12px', color: '#94a3b8' }}>
+                <div style={{ padding: '10px 14px', fontSize: '12px', color: 'var(--pa-text-4, #94a3b8)' }}>
                   No matching items found.
                 </div>
               ) : (
@@ -218,7 +218,7 @@ export default function LeadInterestedItemsPicker({ leadId, readOnly = false }) 
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       cursor: 'pointer',
-                      borderBottom: '1px solid #f1f5f9',
+                      borderBottom: '1px solid var(--pa-line-1, #f1f5f9)',
                       fontSize: '12.5px',
                       transition: 'background 0.12s ease',
                     }}
@@ -226,9 +226,9 @@ export default function LeadInterestedItemsPicker({ leadId, readOnly = false }) 
                     onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                   >
                     <div>
-                      <strong style={{ color: '#0f172a' }}>{item.name}</strong>
+                      <strong style={{ color: 'var(--pa-text-1, #0f172a)' }}>{item.name}</strong>
                       {item.code && (
-                        <span style={{ fontSize: '11px', color: '#64748b', marginLeft: '6px' }}>
+                        <span style={{ fontSize: '11px', color: 'var(--pa-text-3, #64748b)', marginLeft: '6px' }}>
                           ({item.code})
                         </span>
                       )}
@@ -237,8 +237,8 @@ export default function LeadInterestedItemsPicker({ leadId, readOnly = false }) 
                           style={{
                             marginLeft: '6px',
                             fontSize: '10px',
-                            background: '#f1f5f9',
-                            color: '#475569',
+                            background: 'var(--pa-fill-2, #f1f5f9)',
+                            color: 'var(--pa-text-2, #475569)',
                             padding: '1px 5px',
                             borderRadius: '4px',
                           }}
@@ -247,7 +247,7 @@ export default function LeadInterestedItemsPicker({ leadId, readOnly = false }) 
                         </span>
                       )}
                     </div>
-                    <span style={{ fontSize: '12px', fontWeight: 600, color: '#059669' }}>
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--pa-ok, #059669)' }}>
                       {formatMoney(item.base_price, item.currency)}
                     </span>
                   </div>
